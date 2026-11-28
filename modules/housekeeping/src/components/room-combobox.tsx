@@ -54,6 +54,14 @@ export function RoomCombobox({
   const { t } = useLocale()
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
+  // Opening pre-fills `query` with the already-selected room's own number
+  // (see openForBrowsing below) so a digit typed next replaces it in one
+  // go -- but using that same value as the filter term meant the panel
+  // opened pre-filtered down to just that one room instead of the full,
+  // browsable list every other state (nothing selected yet, or the
+  // sibling ItemCombobox) shows on open. True only once the user actually
+  // edits the field, so matches stays the full list until then.
+  const [isFiltering, setIsFiltering] = useState(false)
   const [open, setOpen] = useState(false)
   const [highlighted, setHighlighted] = useState(0)
   const [panelPosition, setPanelPosition] = useState<PanelPosition | null>(null)
@@ -64,7 +72,7 @@ export function RoomCombobox({
   const selected = rooms.find((room) => room.id === value) ?? null
   const term = query.trim().toLowerCase()
   const sorted = [...rooms].sort((a, b) => a.room_number.localeCompare(b.room_number, undefined, { numeric: true }))
-  const matches = term ? sorted.filter((room) => room.room_number.toLowerCase().includes(term)) : sorted
+  const matches = isFiltering && term ? sorted.filter((room) => room.room_number.toLowerCase().includes(term)) : sorted
   const displayValue = editing ? query : selected ? selected.room_number : ''
 
   useEffect(() => {
@@ -94,6 +102,7 @@ export function RoomCombobox({
     // typing a digit replaces it in one go, same as a plain text field, and
     // a bare Backspace clears it.
     setQuery(selected ? selected.room_number : '')
+    setIsFiltering(false)
     setOpen(true)
     inputRef.current?.select()
   }
@@ -103,6 +112,7 @@ export function RoomCombobox({
     onChange(room.id)
     setEditing(false)
     setQuery('')
+    setIsFiltering(false)
     setOpen(false)
   }
 
@@ -112,6 +122,7 @@ export function RoomCombobox({
     blurTimeout.current = window.setTimeout(() => {
       setEditing(false)
       setQuery('')
+      setIsFiltering(false)
       setOpen(false)
     }, 120)
   }
@@ -139,6 +150,7 @@ export function RoomCombobox({
       inputRef.current?.blur()
       setEditing(false)
       setQuery('')
+      setIsFiltering(false)
       setOpen(false)
     }
   }
@@ -158,6 +170,7 @@ export function RoomCombobox({
         onChange={(event) => {
           setEditing(true)
           setQuery(event.target.value)
+          setIsFiltering(true)
           setOpen(true)
         }}
         onFocus={openForBrowsing}
