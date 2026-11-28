@@ -224,6 +224,7 @@ const ERROR_LABELS: Record<string, string> = {
   reauth_required: 'Bisogna ricollegare la casella email (Impostazioni).',
   mailbox_disconnected: 'La casella email non è collegata.',
   ai_refused: 'L\'assistente non ha generato una bozza per questo messaggio: va gestito a mano.',
+  ai_unavailable: 'L\'assistente AI non è al momento disponibile: questo messaggio va gestito a mano.',
   email_too_long: 'Email troppo lunga per una bozza automatica: va gestita a mano.',
   missing_sender: 'Mittente mancante.',
   processing_timeout: 'Elaborazione interrotta: verrà ritentata automaticamente.',
@@ -256,6 +257,7 @@ const ACTION_ERROR_LABELS: Record<string, string> = {
   too_long: 'Il messaggio è troppo lungo: incolla solo il testo dell\'ospite.',
   empty: 'Incolla prima il messaggio dell\'ospite.',
   ai_refused: 'L\'assistente non ha potuto riscrivere la risposta: modificala a mano.',
+  ai_unavailable: 'L\'assistente AI non è al momento disponibile: scrivi la risposta a mano, oppure riprova più tardi.',
   internal_error: 'Qualcosa non ha funzionato. Riprova tra qualche istante.',
 }
 

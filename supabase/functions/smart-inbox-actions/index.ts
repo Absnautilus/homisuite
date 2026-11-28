@@ -3,7 +3,7 @@ import { MailboxUnavailableError, openMailbox } from '../_shared/smart-inbox/pro
 import { isWindowClosed, sendText } from '../_shared/smart-inbox/whatsapp.ts'
 import { loadWhatsApp, WhatsAppUnavailableError } from '../_shared/smart-inbox/whatsappAccount.ts'
 import { ComposeError, composePasted, PASTED_SOURCES, type PastedSource, processMessage, reviseDraft } from '../_shared/smart-inbox/pipeline.ts'
-import { adminClient, anthropicClient, callerClient, corsHeaders, json, readConfig, readUuid, requirePermission } from '../_shared/smart-inbox/runtime.ts'
+import { adminClient, anthropicClientOrNull, callerClient, corsHeaders, json, readConfig, readUuid, requirePermission } from '../_shared/smart-inbox/runtime.ts'
 import { appendSignature, type SignAs, signatureFor } from '../_shared/smart-inbox/signature.ts'
 
 // Staff actions (JWT required, smart_inbox.view on the property):
@@ -56,7 +56,7 @@ Deno.serve(async (request: Request) => {
 
   const caller = callerClient(config, authorization)
   const admin = adminClient(config)
-  const deps = () => ({ admin, config, anthropic: anthropicClient(config) })
+  const deps = () => ({ admin, config, anthropic: anthropicClientOrNull(config) })
 
   try {
     if (body.action === 'send') {
@@ -234,6 +234,7 @@ Deno.serve(async (request: Request) => {
 
       const outcome = await reviseDraft(deps(), draft.id, instruction, current, auth.userId)
       if (outcome === 'not_pending') return json({ error: 'already_sent' }, 409)
+      if (outcome === 'unavailable') return json({ error: 'ai_unavailable' }, 503)
       if (outcome === 'refused') return json({ error: 'ai_refused' }, 422)
       return json({ ok: true })
     }

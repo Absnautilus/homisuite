@@ -27,7 +27,9 @@ export type PastedSource = (typeof PASTED_SOURCES)[number]
 export interface PipelineDeps {
   admin: SupabaseClient
   config: SmartInboxConfig
-  anthropic: Anthropic
+  // null when ANTHROPIC_API_KEY isn't set -- runAi() then reports
+  // 'unavailable' instead of drafting, same shape as a model refusal.
+  anthropic: Anthropic | null
 }
 
 export type MessageStatus = 'pending' | 'processing' | 'draft_ready' | 'needs_attention' | 'ignored' | 'replied' | 'dismissed' | 'failed'
@@ -230,17 +232,26 @@ async function loadConversation(admin: SupabaseClient, threadId: string | null):
   return data as ConversationContext
 }
 
-// Claude call + usage accounting. Returns null when the model declined
-// (the message is then left for a person with error "ai_refused").
-async function runAi(deps: PipelineDeps, message: { id: string; property_id: string }, request: DraftRequest): Promise<{ result: DraftResult; usage: DraftUsage } | null> {
+export type AiOutcome =
+  | { kind: 'ok'; result: DraftResult; usage: DraftUsage }
+  // Model declined to answer -- left for a person with error "ai_refused".
+  | { kind: 'refused' }
+  // No ANTHROPIC_API_KEY (or the provider errored) -- left for a person
+  // with error "ai_unavailable". Distinct from 'refused' so staff see "the
+  // assistant isn't reachable" rather than "the assistant declined this".
+  | { kind: 'unavailable' }
+
+// Claude call + usage accounting.
+async function runAi(deps: PipelineDeps, message: { id: string; property_id: string }, request: DraftRequest): Promise<AiOutcome> {
+  if (!deps.anthropic) return { kind: 'unavailable' }
   try {
     const drafted = await draftReply(deps.anthropic, deps.config.model, deps.config.effort, request)
     await recordUsage(deps.admin, message.property_id, message.id, drafted.usage)
-    return drafted
+    return { kind: 'ok', result: drafted.result, usage: drafted.usage }
   } catch (error) {
     const usage = (error as { usage?: DraftUsage }).usage
     if (usage) await recordUsage(deps.admin, message.property_id, message.id, usage)
-    if (error instanceof AiRefusalError) return null
+    if (error instanceof AiRefusalError) return { kind: 'refused' }
     throw error
   }
 }
@@ -431,8 +442,8 @@ export async function processMessage(deps: PipelineDeps, messageId: string, opti
       },
       history,
     })
-    if (!drafted) {
-      await finish(admin, message.id, { status: 'needs_attention', error: 'ai_refused' })
+    if (drafted.kind !== 'ok') {
+      await finish(admin, message.id, { status: 'needs_attention', error: drafted.kind === 'unavailable' ? 'ai_unavailable' : 'ai_refused' })
       return 'needs_attention'
     }
     const { result, usage } = drafted
@@ -488,8 +499,8 @@ async function draftPasted(deps: PipelineDeps, message: MessageRow, actorId: str
     email: { fromName: message.from_name, fromAddress: null, subject: null, receivedAt: message.received_at, body },
     history,
   })
-  if (!drafted) {
-    await finish(admin, message.id, { status: 'needs_attention', error: 'ai_refused' })
+  if (drafted.kind !== 'ok') {
+    await finish(admin, message.id, { status: 'needs_attention', error: drafted.kind === 'unavailable' ? 'ai_unavailable' : 'ai_refused' })
     return 'needs_attention'
   }
   const { result, usage } = drafted
@@ -587,7 +598,7 @@ export async function composePasted(deps: PipelineDeps, input: ComposeInput): Pr
 // ---------------------------------------------------------------------------
 // Revising a draft on request ("più breve", "aggiungi che...")
 // ---------------------------------------------------------------------------
-export async function reviseDraft(deps: PipelineDeps, draftId: string, instruction: string, currentBody: string, actorId: string | null = null): Promise<'revised' | 'refused' | 'not_pending'> {
+export async function reviseDraft(deps: PipelineDeps, draftId: string, instruction: string, currentBody: string, actorId: string | null = null): Promise<'revised' | 'refused' | 'unavailable' | 'not_pending'> {
   const { admin } = deps
   const { data: draftRow, error } = await admin
     .from('smart_inbox_drafts')
@@ -623,7 +634,8 @@ export async function reviseDraft(deps: PipelineDeps, draftId: string, instructi
     history,
     revision: { currentReply: currentBody, instruction },
   })
-  if (!drafted) return 'refused'
+  if (drafted.kind === 'unavailable') return 'unavailable'
+  if (drafted.kind === 'refused') return 'refused'
   const { result, usage } = drafted
   const reply = result.reply.trim()
   if (!reply) return 'refused'

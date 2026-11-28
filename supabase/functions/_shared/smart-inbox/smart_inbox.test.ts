@@ -6,7 +6,7 @@ import { buildReplyMime, googleAuthorizeUrl, parseGmailMessage, stripQuotedReply
 import { isWindowClosed, parseWebhook, signBody, verifySignature, WhatsAppError, whatsappGuestKey } from './whatsapp.ts'
 import { textToHtml } from './graph.ts'
 import { AiRefusalError, buildEmailMessage, buildKnowledgeBlock, buildSystemPrompt, draftReply, HISTORY_ENTRY_CHARS, parseResult, supportsServerFallback, type DraftRequest } from './ai.ts'
-import { readConfig } from './runtime.ts'
+import { AiNotConfiguredError, anthropicClient, anthropicClientOrNull, readConfig } from './runtime.ts'
 import { appendSignature, DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature } from './signature.ts'
 import { pastedGuestKey } from './pipeline.ts'
 
@@ -274,12 +274,48 @@ Deno.test('configuration fails closed when a secret is missing, and defaults sen
   assertEquals(config?.appUrl, 'https://app.example')
   assertEquals(config?.microsoft?.tenant, 'organizations')
   assertEquals(config?.microsoft?.redirectUri, 'https://ref.supabase.co/functions/v1/smart-inbox-oauth-callback')
-  assertEquals(readConfig(env({ ANTHROPIC_API_KEY: undefined })), null)
   assertEquals(readConfig(env({ SMART_INBOX_EFFORT: 'max' }))?.effort, 'medium')
   assertEquals(readConfig(env({ SMART_INBOX_MS_CLIENT_ID: undefined }))?.microsoft, null, 'pasting works before the Microsoft app exists')
   assertEquals(config?.google, null, 'Gmail is off until its OAuth client is configured')
   const withGoogle = readConfig(env({ SMART_INBOX_GOOGLE_CLIENT_ID: 'g-id', SMART_INBOX_GOOGLE_CLIENT_SECRET: 'g-secret' }))
   assertEquals(withGoogle?.google?.redirectUri, 'https://ref.supabase.co/functions/v1/smart-inbox-oauth-callback')
+
+  // Required secrets (Supabase, OAuth state, tokens...) still fail closed.
+  for (const required of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SMART_INBOX_APP_URL', 'SMART_INBOX_TOKEN_KEY', 'SMART_INBOX_STATE_SECRET']) {
+    assertEquals(readConfig(env({ [required]: undefined })), null, `${required} is required`)
+  }
+})
+
+// Fase 0A regression: receiving mail/WhatsApp, renewing mailbox
+// subscriptions, and sending an already-approved draft are ordinary
+// operations and must not depend on ANTHROPIC_API_KEY being set.
+Deno.test('Smart Inbox configuration and the Anthropic client stay usable without an AI key', () => {
+  const values: Record<string, string> = {
+    SUPABASE_URL: 'https://ref.supabase.co',
+    SUPABASE_ANON_KEY: 'anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'service',
+    SMART_INBOX_APP_URL: 'https://app.example/',
+    SMART_INBOX_TOKEN_KEY: KEY,
+    SMART_INBOX_STATE_SECRET: STATE_SECRET,
+  }
+  const env = (overrides: Record<string, string | undefined> = {}) => ({ get: (name: string) => (name in overrides ? overrides[name] : values[name]) })
+
+  const withoutAi = readConfig(env())
+  assert(withoutAi, 'the rest of Smart Inbox must configure without ANTHROPIC_API_KEY')
+  assertEquals(withoutAi.anthropicApiKey, null)
+
+  // anthropicClientOrNull() never throws: webhooks and cron build deps with
+  // it and let runAi() degrade, instead of crashing before anything runs.
+  assertEquals(anthropicClientOrNull(withoutAi), null)
+
+  // anthropicClient() still throws loudly for a call site that genuinely
+  // needs AI and forgot to check -- it must never silently build a client
+  // with no key.
+  assertThrows(() => anthropicClient(withoutAi), AiNotConfiguredError)
+
+  const withAi = readConfig(env({ ANTHROPIC_API_KEY: 'key' }))
+  assert(withAi?.anthropicApiKey === 'key')
+  assert(anthropicClientOrNull(withAi) !== null)
 })
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,13 @@ export interface SmartInboxConfig {
   tokenKey: string
   stateSecret: string
   cronSecret: string | null
-  anthropicApiKey: string
+  // Optional on purpose: receiving mail/WhatsApp, renewing Graph
+  // subscriptions, and sending an already-approved draft are ordinary
+  // operations that must keep working without Claude configured or
+  // reachable. Only the steps that actually draft/rewrite text need this,
+  // and they degrade to "needs_attention / ai_unavailable" without it --
+  // see anthropicClient() and ai-dependent call sites in pipeline.ts.
+  anthropicApiKey: string | null
   model: string
   effort: Effort
   // Each mail provider is optional: a property can paste messages (Componi
@@ -52,14 +58,14 @@ export function readConfig(env: Pick<typeof Deno.env, 'get'> = Deno.env): SmartI
   const appUrl = env.get('SMART_INBOX_APP_URL')
   const tokenKey = env.get('SMART_INBOX_TOKEN_KEY')
   const stateSecret = env.get('SMART_INBOX_STATE_SECRET')
-  const anthropicApiKey = env.get('ANTHROPIC_API_KEY')
+  const anthropicApiKey = env.get('ANTHROPIC_API_KEY') ?? null
   const clientId = env.get('SMART_INBOX_MS_CLIENT_ID')
   const clientSecret = env.get('SMART_INBOX_MS_CLIENT_SECRET')
   const googleClientId = env.get('SMART_INBOX_GOOGLE_CLIENT_ID')
   const googleClientSecret = env.get('SMART_INBOX_GOOGLE_CLIENT_SECRET')
   const waAppSecret = env.get('SMART_INBOX_WA_APP_SECRET')
   const waVerifyToken = env.get('SMART_INBOX_WA_VERIFY_TOKEN')
-  if (!supabaseUrl || !anonKey || !serviceRoleKey || !appUrl || !tokenKey || !stateSecret || !anthropicApiKey) return null
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || !appUrl || !tokenKey || !stateSecret) return null
   const functionsUrl = (env.get('SMART_INBOX_FUNCTIONS_URL') ?? `${supabaseUrl}/functions/v1`).replace(/\/+$/, '')
   const effort = env.get('SMART_INBOX_EFFORT')
   return {
@@ -105,8 +111,25 @@ export function callerClient(config: SmartInboxConfig, authorization: string): S
   })
 }
 
+export class AiNotConfiguredError extends Error {
+  constructor() {
+    super('ai_not_configured')
+    this.name = 'AiNotConfiguredError'
+  }
+}
+
+// Throws rather than returning null so a call site that forgets to check
+// config.anthropicApiKey fails loudly instead of handing pipeline code a
+// client that would error confusingly on its first real request.
 export function anthropicClient(config: SmartInboxConfig): Anthropic {
+  if (!config.anthropicApiKey) throw new AiNotConfiguredError()
   return new Anthropic({ apiKey: config.anthropicApiKey })
+}
+
+// For call sites that build pipeline deps ahead of knowing whether any AI
+// work will actually be needed (webhooks, cron): never throws.
+export function anthropicClientOrNull(config: SmartInboxConfig): Anthropic | null {
+  return config.anthropicApiKey ? new Anthropic({ apiKey: config.anthropicApiKey }) : null
 }
 
 export const corsHeaders = {

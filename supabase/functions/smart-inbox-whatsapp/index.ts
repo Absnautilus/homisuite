@@ -1,5 +1,5 @@
 import { attachToConversation, processMessage } from '../_shared/smart-inbox/pipeline.ts'
-import { adminClient, anthropicClient, readConfig, runInBackground } from '../_shared/smart-inbox/runtime.ts'
+import { adminClient, anthropicClientOrNull, readConfig, runInBackground } from '../_shared/smart-inbox/runtime.ts'
 import { parseWebhook, verifySignature, whatsappGuestKey } from '../_shared/smart-inbox/whatsapp.ts'
 
 // WhatsApp Business Platform webhook (verify_jwt = false: Meta calls this).
@@ -88,7 +88,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (newMessageIds.length > 0) {
-    const deps = { admin, config, anthropic: anthropicClient(config) }
+    const deps = { admin, config, anthropic: anthropicClientOrNull(config) }
     runInBackground((async () => {
       for (const id of newMessageIds) await processMessage(deps, id)
     })())

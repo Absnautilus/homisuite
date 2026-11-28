@@ -1,6 +1,6 @@
 import { sha256Hex } from '../_shared/smart-inbox/crypto.ts'
 import { processMessage } from '../_shared/smart-inbox/pipeline.ts'
-import { adminClient, anthropicClient, readConfig, runInBackground } from '../_shared/smart-inbox/runtime.ts'
+import { adminClient, anthropicClientOrNull, readConfig, runInBackground } from '../_shared/smart-inbox/runtime.ts'
 
 // Microsoft Graph change notifications (verify_jwt = false: Microsoft calls
 // this, not a signed-in user). Two kinds of request:
@@ -79,7 +79,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (newMessageIds.length > 0) {
-    const deps = { admin, config, anthropic: anthropicClient(config) }
+    const deps = { admin, config, anthropic: anthropicClientOrNull(config) }
     // Sequential on purpose: a burst of emails should not fan out into a
     // burst of parallel model calls and Graph requests for one mailbox.
     runInBackground((async () => {

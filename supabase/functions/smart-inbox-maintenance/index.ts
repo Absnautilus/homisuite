@@ -1,7 +1,7 @@
 import { pollGmailMailboxes } from '../_shared/smart-inbox/gmailPoll.ts'
 import { loadMailbox, renewOrResubscribe } from '../_shared/smart-inbox/mailbox.ts'
 import { MAX_ATTEMPTS, processMessage } from '../_shared/smart-inbox/pipeline.ts'
-import { adminClient, anthropicClient, json, readConfig } from '../_shared/smart-inbox/runtime.ts'
+import { adminClient, anthropicClientOrNull, json, readConfig } from '../_shared/smart-inbox/runtime.ts'
 
 // Periodic upkeep, called by a scheduler (verify_jwt = false) with the
 // header `x-smart-inbox-cron: <SMART_INBOX_CRON_SECRET>`.
@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
 
   const admin = adminClient(config)
   const report = { polled: 0, pollFailed: 0, renewed: 0, renewFailed: 0, unstuck: 0, retried: 0 }
-  const deps = { admin, config, anthropic: anthropicClient(config) }
+  const deps = { admin, config, anthropic: anthropicClientOrNull(config) }
 
   // 0. Gmail
   try {
