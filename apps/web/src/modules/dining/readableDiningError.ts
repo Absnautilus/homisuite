@@ -19,6 +19,7 @@ export function readableDiningError(cause: unknown): string {
     return 'Non hai i permessi necessari per questa operazione. Se pensi di doverli avere, chiedi a un amministratore di verificare il tuo ruolo e reparto in Team.'
   }
   if (/closes_at|opens_at|restaurant_hours_closes_after_opens/i.test(message)) return 'L’orario di chiusura deve essere successivo a quello di apertura.'
+  if (/reservation_status_conflict/i.test(message)) return 'Qualcun altro ha già aggiornato lo stato di questa prenotazione nel frattempo. Ricarica e riprova.'
   if (/confirmation_status/i.test(message)) return 'Stato di conferma non valido.'
   if (/restaurant_reservation_requests_restaurant_id_fkey/i.test(message)) {
     return 'Non puoi eliminare questo ristorante: ha delle prenotazioni associate. Disattivalo con l’interruttore "Visibile" invece di eliminarlo, oppure elimina prima le sue prenotazioni.'

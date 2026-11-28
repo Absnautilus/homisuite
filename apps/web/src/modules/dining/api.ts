@@ -13,12 +13,20 @@ import type { AttendanceStatus, ChangeLogEntry, ConfirmationStatus, DiningCatego
 // read back a row via a transactional RPC routes through this instead of a
 // bare `if (error) throw error`, so a 0-row write surfaces as a real,
 // catchable error instead of a silent no-op the UI reports as "Salvato".
-async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}): Promise<void> {
-  const query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+// `guard` turns this into a compare-and-swap: the extra .eq() makes the
+// update itself conditional on the row still matching what the caller
+// last saw, so two concurrent writers can't both "win" based on stale
+// state -- one update affects the row, the loser gets 0 rows back and the
+// same not-found/not-permitted path below, just with a message that says
+// why. Postgres' own row lock on the UPDATE's matched row is what makes
+// this atomic; no explicit lock or transaction needed here.
+async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}, guard?: { column: string; expected: unknown; conflictMessage: string }): Promise<void> {
+  let query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+  if (guard) query = query.eq(guard.column, guard.expected)
   const { data, error } = await query.select(idColumn)
   if (error) throw error
   if (!data || data.length === 0) {
-    throw new Error(`${op} on ${table} affected no rows -- not found, or not permitted`)
+    throw new Error(guard ? guard.conflictMessage : `${op} on ${table} affected no rows -- not found, or not permitted`)
   }
 }
 
@@ -437,12 +445,24 @@ export async function createReservation(client: SupabaseClient, hotelId: string,
   if (error) throw error
 }
 
+// `expectedPreviousConfirmationStatus` guards against two staff (or a
+// staff member and a partner, via partner_respond_to_reservation) acting
+// on the same reservation at once: pass the status the caller read before
+// this edit and a write that lands after someone else already changed it
+// fails loudly (reservation_status_conflict) instead of silently
+// overwriting their decision. Only applies when `changes` itself touches
+// confirmation_status -- every other field (notes, assignment, etc.)
+// keeps the old unconditional update.
 export async function updateReservation(
   client: SupabaseClient,
   id: string,
   changes: Partial<CreateReservationInput & { confirmation_status: ConfirmationStatus; attendance_status: AttendanceStatus; confirmation_note: string | null; assigned_to: string | null }>,
+  expectedPreviousConfirmationStatus?: ConfirmationStatus,
 ): Promise<void> {
-  await mutateOneOrThrow(client, 'restaurant_reservation_requests', 'id', id, 'update', changes)
+  const guard = changes.confirmation_status !== undefined && expectedPreviousConfirmationStatus !== undefined
+    ? { column: 'confirmation_status', expected: expectedPreviousConfirmationStatus, conflictMessage: 'reservation_status_conflict' }
+    : undefined
+  await mutateOneOrThrow(client, 'restaurant_reservation_requests', 'id', id, 'update', changes, guard)
 }
 
 export async function deleteReservation(client: SupabaseClient, id: string): Promise<void> {

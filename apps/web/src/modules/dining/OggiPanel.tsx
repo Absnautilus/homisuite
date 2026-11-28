@@ -51,13 +51,13 @@ export function OggiPanel({ reservations, restaurants, timezone, canManage, onOp
     if (canManage) {
       const previousStatus = reservations.find((r) => r.id === reservationId)?.confirmation_status
       try {
-        await updateReservation(supabase, reservationId, { confirmation_status: 'in_progress' })
+        await updateReservation(supabase, reservationId, { confirmation_status: 'in_progress' }, previousStatus)
         await onChanged()
         if (previousStatus) {
           pushUndo({
             message: 'Prenotazione presa in carico.',
             undo: async () => {
-              await updateReservation(supabase, reservationId, { confirmation_status: previousStatus })
+              await updateReservation(supabase, reservationId, { confirmation_status: previousStatus }, 'in_progress')
               await onChanged()
             },
           })

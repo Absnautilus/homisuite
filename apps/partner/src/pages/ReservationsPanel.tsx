@@ -39,8 +39,12 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
     try {
       await respondToReservation(request.id, status, notes[request.id]?.trim() || null)
       await onReload()
-    } catch {
-      setError('Non è stato possibile inviare la risposta. Riprova.')
+    } catch (cause) {
+      const message = cause && typeof cause === 'object' && 'message' in cause ? String((cause as { message: unknown }).message) : String(cause)
+      if (/already_decided/i.test(message)) setError('Questa prenotazione è già stata gestita (da te o da qualcun altro). Ricarica la pagina per vedere lo stato aggiornato.')
+      else if (/capacity_exceeded/i.test(message)) setError('Non c’è più posto per questo orario: confermarla supererebbe la capienza che hai impostato in Impostazioni.')
+      else setError('Non è stato possibile inviare la risposta. Riprova.')
+      await onReload()
     } finally {
       setRespondingId(null)
     }

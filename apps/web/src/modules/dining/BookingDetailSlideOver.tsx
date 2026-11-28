@@ -114,13 +114,13 @@ export function BookingDetailSlideOver({ reservation, restaurants, canManage, on
     setSaving(true)
     setError(null)
     try {
-      await updateReservation(supabase, reservation.id, { confirmation_status: status })
+      await updateReservation(supabase, reservation.id, { confirmation_status: status }, previousStatus)
       await onChanged()
       await load()
       pushUndo({
         message: `Stato aggiornato a "${CONFIRMATION_STATUS_LABELS[status]}".`,
         undo: async () => {
-          await updateReservation(supabase, reservation.id, { confirmation_status: previousStatus })
+          await updateReservation(supabase, reservation.id, { confirmation_status: previousStatus }, status)
           await onChanged()
           await load()
         },

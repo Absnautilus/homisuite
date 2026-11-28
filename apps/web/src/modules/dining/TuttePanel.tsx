@@ -97,13 +97,13 @@ export function TuttePanel({ reservations, restaurants, onOpenDetail, timezone, 
       : null
     try {
       setRowError(null)
-      await updateReservation(supabase, id, changes)
+      await updateReservation(supabase, id, changes, changes.confirmation_status !== undefined ? before?.confirmation_status : undefined)
       await onChanged()
       if (previous) {
         pushUndo({
           message: 'Prenotazione aggiornata.',
           undo: async () => {
-            await updateReservation(supabase, id, previous)
+            await updateReservation(supabase, id, previous, changes.confirmation_status !== undefined ? changes.confirmation_status : undefined)
             await onChanged()
           },
         })
