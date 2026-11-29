@@ -10,6 +10,7 @@ import { PageState } from '../components/PageState'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { parseOperaArrivals, operaDateToLocalValue } from '../lib/operaImport'
+import { isoToZonedLocal, zonedLocalToIso } from '../lib/zonedDateTime'
 
 // The Core SDK schema currently models only Core tables; the existing
 // legacy rooms/stays tables and new bridge RPC are not yet in its type map.
@@ -47,10 +48,24 @@ function splitLocal(value: string): { date: string; time: string } {
 function joinLocal(date: string, time: string): string {
   return date ? `${date}T${time || '00:00'}` : ''
 }
-function toLocal(iso: string): string {
-  const date = new Date(iso)
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-  return local.toISOString().slice(0, 16)
+
+// Whether the current user holds `slug` on the active property -- used to
+// decide what to render, not just what to allow: "If a user's permission
+// allows reading but not editing, show a genuine read-only view; do not
+// render buttons that will fail RLS" (docs/hotel-core-rooms-stays.md).
+// Same shape as SmartInboxPage/ShiftPlannerPage's own runtime.hasPermission
+// calls, just factored out since both pages below need exactly one slug.
+function useCorePermission(slug: string): boolean {
+  const runtime = useModuleRuntime()
+  const [allowed, setAllowed] = useState(false)
+  useEffect(() => {
+    let active = true
+    setAllowed(false)
+    if (!runtime.property) return
+    void runtime.hasPermission(slug).then((value) => { if (active) setAllowed(value) })
+    return () => { active = false }
+  }, [runtime, runtime.property?.id, slug])
+  return allowed
 }
 
 export function useCoreHotel() {
@@ -101,7 +116,7 @@ export function useStructureNav() {
 
 type OperaDraft = { key: string; roomId: string; guestName: string; checkIn: string; checkOut: string; include: boolean }
 
-function CoreOperaImport({ hotelId, rooms, onImported }: { hotelId: string; rooms: Room[]; onImported: () => Promise<void> }) {
+function CoreOperaImport({ hotelId, rooms, timezone, onImported }: { hotelId: string; rooms: Room[]; timezone: string; onImported: () => Promise<void> }) {
   const [open, setOpen] = useState(false)
   const [drafts, setDrafts] = useState<OperaDraft[]>([])
   const [warnings, setWarnings] = useState<string[]>([])
@@ -129,12 +144,14 @@ function CoreOperaImport({ hotelId, rooms, onImported }: { hotelId: string; room
     setBusy(true); setError(null); setResult(null)
     let ok = 0; let failed = 0
     for (const draft of drafts.filter((d) => d.include)) {
-      const start = new Date(draft.checkIn)
-      const end = new Date(draft.checkOut)
+      const checkInIso = zonedLocalToIso(draft.checkIn, timezone)
+      const checkOutIso = zonedLocalToIso(draft.checkOut, timezone)
+      const start = new Date(checkInIso)
+      const end = new Date(checkOutIso)
       if (!draft.roomId || !draft.guestName.trim() || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) { failed++; continue }
       const response = await hotelDb.from('stays').insert({
         hotel_id: hotelId, room_id: draft.roomId, guest_last_name: draft.guestName.trim(),
-        check_in_at: start.toISOString(), check_out_at: end.toISOString(),
+        check_in_at: checkInIso, check_out_at: checkOutIso,
       })
       if (response.error) failed++
       else ok++
@@ -211,6 +228,7 @@ export function CoreRoomsPage() {
   const runtime = useModuleRuntime()
   const nav = useStructureNav()
   const { hotelId, error: accessError, loading } = useCoreHotel()
+  const canManage = useCorePermission('core.rooms.manage')
   const [rooms, setRooms] = useState<Room[]>([])
   const [number, setNumber] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -291,19 +309,23 @@ export function CoreRoomsPage() {
           <div className="section-heading split">
             <div><h2>Camere</h2><p>Inventario condiviso, indipendente dai moduli attivi.</p></div>
           </div>
-          <form onSubmit={(e) => { void addRoom(e) }} className="dining-field-grid" style={{ padding: '0 20px 16px', alignItems: 'end' }}>
-            <label className="form-field"><span>Numero camera</span><input required value={number} onChange={(e) => setNumber(e.target.value)} /></label>
-            <Button variant="primary" type="submit" disabled={busy} style={{ justifySelf: 'start' }}><Plus size={15} /> Aggiungi camera</Button>
-          </form>
+          {canManage ? (
+            <form onSubmit={(e) => { void addRoom(e) }} className="dining-field-grid" style={{ padding: '0 20px 16px', alignItems: 'end' }}>
+              <label className="form-field"><span>Numero camera</span><input required value={number} onChange={(e) => setNumber(e.target.value)} /></label>
+              <Button variant="primary" type="submit" disabled={busy} style={{ justifySelf: 'start' }}><Plus size={15} /> Aggiungi camera</Button>
+            </form>
+          ) : null}
           <div className="settings-list">
             {rooms.length === 0 ? <PageState kind="empty" icon={BedDouble} title="Nessuna camera configurata." /> : null}
             {rooms.map((room) => (
               <div key={room.id} className="settings-row settings-row-static">
                 <span className="settings-row-main"><span className="settings-row-icon"><BedDouble size={17} /></span><span><strong>Camera {room.room_number}</strong><small>{room.active ? 'Attiva' : 'Disattivata'}</small></span></span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Switch checked={room.active} onChange={() => { void toggleRoom(room) }} aria-label={`Attiva/disattiva camera ${room.room_number}`} />
-                  <button className="row-action danger" type="button" onClick={() => { void deleteRoom(room) }} aria-label={`Elimina camera ${room.room_number}`} title="Elimina"><Trash2 size={15} /></button>
-                </span>
+                {canManage ? (
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Switch checked={room.active} onChange={() => { void toggleRoom(room) }} aria-label={`Attiva/disattiva camera ${room.room_number}`} />
+                    <button className="row-action danger" type="button" onClick={() => { void deleteRoom(room) }} aria-label={`Elimina camera ${room.room_number}`} title="Elimina"><Trash2 size={15} /></button>
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
@@ -318,6 +340,11 @@ export function CoreStaysPage() {
   const runtime = useModuleRuntime()
   const nav = useStructureNav()
   const { hotelId, error: accessError, loading } = useCoreHotel()
+  const canManage = useCorePermission('core.stays.manage')
+  // Check-in/out are entered and shown in the PROPERTY's own timezone, not
+  // the browser's -- a stay created from the front desk and one reviewed
+  // remotely must read the same wall-clock time.
+  const timezone = runtime.property?.timezone ?? 'UTC'
   const [rooms, setRooms] = useState<Room[]>([])
   const [stays, setStays] = useState<Stay[]>([])
   const [roomId, setRoomId] = useState('')
@@ -338,7 +365,7 @@ export function CoreStaysPage() {
   const [extendError, setExtendError] = useState<string | null>(null)
   useEffect(() => {
     if (extending) {
-      setExtendValue(toLocal(extending.check_out_at))
+      setExtendValue(isoToZonedLocal(extending.check_out_at, timezone))
       setExtendError(null)
     }
     // Only the id, deliberately -- a reload() while this modal is already
@@ -346,7 +373,7 @@ export function CoreStaysPage() {
     // `extending` a new object reference for the same stay, and that must
     // not clobber whatever the person has already typed into the field.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extending?.id])
+  }, [extending?.id, timezone])
   const [confirmDialog, confirm] = useConfirm()
 
   const reload = useCallback(async () => {
@@ -391,7 +418,9 @@ export function CoreStaysPage() {
   async function addStay(event: FormEvent) {
     event.preventDefault()
     if (!hotelId || !roomId || !guestName.trim() || !checkIn || !checkOut) return
-    if (!Number.isFinite(new Date(checkIn).getTime()) || !Number.isFinite(new Date(checkOut).getTime()) || new Date(checkOut) <= new Date(checkIn)) {
+    const checkInIso = zonedLocalToIso(checkIn, timezone)
+    const checkOutIso = zonedLocalToIso(checkOut, timezone)
+    if (!Number.isFinite(new Date(checkInIso).getTime()) || !Number.isFinite(new Date(checkOutIso).getTime()) || new Date(checkOutIso) <= new Date(checkInIso)) {
       setError('Il check-out deve essere successivo al check-in.')
       return
     }
@@ -399,7 +428,7 @@ export function CoreStaysPage() {
     try {
       const payload = {
         room_id: roomId, guest_last_name: guestName.trim(),
-        check_in_at: new Date(checkIn).toISOString(), check_out_at: new Date(checkOut).toISOString(),
+        check_in_at: checkInIso, check_out_at: checkOutIso,
       }
       const result = editingId
         ? await hotelDb.from('stays').update(payload).eq('hotel_id', hotelId).eq('id', editingId).eq('status', 'active').select('id').maybeSingle()
@@ -416,8 +445,8 @@ export function CoreStaysPage() {
     setEditingId(stay.id)
     setRoomId(stay.room_id)
     setGuestName(stay.guest_last_name)
-    setCheckIn(toLocal(stay.check_in_at))
-    setCheckOut(toLocal(stay.check_out_at))
+    setCheckIn(isoToZonedLocal(stay.check_in_at, timezone))
+    setCheckOut(isoToZonedLocal(stay.check_out_at, timezone))
     setError(null)
   }
 
@@ -435,13 +464,14 @@ export function CoreStaysPage() {
 
   async function confirmExtend() {
     if (!extending || !hotelId) return
-    const next = new Date(extendValue)
+    const nextIso = zonedLocalToIso(extendValue, timezone)
+    const next = new Date(nextIso)
     if (!extendValue || Number.isNaN(next.getTime()) || next <= new Date(extending.check_out_at)) {
       setExtendError('La nuova data di check-out deve essere successiva a quella attuale.')
       return
     }
     try {
-      const result = await hotelDb.from('stays').update({ check_out_at: next.toISOString() })
+      const result = await hotelDb.from('stays').update({ check_out_at: nextIso })
         .eq('hotel_id', hotelId).eq('id', extending.id).eq('status', 'active').select('id').maybeSingle()
       if (result.error) throw result.error
       if (!result.data) throw new Error('Estensione non applicata.')
@@ -480,37 +510,39 @@ export function CoreStaysPage() {
       {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
       {hotelId ? (
         <>
-          <CoreOperaImport hotelId={hotelId} rooms={rooms} onImported={reload} />
-          <section className="shell-card">
-            <div className="section-heading split">
-              <div><h2>{editingId ? 'Modifica soggiorno' : 'Attiva soggiorno'}</h2><p>Gestione condivisa dei soggiorni, anche senza Housekeeping.</p></div>
-            </div>
-            <form onSubmit={(e) => { void addStay(e) }} className="dining-field-grid" style={{ padding: '0 20px 20px', alignItems: 'end' }}>
-              <label className="form-field"><span>Camera</span>
-                <Select name="stay-room" value={roomId} onChange={setRoomId} required>
-                  <option value="">Seleziona camera</option>
-                  {rooms.filter((room) => room.active || room.id === roomId).map((room) => <option key={room.id} value={room.id}>{room.room_number}</option>)}
-                </Select>
-              </label>
-              <label className="form-field"><span>Cognome ospite</span><input required value={guestName} onChange={(e) => setGuestName(e.target.value)} /></label>
-              <label className="form-field"><span>Check-in</span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <DatePicker value={checkInSplit.date} onChange={(v) => setCheckIn(joinLocal(v, checkInSplit.time))} ariaLabel="Data check-in" />
-                  <TimePicker value={checkInSplit.time} onChange={(v) => setCheckIn(joinLocal(checkInSplit.date, v))} ariaLabel="Ora check-in" />
-                </div>
-              </label>
-              <label className="form-field"><span>Check-out</span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <DatePicker value={checkOutSplit.date} onChange={(v) => setCheckOut(joinLocal(v, checkOutSplit.time))} ariaLabel="Data check-out" />
-                  <TimePicker value={checkOutSplit.time} onChange={(v) => setCheckOut(joinLocal(checkOutSplit.date, v))} ariaLabel="Ora check-out" />
-                </div>
-              </label>
-              <div className="span2" style={{ display: 'flex', gap: 10 }}>
-                <Button variant="primary" type="submit" disabled={busy}>{editingId ? 'Salva soggiorno' : 'Attiva soggiorno'}</Button>
-                {editingId ? <Button variant="secondary" type="button" onClick={resetForm}>Annulla modifica</Button> : null}
+          {canManage ? <CoreOperaImport hotelId={hotelId} rooms={rooms} timezone={timezone} onImported={reload} /> : null}
+          {canManage ? (
+            <section className="shell-card">
+              <div className="section-heading split">
+                <div><h2>{editingId ? 'Modifica soggiorno' : 'Attiva soggiorno'}</h2><p>Gestione condivisa dei soggiorni, anche senza Housekeeping.</p></div>
               </div>
-            </form>
-          </section>
+              <form onSubmit={(e) => { void addStay(e) }} className="dining-field-grid" style={{ padding: '0 20px 20px', alignItems: 'end' }}>
+                <label className="form-field"><span>Camera</span>
+                  <Select name="stay-room" value={roomId} onChange={setRoomId} required>
+                    <option value="">Seleziona camera</option>
+                    {rooms.filter((room) => room.active || room.id === roomId).map((room) => <option key={room.id} value={room.id}>{room.room_number}</option>)}
+                  </Select>
+                </label>
+                <label className="form-field"><span>Cognome ospite</span><input required value={guestName} onChange={(e) => setGuestName(e.target.value)} /></label>
+                <label className="form-field"><span>Check-in</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <DatePicker value={checkInSplit.date} onChange={(v) => setCheckIn(joinLocal(v, checkInSplit.time))} ariaLabel="Data check-in" />
+                    <TimePicker value={checkInSplit.time} onChange={(v) => setCheckIn(joinLocal(checkInSplit.date, v))} ariaLabel="Ora check-in" />
+                  </div>
+                </label>
+                <label className="form-field"><span>Check-out</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <DatePicker value={checkOutSplit.date} onChange={(v) => setCheckOut(joinLocal(v, checkOutSplit.time))} ariaLabel="Data check-out" />
+                    <TimePicker value={checkOutSplit.time} onChange={(v) => setCheckOut(joinLocal(checkOutSplit.date, v))} ariaLabel="Ora check-out" />
+                  </div>
+                </label>
+                <div className="span2" style={{ display: 'flex', gap: 10 }}>
+                  <Button variant="primary" type="submit" disabled={busy}>{editingId ? 'Salva soggiorno' : 'Attiva soggiorno'}</Button>
+                  {editingId ? <Button variant="secondary" type="button" onClick={resetForm}>Annulla modifica</Button> : null}
+                </div>
+              </form>
+            </section>
+          ) : null}
           <section className="shell-card">
             <div className="section-heading split"><div><h2>Soggiorni attivi</h2></div></div>
             <div className="settings-list">
@@ -519,7 +551,7 @@ export function CoreStaysPage() {
                 <div key={stay.id} className="settings-row settings-row-static" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 10 }}>
                   <span className="settings-row-main">
                     <span><strong>Camera {stay.rooms?.room_number ?? '—'} · {stay.guest_last_name}</strong>
-                      <small>{new Date(stay.check_in_at).toLocaleString('it-IT')} – {new Date(stay.check_out_at).toLocaleString('it-IT')}</small>
+                      <small>{new Date(stay.check_in_at).toLocaleString('it-IT', { timeZone: timezone })} – {new Date(stay.check_out_at).toLocaleString('it-IT', { timeZone: timezone })}</small>
                       <small style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         PIN ospite: <span style={{ fontFamily: 'var(--mono)' }}>{revealedPins[stay.id] ?? '••••'}</span>
                         <button className="row-action" type="button" onClick={() => { void togglePin(stay) }} aria-label={revealedPins[stay.id] !== undefined ? 'Nascondi PIN' : 'Mostra PIN'} title={revealedPins[stay.id] !== undefined ? 'Nascondi PIN' : 'Mostra PIN'}>
@@ -528,12 +560,14 @@ export function CoreStaysPage() {
                       </small>
                     </span>
                   </span>
-                  <span style={{ display: 'flex', gap: 2 }}>
-                    <button className="row-action" type="button" onClick={() => editStay(stay)} aria-label={`Modifica soggiorno di ${stay.guest_last_name}`} title="Modifica"><Pencil size={15} /></button>
-                    <Button variant="secondary" size="sm" onClick={() => openExtend(stay)}>Estendi</Button>
-                    <Button variant="secondary" size="sm" onClick={() => { void changeStatus(stay, 'closed') }}>Check-out</Button>
-                    <Button variant="danger" size="sm" onClick={() => { void changeStatus(stay, 'cancelled') }}>Annulla</Button>
-                  </span>
+                  {canManage ? (
+                    <span style={{ display: 'flex', gap: 2 }}>
+                      <button className="row-action" type="button" onClick={() => editStay(stay)} aria-label={`Modifica soggiorno di ${stay.guest_last_name}`} title="Modifica"><Pencil size={15} /></button>
+                      <Button variant="secondary" size="sm" onClick={() => openExtend(stay)}>Estendi</Button>
+                      <Button variant="secondary" size="sm" onClick={() => { void changeStatus(stay, 'closed') }}>Check-out</Button>
+                      <Button variant="danger" size="sm" onClick={() => { void changeStatus(stay, 'cancelled') }}>Annulla</Button>
+                    </span>
+                  ) : null}
                 </div>
               ))}
             </div>
