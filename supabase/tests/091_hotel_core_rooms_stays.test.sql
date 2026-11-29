@@ -83,7 +83,8 @@ select is(
 set local request.jwt.claim.sub='00000092-0000-0000-0000-000000000a02';
 select is(
  core_hotel_id_for_property(:'core_property_a'::uuid),
- null::uuid,'receptionist without core.property.manage/core.staff.manage cannot use the legacy management bridge');
+ '00000092-0000-0000-0000-00000000ff01'::uuid,
+ 'receptionist resolves the hotel via the bridge''s new core.rooms.read/core.stays.read branch (20261129140000) -- without it, the frontend could never reach rooms/stays RLS at all');
 select is((select count(*)::int from stays where hotel_id='00000092-0000-0000-0000-00000000ff01'),1,
  'receptionist now reads Core stays via the new core.stays.read grant (Fase 1''s real gap)');
 select is((select count(*)::int from rooms where hotel_id='00000092-0000-0000-0000-00000000ff01'),1,
