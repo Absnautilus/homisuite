@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Button } from '@homisuite/ui'
 import { Copy, FileText, Lightbulb, Plus, Search } from 'lucide-react'
 import { PageState } from '../../components/PageState'
+import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { createTemplate, deleteTemplate, listKnowledge, listTemplates, loadGaps, loadTemplateUsage, updateTemplate } from './api'
 import { LANGUAGE_LABELS, previewTemplate, TEMPLATE_CATEGORY_LABELS, TEMPLATE_FIELDS, templateLanguages } from './labels'
@@ -256,9 +257,9 @@ export function TemplatesTab({ client, propertyId, canManage }: { client: Supaba
             <div className="smart-inbox-editor-row">
               <label className="form-field">
                 <span>Categoria</span>
-                <select value={draft.category} onChange={(event) => { setDraft({ ...draft, category: event.target.value as TemplateCategory }); setSaved(false) }} disabled={readOnly}>
+                <Select name="category" value={draft.category} onChange={(value) => { setDraft({ ...draft, category: value as TemplateCategory }); setSaved(false) }} disabled={readOnly}>
                   {CATEGORIES.map((category) => <option key={category} value={category}>{TEMPLATE_CATEGORY_LABELS[category]}</option>)}
-                </select>
+                </Select>
               </label>
               <label className="form-field smart-inbox-grow">
                 <span>Quando usarlo</span>
