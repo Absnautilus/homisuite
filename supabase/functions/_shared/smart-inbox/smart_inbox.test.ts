@@ -9,6 +9,7 @@ import { AiRefusalError, buildEmailMessage, buildKnowledgeBlock, buildSystemProm
 import { AiNotConfiguredError, anthropicClient, anthropicClientOrNull, readConfig } from './runtime.ts'
 import { appendSignature, DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature } from './signature.ts'
 import { pastedGuestKey } from './pipeline.ts'
+import { estimateCostUsd } from './pricing.ts'
 
 const KEY = toBase64(crypto.getRandomValues(new Uint8Array(32)))
 const STATE_SECRET = 'x'.repeat(40)
@@ -336,6 +337,28 @@ Deno.test('the signature goes under the closing formula written by the AI', () =
 Deno.test('pasted guests get one conversation per channel and name', () => {
   assertEquals(pastedGuestKey('booking', '  Lukas   Weber '), 'booking:lukas weber')
   assert(pastedGuestKey('whatsapp', 'Lukas Weber') !== pastedGuestKey('booking', 'Lukas Weber'))
+})
+
+// ---------------------------------------------------------------------------
+// AI usage pricing (monthly spending limit)
+// ---------------------------------------------------------------------------
+Deno.test('estimateCostUsd prices input, output and cache tokens for a known model', () => {
+  const cost = estimateCostUsd('claude-opus-5-5', {
+    inputTokens: 1_000_000,
+    outputTokens: 1_000_000,
+    cacheReadInputTokens: 1_000_000,
+    cacheCreationInputTokens: 1_000_000,
+  })
+  // $4 input + $20 output + $0.2 cache read + $5 cache write, per million tokens.
+  assertEquals(cost, 4 + 20 + 0.2 + 5)
+})
+
+Deno.test('estimateCostUsd returns null for a model without a listed price', () => {
+  assertEquals(estimateCostUsd('some-future-model', { inputTokens: 100, outputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 }), null)
+})
+
+Deno.test('estimateCostUsd is zero for a call with no tokens', () => {
+  assertEquals(estimateCostUsd('claude-haiku-5-5', { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 }), 0)
 })
 
 // ---------------------------------------------------------------------------

@@ -299,6 +299,23 @@ export function SettingsTab({ client, propertyId, propertyName, canManage, onSav
               <Switch checked={settings.auto_draft} onChange={() => setSettings({ ...settings, auto_draft: !settings.auto_draft })} aria-label="Prepara le bozze automaticamente" disabled={!canManage} />
             </div>
             <label className="form-field">
+              <span>Budget mensile per l'assistente AI (USD)</span>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={settings.monthly_ai_budget_usd ?? ''}
+                onChange={(event) => {
+                  const raw = event.target.value
+                  setSettings({ ...settings, monthly_ai_budget_usd: raw === '' ? null : Math.max(0, Number(raw)) })
+                }}
+                placeholder="Nessun limite"
+                disabled={!canManage}
+              />
+              <small>Superato il budget, l'assistente smette di generare bozze fino al mese successivo: le email continuano ad arrivare e vanno gestite a mano. Lascia vuoto per nessun limite.</small>
+            </label>
+            <label className="form-field">
               <span>Mittenti email da ignorare</span>
               <textarea
                 rows={4}
@@ -328,8 +345,17 @@ export function SettingsTab({ client, propertyId, propertyName, canManage, onSav
           <dl className="smart-inbox-usage">
             <div><dt>Risposte preparate</dt><dd>{usage.calls.toLocaleString('it-IT')}</dd></div>
             <div><dt>Token letti / scritti</dt><dd>{usage.inputTokens.toLocaleString('it-IT')} / {usage.outputTokens.toLocaleString('it-IT')}</dd></div>
-            <div><dt>Costo stimato</dt><dd>{usage.estimatedUsd === null ? 'n.d.' : `$ ${usage.estimatedUsd.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</dd></div>
+            <div>
+              <dt>Costo stimato</dt>
+              <dd>
+                {usage.estimatedUsd === null ? 'n.d.' : `$ ${usage.estimatedUsd.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                {settings.monthly_ai_budget_usd !== null ? ` / $ ${settings.monthly_ai_budget_usd.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null}
+              </dd>
+            </div>
           </dl>
+          {settings.monthly_ai_budget_usd !== null && usage.estimatedUsd !== null && usage.estimatedUsd >= settings.monthly_ai_budget_usd ? (
+            <p className="smart-inbox-warn" role="status"><CircleAlert size={13} aria-hidden="true" /> Budget mensile esaurito: l'assistente non genera più bozze fino al mese prossimo.</p>
+          ) : null}
         </section>
       ) : null}
       {confirmDialog}

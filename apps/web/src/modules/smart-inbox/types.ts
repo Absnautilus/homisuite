@@ -132,6 +132,8 @@ export interface InboxSettings {
   allow_property_signature: boolean
   show_translation: boolean
   enabled_sources: PastedSource[]
+  // null = no limit.
+  monthly_ai_budget_usd: number | null
 }
 
 // How the current person signs, rendered from the settings.
@@ -168,6 +170,7 @@ export interface UsageRow {
   output_tokens: number
   cache_read_input_tokens: number
   cache_creation_input_tokens: number
+  estimated_cost_usd: number | null
 }
 
 export interface Agent {

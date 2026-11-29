@@ -225,6 +225,7 @@ const ERROR_LABELS: Record<string, string> = {
   mailbox_disconnected: 'La casella email non è collegata.',
   ai_refused: 'L\'assistente non ha generato una bozza per questo messaggio: va gestito a mano.',
   ai_unavailable: 'L\'assistente AI non è al momento disponibile: questo messaggio va gestito a mano.',
+  ai_budget_exceeded: 'Il budget mensile per l\'assistente AI è esaurito: questo messaggio va gestito a mano.',
   email_too_long: 'Email troppo lunga per una bozza automatica: va gestita a mano.',
   missing_sender: 'Mittente mancante.',
   processing_timeout: 'Elaborazione interrotta: verrà ritentata automaticamente.',
@@ -258,6 +259,7 @@ const ACTION_ERROR_LABELS: Record<string, string> = {
   empty: 'Incolla prima il messaggio dell\'ospite.',
   ai_refused: 'L\'assistente non ha potuto riscrivere la risposta: modificala a mano.',
   ai_unavailable: 'L\'assistente AI non è al momento disponibile: scrivi la risposta a mano, oppure riprova più tardi.',
+  ai_budget_exceeded: 'Il budget mensile per l\'assistente AI è esaurito: scrivi la risposta a mano, oppure attendi il mese prossimo.',
   internal_error: 'Qualcosa non ha funzionato. Riprova tra qualche istante.',
 }
 
@@ -299,6 +301,13 @@ export function summarizeUsage(rows: UsageRow[]): UsageSummary {
     const input = row.input_tokens + row.cache_read_input_tokens + row.cache_creation_input_tokens
     summary.inputTokens += input
     summary.outputTokens += row.output_tokens
+    // Prefer the cost recorded at the time of the call (pricing.ts, same
+    // formula server-side) so this matches the budget check exactly; only
+    // re-price client-side for rows recorded before that column existed.
+    if (row.estimated_cost_usd !== null && row.estimated_cost_usd !== undefined) {
+      estimated += row.estimated_cost_usd
+      continue
+    }
     const price = PRICES[row.model]
     if (!price) {
       priced = false

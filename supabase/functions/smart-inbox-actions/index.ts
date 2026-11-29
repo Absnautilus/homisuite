@@ -235,6 +235,7 @@ Deno.serve(async (request: Request) => {
       const outcome = await reviseDraft(deps(), draft.id, instruction, current, auth.userId)
       if (outcome === 'not_pending') return json({ error: 'already_sent' }, 409)
       if (outcome === 'unavailable') return json({ error: 'ai_unavailable' }, 503)
+      if (outcome === 'budget_exceeded') return json({ error: 'ai_budget_exceeded' }, 503)
       if (outcome === 'refused') return json({ error: 'ai_refused' }, 422)
       return json({ ok: true })
     }

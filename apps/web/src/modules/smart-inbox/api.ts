@@ -271,12 +271,13 @@ export const DEFAULT_SETTINGS: InboxSettings = {
   allow_property_signature: true,
   show_translation: true,
   enabled_sources: ['booking', 'expedia', 'airbnb', 'whatsapp', 'phone', 'other'],
+  monthly_ai_budget_usd: null,
 }
 
 export async function loadSettings(client: SupabaseClient, propertyId: string): Promise<InboxSettings> {
   const { data, error } = await client
     .from('smart_inbox_settings')
-    .select('reply_signature, tone, auto_draft, ignored_senders, signature_template, allow_property_signature, show_translation, enabled_sources')
+    .select('reply_signature, tone, auto_draft, ignored_senders, signature_template, allow_property_signature, show_translation, enabled_sources, monthly_ai_budget_usd')
     .eq('property_id', propertyId)
     .maybeSingle()
   if (error) throw error
@@ -337,7 +338,7 @@ export async function loadMonthUsage(client: SupabaseClient, propertyId: string,
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
   const { data, error } = await client
     .from('smart_inbox_ai_usage')
-    .select('model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens')
+    .select('model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, estimated_cost_usd')
     .eq('property_id', propertyId)
     .gte('created_at', monthStart)
     .limit(10000)

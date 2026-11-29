@@ -31,6 +31,13 @@ describe('Smart Inbox labels', () => {
     assert.equal(ignoreReasonLabel('ota_notification'), 'notifica automatica di un portale (OTA)')
   })
 
+  it('tells a budget-exhausted assistant apart from an unreachable one', () => {
+    assert.match(messageErrorLabel('ai_budget_exceeded'), /budget/)
+    assert.notEqual(messageErrorLabel('ai_budget_exceeded'), messageErrorLabel('ai_unavailable'))
+    assert.match(actionErrorLabel('ai_budget_exceeded'), /budget/)
+    assert.notEqual(actionErrorLabel('ai_budget_exceeded'), actionErrorLabel('ai_unavailable'))
+  })
+
   it('estimates usage cost, and gives up when a model price is unknown', () => {
     const row = { model: 'claude-opus-5-5', input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 }
     const summary = summarizeUsage([row])
@@ -38,6 +45,14 @@ describe('Smart Inbox labels', () => {
     assert.equal(summary.inputTokens, 2_000_000)
     assert.ok(Math.abs(summary.estimatedUsd - (4 + 0.2 + 2)) < 1e-9)
     assert.equal(summarizeUsage([{ ...row, model: 'other-model' }]).estimatedUsd, null)
+  })
+
+  it('prefers the cost recorded server-side (pricing.ts) over re-pricing the row', () => {
+    const row = { model: 'claude-opus-5-5', input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, estimated_cost_usd: 1.23 }
+    assert.equal(summarizeUsage([row]).estimatedUsd, 1.23)
+    // A row recorded before this column existed still falls back to re-pricing.
+    const legacyRow = { ...row, estimated_cost_usd: null }
+    assert.equal(summarizeUsage([legacyRow]).estimatedUsd, 4)
   })
 
   it('"Assegnate a me" shows the same open work as "Da gestire"', () => {

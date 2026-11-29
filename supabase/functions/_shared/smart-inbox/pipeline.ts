@@ -3,6 +3,7 @@ import type Anthropic from 'npm:@anthropic-ai/sdk@1.3.0'
 import { AiRefusalError, type AgentStyle, draftReply, type DraftRequest, type DraftResult, type DraftUsage, type HistoryEntry } from './ai.ts'
 import { ignoreReason, relaySource } from './filters.ts'
 import { ReauthRequiredError } from './mailbox.ts'
+import { estimateCostUsd } from './pricing.ts'
 import { MailboxUnavailableError, openMailbox } from './provider.ts'
 import type { SmartInboxConfig } from './runtime.ts'
 import { appendSignature, signatureFor } from './signature.ts'
@@ -100,8 +101,32 @@ async function recordUsage(admin: SupabaseClient, propertyId: string, messageId:
     output_tokens: usage.outputTokens,
     cache_read_input_tokens: usage.cacheReadInputTokens,
     cache_creation_input_tokens: usage.cacheCreationInputTokens,
+    estimated_cost_usd: estimateCostUsd(usage.model, usage),
   })
   if (error) console.error('smart-inbox: usage not recorded', error)
+}
+
+// null = no limit set for this property.
+async function monthlyBudgetUsd(admin: SupabaseClient, propertyId: string): Promise<number | null> {
+  const { data, error } = await admin
+    .from('smart_inbox_settings')
+    .select('monthly_ai_budget_usd')
+    .eq('property_id', propertyId)
+    .maybeSingle()
+  if (error) throw error
+  return (data as { monthly_ai_budget_usd: number | null } | null)?.monthly_ai_budget_usd ?? null
+}
+
+async function monthlySpendUsd(admin: SupabaseClient, propertyId: string): Promise<number> {
+  const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString()
+  const { data, error } = await admin
+    .from('smart_inbox_ai_usage')
+    .select('estimated_cost_usd')
+    .eq('property_id', propertyId)
+    .gte('created_at', monthStart)
+    .limit(10_000)
+  if (error) throw error
+  return ((data ?? []) as Array<{ estimated_cost_usd: number | null }>).reduce((sum, row) => sum + (row.estimated_cost_usd ?? 0), 0)
 }
 
 // One conversation per guest per property. For email the key is the sender
@@ -240,10 +265,17 @@ export type AiOutcome =
   // with error "ai_unavailable". Distinct from 'refused' so staff see "the
   // assistant isn't reachable" rather than "the assistant declined this".
   | { kind: 'unavailable' }
+  // The property's optional monthly_ai_budget_usd is set and this month's
+  // recorded usage has reached it -- left for a person with error
+  // "ai_budget_exceeded", distinct from 'unavailable' so staff see "the
+  // monthly budget is used up" rather than "the assistant can't be reached".
+  | { kind: 'budget_exceeded' }
 
 // Claude call + usage accounting.
 async function runAi(deps: PipelineDeps, message: { id: string; property_id: string }, request: DraftRequest): Promise<AiOutcome> {
   if (!deps.anthropic) return { kind: 'unavailable' }
+  const budget = await monthlyBudgetUsd(deps.admin, message.property_id)
+  if (budget !== null && (await monthlySpendUsd(deps.admin, message.property_id)) >= budget) return { kind: 'budget_exceeded' }
   try {
     const drafted = await draftReply(deps.anthropic, deps.config.model, deps.config.effort, request)
     await recordUsage(deps.admin, message.property_id, message.id, drafted.usage)
@@ -326,6 +358,10 @@ function messageResultFields(result: DraftResult, status: MessageStatus) {
 
 function statusFor(result: DraftResult): MessageStatus {
   return result.needs_human || !result.reply.trim() ? 'needs_attention' : 'draft_ready'
+}
+
+function aiOutcomeErrorCode(kind: Exclude<AiOutcome['kind'], 'ok'>): string {
+  return kind === 'unavailable' ? 'ai_unavailable' : kind === 'budget_exceeded' ? 'ai_budget_exceeded' : 'ai_refused'
 }
 
 // The personal style of whoever will send the reply: the person asking
@@ -443,7 +479,7 @@ export async function processMessage(deps: PipelineDeps, messageId: string, opti
       history,
     })
     if (drafted.kind !== 'ok') {
-      await finish(admin, message.id, { status: 'needs_attention', error: drafted.kind === 'unavailable' ? 'ai_unavailable' : 'ai_refused' })
+      await finish(admin, message.id, { status: 'needs_attention', error: aiOutcomeErrorCode(drafted.kind) })
       return 'needs_attention'
     }
     const { result, usage } = drafted
@@ -500,7 +536,7 @@ async function draftPasted(deps: PipelineDeps, message: MessageRow, actorId: str
     history,
   })
   if (drafted.kind !== 'ok') {
-    await finish(admin, message.id, { status: 'needs_attention', error: drafted.kind === 'unavailable' ? 'ai_unavailable' : 'ai_refused' })
+    await finish(admin, message.id, { status: 'needs_attention', error: aiOutcomeErrorCode(drafted.kind) })
     return 'needs_attention'
   }
   const { result, usage } = drafted
@@ -598,7 +634,7 @@ export async function composePasted(deps: PipelineDeps, input: ComposeInput): Pr
 // ---------------------------------------------------------------------------
 // Revising a draft on request ("più breve", "aggiungi che...")
 // ---------------------------------------------------------------------------
-export async function reviseDraft(deps: PipelineDeps, draftId: string, instruction: string, currentBody: string, actorId: string | null = null): Promise<'revised' | 'refused' | 'unavailable' | 'not_pending'> {
+export async function reviseDraft(deps: PipelineDeps, draftId: string, instruction: string, currentBody: string, actorId: string | null = null): Promise<'revised' | 'refused' | 'unavailable' | 'budget_exceeded' | 'not_pending'> {
   const { admin } = deps
   const { data: draftRow, error } = await admin
     .from('smart_inbox_drafts')
@@ -635,6 +671,7 @@ export async function reviseDraft(deps: PipelineDeps, draftId: string, instructi
     revision: { currentReply: currentBody, instruction },
   })
   if (drafted.kind === 'unavailable') return 'unavailable'
+  if (drafted.kind === 'budget_exceeded') return 'budget_exceeded'
   if (drafted.kind === 'refused') return 'refused'
   const { result, usage } = drafted
   const reply = result.reply.trim()
