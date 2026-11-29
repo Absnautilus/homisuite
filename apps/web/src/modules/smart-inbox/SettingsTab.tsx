@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Button } from '@homisuite/ui'
 import { CircleAlert, Mail, Unplug } from 'lucide-react'
 import { PageState } from '../../components/PageState'
+import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { disconnectOutlook, loadMailbox, loadMailProviders, loadMonthUsage, loadSettings, saveSettings, SmartInboxActionError, startMailboxConnection } from './api'
@@ -280,9 +281,9 @@ export function SettingsTab({ client, propertyId, propertyName, canManage, onSav
             ) : null}
             <label className="form-field">
               <span>Tono</span>
-              <select value={settings.tone} onChange={(event) => setSettings({ ...settings, tone: event.target.value as Tone })} disabled={!canManage}>
+              <Select name="tone" value={settings.tone} onChange={(value) => setSettings({ ...settings, tone: value as Tone })} disabled={!canManage}>
                 {TONES.map((tone) => <option key={tone.value} value={tone.value}>{tone.label}</option>)}
-              </select>
+              </Select>
             </label>
             <div className="smart-inbox-toggle-row">
               <div>

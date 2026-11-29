@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Button } from '@homisuite/ui'
 import { UserRound } from 'lucide-react'
+import { Select } from '../../components/Select'
 import { saveMyPreferences } from './api'
 import { AGENT_LANGUAGES, TONE_LABELS } from './labels'
 import type { AgentPreferences, Tone } from './types'
@@ -59,10 +60,10 @@ export function MyStyleCard({ client, propertyId, profileId, propertyTone, prefe
       <form className="modal-form smart-inbox-settings-form" onSubmit={submit}>
         <label className="form-field">
           <span>Il mio tono</span>
-          <select value={draft.tone ?? ''} onChange={(event) => { setSaved(false); setDraft({ ...draft, tone: (event.target.value || null) as Tone | null }) }}>
+          <Select name="tone" value={draft.tone ?? ''} onChange={(value) => { setSaved(false); setDraft({ ...draft, tone: (value || null) as Tone | null }) }}>
             <option value="">Come la struttura ({TONE_LABELS[propertyTone]})</option>
             {(Object.keys(TONE_LABELS) as Tone[]).map((tone) => <option key={tone} value={tone}>{TONE_LABELS[tone]}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>Indicazioni per l'assistente <em className="muted">(facoltative)</em></span>

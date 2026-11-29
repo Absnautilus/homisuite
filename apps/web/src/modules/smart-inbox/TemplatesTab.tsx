@@ -285,18 +285,19 @@ export function TemplatesTab({ client, propertyId, canManage }: { client: Supaba
                 {canManage && missingLanguages.length > 0 ? (
                   <label className="smart-inbox-add-lang">
                     <span className="sr-only">Aggiungi una lingua</span>
-                    <select
+                    <Select
+                      name="add-language"
                       value=""
-                      onChange={(event) => {
-                        const code = event.target.value
+                      onChange={(code) => {
                         if (!code) return
                         setDraft({ ...draft, translations: { ...draft.translations, [code]: '' } })
                         setLanguage(code)
                       }}
+                      triggerClassName="smart-inbox-add-lang-select"
                     >
                       <option value="">+ Lingua</option>
                       {missingLanguages.filter((code) => code !== 'it').map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}
-                    </select>
+                    </Select>
                   </label>
                 ) : null}
               </div>
@@ -320,10 +321,10 @@ export function TemplatesTab({ client, propertyId, canManage }: { client: Supaba
                   {knowledge.length > 0 ? (
                     <label className="smart-inbox-chip info smart-inbox-info-pick">
                       <span className="sr-only">Inserisci un'informazione hotel</span>
-                      <select value="" onChange={(event) => { if (event.target.value) insertField(`{info: ${event.target.value}}`) }}>
+                      <Select name="insert-info" value="" onChange={(value) => { if (value) insertField(`{info: ${value}}`) }} triggerClassName="smart-inbox-info-pick-select">
                         <option value="">un'informazione hotel…</option>
                         {knowledge.map((entry) => <option key={entry.id} value={entry.title}>{entry.title}</option>)}
-                      </select>
+                      </Select>
                     </label>
                   ) : null}
                 </div>

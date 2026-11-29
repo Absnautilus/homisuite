@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Button } from '@homisuite/ui'
 import { BookOpenText, CircleAlert, ClipboardCheck, Copy, FileText, Languages, PenLine, Send, Wand2 } from 'lucide-react'
 import { useReadsLanguage } from './agentContext'
+import { Select } from '../../components/Select'
 import { refineDraft, saveDraftBody, sendReply, SmartInboxActionError } from './api'
 import {
   ACTION_LABELS,
@@ -163,10 +164,10 @@ export function ReplyComposer({ client, message, draft, guestName, templates, si
           <label className="smart-inbox-template-picker">
             <FileText size={14} aria-hidden="true" />
             <span className="sr-only">Inserisci un modello</span>
-            <select value="" onChange={(event) => insertTemplate(event.target.value)}>
+            <Select name="insert-template" value="" onChange={insertTemplate} triggerClassName="smart-inbox-template-picker-select">
               <option value="">Inserisci modello…</option>
               {templates.map((template) => <option key={template.id} value={template.id}>{template.title}</option>)}
-            </select>
+            </Select>
           </label>
         ) : null}
       </div>
@@ -199,10 +200,10 @@ export function ReplyComposer({ client, message, draft, guestName, templates, si
             <label className="smart-inbox-sign-as">
               <PenLine size={13} aria-hidden="true" />
               <span>Firma come</span>
-              <select value={signAs} onChange={(event) => setSignAs(event.target.value as SignAs)}>
+              <Select name="signAs" value={signAs} onChange={(value) => setSignAs(value as SignAs)} triggerClassName="smart-inbox-sign-as-select">
                 <option value="agent">{signature.name ? `${signature.name} (tu)` : 'Tu'}</option>
                 <option value="property">{signature.property.split('\n')[0]} (senza nome)</option>
-              </select>
+              </Select>
             </label>
           ) : null}
         </div>

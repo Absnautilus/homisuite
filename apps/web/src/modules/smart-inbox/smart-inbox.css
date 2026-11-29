@@ -125,7 +125,10 @@
 .smart-inbox-filter-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .smart-inbox-filter-chip.active { border-color: transparent; background: var(--red-bg); color: var(--red-ink); }
 .smart-inbox-month-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 4px 0 10px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink-2); }
-.smart-inbox-month-filter select { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 700; min-height: 32px; cursor: pointer; }
+/* Same flattening as .dining-pill-select: the pill itself already draws
+   the border/background, so the shared Select's own trigger chrome is
+   stripped down to just text + chevron. */
+.select-trigger.smart-inbox-pill-select { width: auto; min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 700; }
 
 .smart-inbox-triage { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .smart-inbox-triage .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; }
@@ -140,7 +143,7 @@
 .smart-inbox-draft-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .smart-inbox-draft-head h3 { margin: 0; }
 .smart-inbox-template-picker { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--accent-text); }
-.smart-inbox-template-picker select { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; min-height: 34px; cursor: pointer; }
+.select-trigger.smart-inbox-template-picker-select { width: auto; min-height: 34px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; }
 .smart-inbox-reply-head { display: flex; align-items: center; gap: 5px; }
 
 /* Channels */
@@ -167,7 +170,7 @@ button.smart-inbox-chip:focus-visible { outline: none; box-shadow: var(--focus-r
 .smart-inbox-signature { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: -10px; padding: 10px 12px; border: 1px solid var(--line-strong); border-top: 1px dashed var(--line-strong); border-radius: 0 0 var(--r-sm) var(--r-sm); background: var(--surface-2); }
 .smart-inbox-signature-text { font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; font-weight: 600; }
 .smart-inbox-sign-as { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
-.smart-inbox-sign-as select { min-height: 32px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; padding: 0 6px; }
+.select-trigger.smart-inbox-sign-as-select { width: auto; min-height: 32px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; padding: 0 6px; }
 .smart-inbox-translation { padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 12.5px; }
 .smart-inbox-translation summary { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 700; cursor: pointer; }
 .smart-inbox-translation p { margin: 8px 0 0; line-height: 1.5; white-space: pre-wrap; color: var(--ink-2); }
@@ -221,9 +224,9 @@ button.smart-inbox-chip:focus-visible { outline: none; box-shadow: var(--focus-r
 .smart-inbox-lang-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .smart-inbox-lang-tabs button { min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .smart-inbox-lang-tabs button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
-.smart-inbox-add-lang select { min-height: 30px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); background: transparent; color: var(--accent-text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.select-trigger.smart-inbox-add-lang-select { width: auto; min-height: 30px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); background: transparent; color: var(--accent-text); font: inherit; font-size: 12px; font-weight: 700; }
 .smart-inbox-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
-.smart-inbox-info-pick select { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.select-trigger.smart-inbox-info-pick-select { width: auto; min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
 .smart-inbox-preview { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
 .smart-inbox-preview h3 { margin: 0 0 6px; color: var(--muted); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .smart-inbox-preview p { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }

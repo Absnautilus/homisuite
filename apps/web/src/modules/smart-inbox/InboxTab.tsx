@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Button } from '@homisuite/ui'
 import { AlertTriangle, Archive, ArrowLeft, CalendarDays, CheckCircle2, CircleAlert, Clock3, ClipboardPaste, Inbox, RefreshCw, RotateCcw, Sparkles, StickyNote, UserCheck } from 'lucide-react'
 import { PageState } from '../../components/PageState'
+import { Select } from '../../components/Select'
 import {
   assignConversation,
   listAgents,
@@ -256,20 +257,20 @@ export function InboxTab({ client, propertyId, currentProfileId, view, active, s
               <label className="smart-inbox-month-filter">
                 <Inbox size={14} aria-hidden="true" />
                 <span className="sr-only">Canale</span>
-                <select value={channel} onChange={(event) => setChannel(event.target.value as '' | MessageSource)}>
+                <Select name="channel" value={channel} onChange={(value) => setChannel(value as '' | MessageSource)} triggerClassName="smart-inbox-pill-select">
                   <option value="">Tutti i canali</option>
                   {channels.map((value) => <option key={value} value={value}>{SOURCE_LABELS[value]}</option>)}
-                </select>
+                </Select>
               </label>
             ) : null}
             <label className="smart-inbox-month-filter">
               <CalendarDays size={14} aria-hidden="true" />
               <span className="sr-only">Mese del soggiorno</span>
-              <select value={month} onChange={(event) => setMonth(event.target.value)}>
+              <Select name="month" value={month} onChange={setMonth} triggerClassName="smart-inbox-pill-select">
                 <option value="">Tutti i mesi</option>
                 {months.map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}
                 <option value={NO_MONTH}>Senza mese</option>
-              </select>
+              </Select>
             </label>
             <button className="icon-button" type="button" onClick={() => void load()} aria-label="Aggiorna"><RefreshCw size={16} /></button>
           </div>
@@ -499,14 +500,14 @@ function ConversationDetail({ client, group, agents, templates, currentProfileId
             </label>
             <label className="form-field smart-inbox-agent-field">
               <span>Assegna a</span>
-              <select value={assignedTo ?? ''} onChange={(event) => void change(() => assignConversation(client, threadId, event.target.value || null))} disabled={busy}>
+              <Select name="assignedTo" value={assignedTo ?? ''} onChange={(value) => void change(() => assignConversation(client, threadId, value || null))} disabled={busy}>
                 <option value="">Non assegnata</option>
                 {agents.map((agent) => (
                   <option key={agent.profile_id} value={agent.profile_id}>
                     {agent.full_name}{agent.profile_id === currentProfileId ? ' (tu)' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
         ) : null}
