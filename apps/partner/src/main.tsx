@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { initTheme, UndoProvider } from '@homisuite/ui'
 import { App } from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import './styles.css'
 
 // The *initial* data-theme attribute is already set synchronously by the
@@ -16,10 +17,12 @@ if (!root) throw new Error('Root element not found')
 
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
-      <UndoProvider>
-        <App />
-      </UndoProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <UndoProvider>
+          <App />
+        </UndoProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 )

@@ -95,6 +95,31 @@ jobs:
           deno-version: v2.x
       - run: deno check --node-modules-dir=auto supabase/functions/notify-new-request/index.ts supabase/functions/notify-request-event/index.ts
 
+  credentials-and-misc-functions:
+    # These had no CI check at all before this job: a type error (or a
+    # bundling-breaking change to a file they happen to import) could reach
+    # production unnoticed. create-team-member-credentials,
+    # grant-housekeeping-access and platform-create-team-member are left out
+    # on purpose -- deno check currently fails on them (a pre-existing
+    # object/array ambiguity on an untyped embedded select -- see the
+    # Fase 0B task tracking it) and silencing that with `|| true` would hide
+    # the very thing this job exists to catch.
+    name: Edge Functions — credential/misc (Deno check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: >
+          deno check --node-modules-dir=auto
+          supabase/functions/create-service-partner-user-credentials/index.ts
+          supabase/functions/invite-service-partner-user/index.ts
+          supabase/functions/invite-team-member/index.ts
+          supabase/functions/maps-place-lookup/index.ts
+          supabase/functions/platform-reset-team-member-password/index.ts
+          supabase/functions/reset-team-member-password/index.ts
+
   smart-inbox-functions:
     name: Edge Functions — Smart Inbox (Deno check + test)
     runs-on: ubuntu-latest
