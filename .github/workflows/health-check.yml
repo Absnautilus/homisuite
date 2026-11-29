@@ -1,0 +1,45 @@
+name: Health check
+
+# Periodic, read-only check that production is actually reachable --
+# nothing like this existed before (Fase 0B): a config regression (like
+# the missing Smart Inbox secrets found and fixed earlier this session)
+# could otherwise go unnoticed until a person happened to hit it. Zero new
+# services: a failed scheduled run shows up as a red run in the Actions
+# tab and GitHub's own default notifications, no paid tool involved.
+#
+# Deliberately shallow: HTTP reachability and a couple of Edge Functions
+# answering as expected, not a full synthetic-user test suite.
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    name: Ping production endpoints
+    runs-on: ubuntu-latest
+    steps:
+      - name: app.homisuite.com responds
+        run: curl -fsS --max-time 15 -o /dev/null https://app.homisuite.com
+
+      # partner.homisuite.com deliberately left out: it answered with
+      # Vercel's bot-mitigation challenge (403, x-vercel-mitigated:
+      # challenge) when tried from this session's own network, unrelated to
+      # the app's health. Unclear whether a GitHub Actions runner would
+      # trigger the same challenge; add it back once that's confirmed,
+      # rather than risk alerting on a false positive.
+
+      - name: guest.homisuite.com responds
+        run: curl -fsS --max-time 15 -o /dev/null https://guest.homisuite.com
+
+      - name: Smart Inbox webhook bundle loads and base config is set
+        # A bare validationToken echo: no secret needed, no side effect.
+        # Catches the whole Smart Inbox module silently going dark the way
+        # it did before this session's fix -- readConfig() returning null
+        # turns this into a 500, not a 200.
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+            "https://flyedzqqdrxxtxchoeer.supabase.co/functions/v1/smart-inbox-webhook?validationToken=ping")
+          echo "status: $code"
+          test "$code" = "200"
