@@ -30,8 +30,15 @@ export function HousekeepingModuleGate() {
   const [canUseCoreInventory, setCanUseCoreInventory] = useState(false)
   useEffect(() => {
     let active = true
-    Promise.all([runtime.hasPermission('core.property.manage'), runtime.hasPermission('core.staff.manage')])
-      .then(([property, staff]) => { if (active) setCanUseCoreInventory(property || staff) })
+    Promise.all([
+      runtime.hasPermission('core.property.manage'),
+      runtime.hasPermission('core.staff.manage'),
+      runtime.hasPermission('core.rooms.read'),
+      runtime.hasPermission('core.rooms.manage'),
+      runtime.hasPermission('core.stays.read'),
+      runtime.hasPermission('core.stays.manage'),
+    ])
+      .then((granted) => { if (active) setCanUseCoreInventory(granted.some(Boolean)) })
       .catch(() => { if (active) setCanUseCoreInventory(false) })
     return () => { active = false }
   }, [runtime.hasPermission, runtime.property?.id])

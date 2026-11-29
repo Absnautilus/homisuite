@@ -155,12 +155,19 @@ test('organization admin can manage a Housekeeping request category and its item
   await expect(page.getByText(itemName, { exact: true })).toHaveCount(0)
 })
 
-test('receptionist can read Housekeeping without its management tab', async ({ page }) => {
+// Fase 1 step 3: a receptionist now holds core.rooms.read/core.stays.manage
+// (20261129130000) even without core.property.manage/core.staff.manage, so
+// HousekeepingModuleGate's canUseCoreInventory recognizes them too -- same
+// shared-core-nav redirect as the organization admin below, not just its own
+// "Richieste" queue with Soggiorni as a Housekeeping tab.
+test('receptionist reaches shared Core stays from legacy Housekeeping deep link', async ({ page }) => {
   await login(page, RECEPTIONIST_EMAIL)
   await page.goto('/housekeeping')
   await expect(page.getByRole('tab', { name: 'Richieste', exact: true })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Soggiorni', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Soggiorni', exact: true })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'Gestione', exact: true })).toHaveCount(0)
+  await page.goto('/housekeeping/soggiorni')
+  await expect(page).toHaveURL(/\/settings\/stays$/)
 })
 
 test('unknown deep link still resolves through the authenticated shell', async ({ page }) => {
