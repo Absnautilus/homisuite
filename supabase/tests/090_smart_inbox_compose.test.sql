@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(16);
+select plan(23);
 
 -- Fixtures: property A (Smart Inbox on) with a receptionist and a manager;
 -- property C in the same org without the module.
@@ -116,6 +116,36 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
+-- Manual draft (smart_inbox_create_manual_draft): a message the pipeline
+-- left with no draft row (AI unavailable/refused, or simply never asked),
+-- answered by hand from a chosen template rather than through the Edge
+-- Function.
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claim.sub = '00000090-0000-0000-0000-000000000041';
+
+select lives_ok(
+  $$select smart_inbox_create_manual_draft('00000090-0000-0000-0000-000000000071', 'Gentile Lukas, le confermo che non ci sono problemi.', 'Check-in tardivo')$$,
+  'a receptionist can create a manual draft for a message that has none yet'
+);
+select is(
+  (select status from smart_inbox_messages where id = '00000090-0000-0000-0000-000000000071'),
+  'draft_ready',
+  'the message becomes draft_ready once a manual draft exists'
+);
+select is(
+  (select templates_used from smart_inbox_drafts where message_id = '00000090-0000-0000-0000-000000000071'),
+  array['Check-in tardivo'],
+  'the chosen template is recorded on the manual draft'
+);
+select throws_ok(
+  $$select smart_inbox_create_manual_draft('00000090-0000-0000-0000-000000000071', 'un altro testo')$$,
+  '23505', null,
+  'a message cannot get a second manual draft once one exists'
+);
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- Manager
 -- ---------------------------------------------------------------------------
 set local role authenticated;
@@ -123,9 +153,19 @@ set local request.jwt.claim.sub = '00000090-0000-0000-0000-000000000042';
 
 select lives_ok(
   $$update smart_inbox_templates
-    set when_to_use = 'Arrivo dopo le 22', category = 'prima_arrivo', translations = '{"de": "Lieber {nome}, kein Problem."}'
+    set when_to_use = 'Arrivo dopo le 22', categories = array['prima_arrivo', 'soggiorno'], translations = '{"de": "Lieber {nome}, kein Problem."}'
     where id = '00000090-0000-0000-0000-0000000000a1'$$,
-  'a manager can set when to use a template, its category and translations'
+  'a manager can set when to use a template, its categories (now multiple) and translations'
+);
+select is(
+  (select categories from smart_inbox_templates where id = '00000090-0000-0000-0000-0000000000a1'),
+  array['prima_arrivo', 'soggiorno'],
+  'a template can apply to more than one moment at once'
+);
+select throws_ok(
+  $$update smart_inbox_templates set categories = '{}' where id = '00000090-0000-0000-0000-0000000000a1'$$,
+  '23514', null,
+  'a template cannot be left with zero categories'
 );
 select is(
   (select translations->>'de' from smart_inbox_templates where id = '00000090-0000-0000-0000-0000000000a1'),
@@ -156,6 +196,11 @@ select is(
   (select count(*)::int from smart_inbox_signature_identity('00000090-0000-0000-0000-000000000011')),
   0,
   'no signature identity outside a property where you are an agent'
+);
+select throws_ok(
+  $$select smart_inbox_create_manual_draft('00000090-0000-0000-0000-000000000071', 'x')$$,
+  '42501', null,
+  'a manager without smart_inbox.view on this property cannot create a manual draft for its message'
 );
 reset role;
 

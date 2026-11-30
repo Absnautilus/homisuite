@@ -9,13 +9,13 @@ import { createTemplate, deleteTemplate, listKnowledge, listTemplates, loadGaps,
 import { LANGUAGE_LABELS, previewTemplate, TEMPLATE_CATEGORY_LABELS, TEMPLATE_FIELDS, templateLanguages } from './labels'
 import type { KnowledgeEntry, ReplyTemplate, TemplateCategory } from './types'
 
-type Draft = Pick<ReplyTemplate, 'title' | 'body' | 'category' | 'when_to_use' | 'translations'>
+type Draft = Pick<ReplyTemplate, 'title' | 'body' | 'categories' | 'when_to_use' | 'translations'>
 
-const EMPTY: Draft = { title: '', body: '', category: 'prima_arrivo', when_to_use: '', translations: {} }
+const EMPTY: Draft = { title: '', body: '', categories: ['prima_arrivo'], when_to_use: '', translations: {} }
 const CATEGORIES = Object.keys(TEMPLATE_CATEGORY_LABELS) as TemplateCategory[]
 
 function toDraft(template: ReplyTemplate): Draft {
-  return { title: template.title, body: template.body, category: template.category, when_to_use: template.when_to_use, translations: { ...template.translations } }
+  return { title: template.title, body: template.body, categories: [...template.categories], when_to_use: template.when_to_use, translations: { ...template.translations } }
 }
 
 // Approved answers. Staff insert them with one click; the assistant reads
@@ -86,9 +86,22 @@ export function TemplatesTab({ client, propertyId, canManage }: { client: Supaba
       || template.body.toLowerCase().includes(needle)
       || template.when_to_use.toLowerCase().includes(needle))
     return CATEGORIES
-      .map((category) => ({ category, items: visible.filter((template) => template.category === category) }))
+      .map((category) => ({ category, items: visible.filter((template) => template.categories.includes(category)) }))
       .filter((group) => group.items.length > 0)
   }, [templates, query])
+
+  // A template must keep at least one category -- toggling off the last one
+  // selected is a no-op, same guard SettingsTab uses for enabled_sources.
+  function toggleCategory(category: TemplateCategory) {
+    setDraft((current) => {
+      const next = current.categories.includes(category)
+        ? current.categories.filter((item) => item !== category)
+        : [...current.categories, category]
+      if (next.length === 0) return current
+      return { ...current, categories: next }
+    })
+    setSaved(false)
+  }
 
   const text = language === 'it' ? draft.body : draft.translations[language] ?? ''
   const languages = ['it', ...Object.keys(draft.translations).filter((code) => code !== 'it')]
@@ -255,12 +268,24 @@ export function TemplatesTab({ client, propertyId, canManage }: { client: Supaba
             </div>
 
             <div className="smart-inbox-editor-row">
-              <label className="form-field">
-                <span>Categoria</span>
-                <Select name="category" value={draft.category} onChange={(value) => { setDraft({ ...draft, category: value as TemplateCategory }); setSaved(false) }} disabled={readOnly}>
-                  {CATEGORIES.map((category) => <option key={category} value={category}>{TEMPLATE_CATEGORY_LABELS[category]}</option>)}
-                </Select>
-              </label>
+              <div className="form-field">
+                <span>Quando usarlo (categorie)</span>
+                <div className="smart-inbox-sources">
+                  {CATEGORIES.map((category) => (
+                    <label key={category} className={`smart-inbox-filter-chip${draft.categories.includes(category) ? ' active' : ''}`}>
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={draft.categories.includes(category)}
+                        onChange={() => toggleCategory(category)}
+                        disabled={readOnly}
+                      />
+                      {TEMPLATE_CATEGORY_LABELS[category]}
+                    </label>
+                  ))}
+                </div>
+                <small>Un modello può valere per più di un momento del soggiorno.</small>
+              </div>
               <label className="form-field smart-inbox-grow">
                 <span>Quando usarlo</span>
                 <input

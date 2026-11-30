@@ -199,6 +199,8 @@ button.smart-inbox-chip:focus-visible { outline: none; box-shadow: var(--focus-r
 .smart-inbox-requests { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; }
 .smart-inbox-done { display: grid; gap: 10px; padding: 14px; border-radius: var(--r-sm); background: var(--green-bg); color: var(--green-ink); }
 .smart-inbox-done p { margin: 2px 0 0; }
+.smart-inbox-manual-draft { display: grid; gap: 10px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.smart-inbox-manual-draft h3 { margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 
 /* Modelli */
 .smart-inbox-library { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 18px; align-items: start; }

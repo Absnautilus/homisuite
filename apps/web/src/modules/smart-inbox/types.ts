@@ -64,7 +64,7 @@ export interface ReplyTemplate {
   title: string
   body: string
   sort_order: number
-  category: TemplateCategory
+  categories: TemplateCategory[]
   when_to_use: string
   // {"en": "...", "de": "..."}; the base text is Italian.
   translations: Record<string, string>

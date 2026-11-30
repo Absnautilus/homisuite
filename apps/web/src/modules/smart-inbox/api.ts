@@ -117,8 +117,8 @@ export async function loadSummary(client: SupabaseClient, propertyId: string): P
   }
 }
 
-const TEMPLATE_COLUMNS = 'id, title, body, sort_order, category, when_to_use, translations, updated_at'
-type TemplateValues = Pick<ReplyTemplate, 'title' | 'body' | 'category' | 'when_to_use' | 'translations'>
+const TEMPLATE_COLUMNS = 'id, title, body, sort_order, categories, when_to_use, translations, updated_at'
+type TemplateValues = Pick<ReplyTemplate, 'title' | 'body' | 'categories' | 'when_to_use' | 'translations'>
 
 export async function listTemplates(client: SupabaseClient, propertyId: string): Promise<ReplyTemplate[]> {
   const { data, error } = await client
@@ -232,6 +232,14 @@ export async function loadGaps(client: SupabaseClient, propertyId: string, now =
 
 export function regenerateDraft(client: SupabaseClient, messageId: string): Promise<{ status: MessageStatus }> {
   return invoke(client, 'smart-inbox-actions', { action: 'regenerate', messageId })
+}
+
+// For a message the assistant left with no bozza (AI unavailable, refused,
+// or over budget): staff write the reply themselves, usually starting from
+// a template, instead of retrying the AI.
+export async function createManualDraft(client: SupabaseClient, messageId: string, body: string, templateTitle?: string): Promise<void> {
+  const { error } = await client.rpc('smart_inbox_create_manual_draft', { p_message_id: messageId, p_body: body, p_template_title: templateTitle ?? null })
+  if (error) throw error
 }
 
 export async function listKnowledge(client: SupabaseClient, propertyId: string): Promise<KnowledgeEntry[]> {

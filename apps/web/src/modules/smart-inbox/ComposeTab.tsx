@@ -3,8 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Button } from '@homisuite/ui'
 import { BookOpenText, CheckCircle2, CircleAlert, ClipboardPaste, FileText, Plus, Sparkles } from 'lucide-react'
 import { PageState } from '../../components/PageState'
-import { composeReply, getMessage, listTemplates, regenerateDraft, SmartInboxActionError } from './api'
-import { actionErrorLabel, GUEST_DETAIL_LABELS, languageName, messageErrorLabel, PASTED_SOURCES, SOURCE_LABELS } from './labels'
+import { Select } from '../../components/Select'
+import { composeReply, createManualDraft, getMessage, listTemplates, regenerateDraft, SmartInboxActionError } from './api'
+import { actionErrorLabel, fillTemplate, GUEST_DETAIL_LABELS, languageName, messageErrorLabel, PASTED_SOURCES, SOURCE_LABELS } from './labels'
 import { ReplyComposer } from './ReplyComposer'
 import type { InboxMessage, PastedSource, ReplyTemplate, SignatureInfo } from './types'
 
@@ -33,9 +34,11 @@ export function ComposeTab({ client, propertyId, enabledSources, signature, show
   const [text, setText] = useState('')
   const [message, setMessage] = useState<InboxMessage | null>(null)
   const [templates, setTemplates] = useState<ReplyTemplate[]>([])
-  const [busy, setBusy] = useState<null | 'compose' | 'regenerate'>(null)
+  const [busy, setBusy] = useState<null | 'compose' | 'regenerate' | 'manual'>(null)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [manualTemplateId, setManualTemplateId] = useState('')
+  const [manualBody, setManualBody] = useState('')
 
   useEffect(() => {
     if (!sources.includes(source) && sources[0]) setSource(sources[0])
@@ -80,6 +83,33 @@ export function ComposeTab({ client, propertyId, enabledSources, signature, show
     setGuestName('')
     setError(null)
     setDone(null)
+    setManualTemplateId('')
+    setManualBody('')
+  }
+
+  function pickManualTemplate(templateId: string) {
+    setManualTemplateId(templateId)
+    const template = templates.find((item) => item.id === templateId)
+    if (!template) return
+    const language = message?.language?.toLowerCase().slice(0, 2) ?? 'it'
+    setManualBody(fillTemplate(template.translations[language]?.trim() || template.body, name))
+  }
+
+  async function submitManual() {
+    if (!message || !manualBody.trim()) return
+    setBusy('manual')
+    setError(null)
+    try {
+      const template = templates.find((item) => item.id === manualTemplateId)
+      await createManualDraft(client, message.id, manualBody.trim(), template?.title)
+      await reload()
+      setManualTemplateId('')
+      setManualBody('')
+    } catch (cause) {
+      setError(readableError(cause))
+    } finally {
+      setBusy(null)
+    }
   }
 
   if (sources.length === 0) {
@@ -234,6 +264,33 @@ export function ComposeTab({ client, propertyId, enabledSources, signature, show
             >
               <Sparkles size={15} /> {busy === 'regenerate' ? 'Generazione…' : 'Riprova'}
             </Button>
+
+            {templates.length > 0 ? (
+              <div className="smart-inbox-manual-draft">
+                <h3>Oppure scrivi tu la risposta</h3>
+                <label className="form-field">
+                  <span>Parti da un modello <em className="muted">(facoltativo)</em></span>
+                  <Select name="manual-template" value={manualTemplateId} onChange={pickManualTemplate} disabled={busy !== null}>
+                    <option value="">Pagina bianca…</option>
+                    {templates.map((template) => <option key={template.id} value={template.id}>{template.title}</option>)}
+                  </Select>
+                </label>
+                <label className="form-field">
+                  <span>Testo della risposta</span>
+                  <textarea
+                    value={manualBody}
+                    onChange={(event) => setManualBody(event.target.value)}
+                    rows={8}
+                    maxLength={20000}
+                    placeholder="Scrivi qui la risposta per l'ospite…"
+                    disabled={busy !== null}
+                  />
+                </label>
+                <Button variant="primary" disabled={busy !== null || !manualBody.trim()} onClick={() => void submitManual()}>
+                  <FileText size={15} /> {busy === 'manual' ? 'Salvataggio…' : 'Usa questa risposta'}
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
       </section>
