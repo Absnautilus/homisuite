@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, ChevronDown, Eye, EyeOff, Pencil, Plug, Plus, Power, Trash2, Upload, Users } from 'lucide-react'
+import { BedDouble, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Pencil, Plug, Plus, Power, Trash2, Upload, Users } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -617,9 +617,9 @@ export function CoreStaysPage() {
                   {canManage ? (
                     <span style={{ display: 'flex', gap: 2 }}>
                       <button className="row-action" type="button" onClick={() => editStay(stay)} aria-label={`Modifica soggiorno di ${stay.guest_last_name}`} title="Modifica"><Pencil size={15} /></button>
-                      <Button variant="secondary" size="sm" onClick={() => openExtend(stay)}>Estendi</Button>
-                      <Button variant="secondary" size="sm" onClick={() => { void changeStatus(stay, 'closed') }}>Check-out</Button>
-                      <Button variant="danger" size="sm" onClick={() => { void changeStatus(stay, 'cancelled') }}>Annulla</Button>
+                      <button className="row-action" type="button" onClick={() => openExtend(stay)} aria-label={`Estendi soggiorno di ${stay.guest_last_name}`} title="Estendi"><ChevronsRight size={15} /></button>
+                      <button className="row-action" type="button" onClick={() => { void changeStatus(stay, 'closed') }} aria-label={`Check-out per ${stay.guest_last_name}`} title="Check-out"><LogOut size={15} /></button>
+                      <button className="row-action danger" type="button" onClick={() => { void changeStatus(stay, 'cancelled') }} aria-label={`Annulla soggiorno di ${stay.guest_last_name}`} title="Annulla"><Power size={15} /></button>
                     </span>
                   ) : null}
                 </div>
