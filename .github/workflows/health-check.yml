@@ -29,6 +29,12 @@ jobs:
       # the app's health. Unclear whether a GitHub Actions runner would
       # trigger the same challenge; add it back once that's confirmed,
       # rather than risk alerting on a false positive.
+      - name: PROBE partner.homisuite.com (temporary, not meant to merge)
+        run: |
+          code=$(curl -s -o /tmp/body.html -w '%{http_code}' --max-time 15 -D /tmp/headers.txt https://partner.homisuite.com)
+          echo "status: $code"
+          cat /tmp/headers.txt
+          test "$code" = "200"
 
       - name: guest.homisuite.com responds
         run: curl -fsS --max-time 15 -o /dev/null https://guest.homisuite.com
