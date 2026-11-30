@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState } from '@homisuite/ui'
+import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
 import { BedDouble, ChevronDown, Eye, EyeOff, Pencil, Plug, Plus, Power, Trash2, Upload, Users } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
@@ -247,6 +247,18 @@ export function CoreRoomsPage() {
     void reload().catch((cause) => setError(errorText(cause)))
   }, [reload])
 
+  // So a room added/toggled/deleted from another device shows up here
+  // without a manual refresh -- same invalidate-and-refetch shape Core
+  // never had, only the legacy Housekeeping admin-api.ts did.
+  useEffect(() => {
+    if (!hotelId) return
+    const channel = hotelDb
+      .channel(`core-rooms-${hotelId}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `hotel_id=eq.${hotelId}` }, () => { void reload() })
+      .subscribe()
+    return () => { hotelDb.removeChannel(channel) }
+  }, [hotelId, reload])
+
   async function addRoom(event: FormEvent) {
     event.preventDefault()
     if (!hotelId || !number.trim()) return
@@ -375,6 +387,7 @@ export function CoreStaysPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [extending?.id, timezone])
   const [confirmDialog, confirm] = useConfirm()
+  const pushUndo = useUndo()
 
   const reload = useCallback(async () => {
     if (!hotelId) return
@@ -393,6 +406,19 @@ export function CoreStaysPage() {
     setRooms([]); setStays([])
     void reload().catch((cause) => setError(errorText(cause)))
   }, [reload])
+
+  // Same invalidate-and-refetch realtime the legacy Housekeeping stays-api.ts
+  // already had (subscribeToStays) -- a check-in/out/cancel from another
+  // device or from Housekeeping's own now-redirected pages shows up here
+  // without a manual refresh.
+  useEffect(() => {
+    if (!hotelId) return
+    const channel = hotelDb
+      .channel(`core-stays-${hotelId}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stays', filter: `hotel_id=eq.${hotelId}` }, () => { void reload() })
+      .subscribe()
+    return () => { hotelDb.removeChannel(channel) }
+  }, [hotelId, reload])
 
   async function togglePin(stay: Stay) {
     if (revealedPins[stay.id] !== undefined) {
@@ -435,8 +461,22 @@ export function CoreStaysPage() {
         : await hotelDb.from('stays').insert({ hotel_id: hotelId, ...payload }).select('id').maybeSingle()
       if (result.error) throw result.error
       if (!result.data) throw new Error('Operazione non applicata.')
+      const wasCreate = !editingId
+      const newStayId = result.data.id as string
       resetForm()
       await reload()
+      // Undo for a brand-new stay is a real delete (no history yet to
+      // preserve), same as legacy stays-api.ts's deleteStay -- not offered
+      // for an edit, which already has its own "Annulla modifica" escape.
+      if (wasCreate) {
+        pushUndo({
+          message: 'Soggiorno attivato.',
+          undo: async () => {
+            await hotelDb.from('stays').delete().eq('hotel_id', hotelId).eq('id', newStayId)
+            await reload()
+          },
+        })
+      }
     } catch (cause) { setError(errorText(cause)) }
     finally { setBusy(false) }
   }
@@ -488,6 +528,7 @@ export function CoreStaysPage() {
     })
     if (!ok) return
     setError(null)
+    const previousCheckOut = stay.check_out_at
     try {
       const result = await hotelDb.from('stays')
         .update(status === 'closed' ? { status, check_out_at: new Date().toISOString() } : { status })
@@ -495,6 +536,19 @@ export function CoreStaysPage() {
       if (result.error) throw result.error
       if (!result.data) throw new Error('Aggiornamento non applicato.')
       await reload()
+      // Undo is a status flip back to 'active' (nothing was deleted), same
+      // as legacy stays-api.ts's restoreStay -- for a check-out-now it must
+      // also put check_out_at back, since that update touched both fields
+      // and restoreStay alone only ever handled the status half.
+      pushUndo({
+        message: status === 'closed' ? 'Check-out effettuato.' : 'Soggiorno annullato.',
+        undo: async () => {
+          await hotelDb.from('stays')
+            .update(status === 'closed' ? { status: 'active', check_out_at: previousCheckOut } : { status: 'active' })
+            .eq('hotel_id', hotelId).eq('id', stay.id)
+          await reload()
+        },
+      })
     } catch (cause) { setError(errorText(cause)) }
   }
 
