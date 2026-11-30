@@ -23,12 +23,12 @@ jobs:
       - name: app.homisuite.com responds
         run: curl -fsS --max-time 15 -o /dev/null https://app.homisuite.com
 
-      # partner.homisuite.com deliberately left out: it answered with
-      # Vercel's bot-mitigation challenge (403, x-vercel-mitigated:
-      # challenge) when tried from this session's own network, unrelated to
-      # the app's health. Unclear whether a GitHub Actions runner would
-      # trigger the same challenge; add it back once that's confirmed,
-      # rather than risk alerting on a false positive.
+      # Confirmed via a probe run from an actual GitHub Actions runner
+      # (2026-11-30): a clean 200, no Vercel bot-mitigation challenge. That
+      # challenge only showed up when tried from this session's own
+      # sandbox network, which is not production's concern.
+      - name: partner.homisuite.com responds
+        run: curl -fsS --max-time 15 -o /dev/null https://partner.homisuite.com
 
       - name: guest.homisuite.com responds
         run: curl -fsS --max-time 15 -o /dev/null https://guest.homisuite.com
