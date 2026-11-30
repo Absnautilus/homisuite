@@ -145,7 +145,14 @@ Deno.serve(async (request: Request) => {
 
     if (membershipError || !membership) {
       await admin.auth.admin.deleteUser(profileId)
-      const duplicate = (membershipError as { code?: string } | null)?.code === '23505'
+      // memberships has three unique indexes that can raise 23505 --
+      // profile-per-property, profile-per-organization, and this one
+      // (username-per-property). profileId is always a user just created
+      // above, so only the username index can fire today, but checking its
+      // name specifically (not a blanket 23505/duplicate match) means this
+      // stays correct if this flow is ever changed to reuse an existing
+      // profile, where the other two could fire too.
+      const duplicate = /memberships_property_username_unique/.test((membershipError as { message?: string } | null)?.message ?? '')
       return json({ error: duplicate ? 'username_already_exists' : 'membership_creation_failed' }, duplicate ? 409 : 400)
     }
 
