@@ -19,6 +19,7 @@ on:
           - reset-team-member-password
           - platform-reset-team-member-password
           - grant-housekeeping-access
+          - create-staff-account
           - early-access-signup
           - notify-new-request
           - notify-request-event
