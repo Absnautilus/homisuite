@@ -15,11 +15,14 @@ on:
         options:
           - invite-team-member
           - create-team-member-credentials
+          - platform-create-team-member
           - reset-team-member-password
+          - platform-reset-team-member-password
           - grant-housekeeping-access
           - early-access-signup
           - notify-new-request
           - notify-request-event
+          - sync-pms-stays
           - smart-inbox-connect
           - smart-inbox-oauth-callback
           - smart-inbox-webhook
