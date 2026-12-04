@@ -228,14 +228,28 @@ const ERROR_LABELS: Record<string, string> = {
   ai_budget_exceeded: 'Il budget mensile per l\'assistente AI è esaurito: questo messaggio va gestito a mano.',
   email_too_long: 'Email troppo lunga per una bozza automatica: va gestita a mano.',
   missing_sender: 'Mittente mancante.',
-  processing_timeout: 'Elaborazione interrotta: verrà ritentata automaticamente.',
   ai_truncated: 'La bozza generata era incompleta: prova a rigenerarla.',
   ai_invalid_output: 'La bozza generata non era valida: prova a rigenerarla.',
 }
 
-export function messageErrorLabel(code: string | null): string | null {
+// Codes whose label promises an automatic retry -- true only while
+// smart-inbox-maintenance's retry query still picks the message up
+// (`.lt('attempts', MAX_ATTEMPTS)`). Mirrors MAX_ATTEMPTS in
+// supabase/functions/_shared/smart-inbox/pipeline.ts; once attempts
+// reaches it, the message is never retried again automatically, so the
+// retry promise would be false.
+const MAX_AUTO_RETRY_ATTEMPTS = 3
+const RETRY_PROMISED_LABELS: Record<string, string> = {
+  processing_timeout: 'Elaborazione interrotta: verrà ritentata automaticamente.',
+}
+const RETRY_EXHAUSTED_LABEL = 'Elaborazione non riuscita più volte: genera la bozza a mano o scrivi la risposta.'
+
+export function messageErrorLabel(code: string | null, attempts = 0): string | null {
   if (!code) return null
-  return ERROR_LABELS[code] ?? 'Elaborazione non riuscita: verrà ritentata automaticamente.'
+  if (ERROR_LABELS[code]) return ERROR_LABELS[code]
+  const exhausted = attempts >= MAX_AUTO_RETRY_ATTEMPTS
+  if (code in RETRY_PROMISED_LABELS) return exhausted ? RETRY_EXHAUSTED_LABEL : RETRY_PROMISED_LABELS[code]
+  return exhausted ? RETRY_EXHAUSTED_LABEL : 'Elaborazione non riuscita: verrà ritentata automaticamente.'
 }
 
 const ACTION_ERROR_LABELS: Record<string, string> = {

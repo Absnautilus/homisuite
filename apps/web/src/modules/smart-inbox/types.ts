@@ -107,6 +107,7 @@ export interface InboxMessage {
   status: MessageStatus
   ignore_reason: string | null
   error: string | null
+  attempts: number
   draft: InboxDraft | null
 }
 

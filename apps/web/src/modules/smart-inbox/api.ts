@@ -29,7 +29,7 @@ async function invoke<T>(client: SupabaseClient, name: string, body: Record<stri
   return data as T
 }
 
-const MESSAGE_COLUMNS = 'id, thread_id, mailbox_id, whatsapp_account_id, source, created_by, guest_details, missing_info, template_gap, from_address, from_name, subject, body_preview, body_text, received_at, language, category, urgency, summary, status, ignore_reason, error'
+const MESSAGE_COLUMNS = 'id, thread_id, mailbox_id, whatsapp_account_id, source, created_by, guest_details, missing_info, template_gap, from_address, from_name, subject, body_preview, body_text, received_at, language, category, urgency, summary, status, ignore_reason, error, attempts'
 const DRAFT_COLUMNS = 'id, message_id, body, ai_body, suggested_actions, model, status, sent_by, sent_at, updated_at, templates_used, info_used, missing_fields, translation, signed_as'
 const CONVERSATION_COLUMNS = 'id, guest_address, guest_name, assigned_to, assigned_at, is_urgent, stay_month, notes'
 const SELECT = `${MESSAGE_COLUMNS}, conversation:smart_inbox_conversations(${CONVERSATION_COLUMNS}), smart_inbox_drafts(${DRAFT_COLUMNS})`

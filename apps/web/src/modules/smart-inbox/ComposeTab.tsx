@@ -244,7 +244,7 @@ export function ComposeTab({ client, propertyId, enabledSources, signature, show
         ) : (
           <div className="smart-inbox-found">
             <p className="shell-alert error" role="alert">
-              <CircleAlert size={15} aria-hidden="true" /> {messageErrorLabel(message.error) ?? 'L\'assistente non ha preparato una bozza: questo messaggio va gestito a mano.'}
+              <CircleAlert size={15} aria-hidden="true" /> {messageErrorLabel(message.error, message.attempts) ?? 'L\'assistente non ha preparato una bozza: questo messaggio va gestito a mano.'}
             </p>
             <Button
               variant="secondary"

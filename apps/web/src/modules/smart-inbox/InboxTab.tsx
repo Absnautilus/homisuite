@@ -584,7 +584,7 @@ function MessageCard({ client, message, guestName, templates, agentName, signatu
     }
   }
 
-  const problem = messageErrorLabel(message.error)
+  const problem = messageErrorLabel(message.error, message.attempts)
   const ignored = message.status === 'ignored' ? ignoreReasonLabel(message.ignore_reason) : null
   const hint = draftHint(message.status, Boolean(draft))
   const guestText = message.body_text || message.body_preview || 'Contenuto non ancora disponibile.'
