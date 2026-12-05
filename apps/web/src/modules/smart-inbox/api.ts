@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Agent, AgentPreferences, InboxDraft, MailProvider, WhatsAppAccount, InboxStats, InboxMessage, InboxSettings, KnowledgeEntry, Mailbox, MessageStatus, PastedSource, ReplyTemplate, SignAs, SignatureInfo, UsageRow } from './types'
+import type { Agent, AgentPreferences, InboxDraft, MailProvider, WhatsAppAccount, InboxStats, InboxMessage, InboxSettings, KnowledgeEntry, LinkedStay, Mailbox, MessageStatus, PastedSource, ReplyTemplate, SignAs, SignatureInfo, UsageRow } from './types'
 import { DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature, topicCounts } from './labels'
 
 // Untyped SupabaseClient, same as Dining: the shared Database type
@@ -31,7 +31,7 @@ async function invoke<T>(client: SupabaseClient, name: string, body: Record<stri
 
 const MESSAGE_COLUMNS = 'id, thread_id, mailbox_id, whatsapp_account_id, source, created_by, guest_details, missing_info, template_gap, from_address, from_name, subject, body_preview, body_text, received_at, language, category, urgency, summary, status, ignore_reason, error, attempts'
 const DRAFT_COLUMNS = 'id, message_id, body, ai_body, suggested_actions, model, status, sent_by, sent_at, updated_at, templates_used, info_used, missing_fields, translation, signed_as'
-const CONVERSATION_COLUMNS = 'id, guest_address, guest_name, assigned_to, assigned_at, is_urgent, stay_month, notes'
+const CONVERSATION_COLUMNS = 'id, guest_address, guest_name, assigned_to, assigned_at, is_urgent, stay_month, stay_id, notes'
 const SELECT = `${MESSAGE_COLUMNS}, conversation:smart_inbox_conversations(${CONVERSATION_COLUMNS}), smart_inbox_drafts(${DRAFT_COLUMNS})`
 
 type MessageRow = Record<string, unknown> & { smart_inbox_drafts: InboxDraft | InboxDraft[] | null }
@@ -78,10 +78,54 @@ export async function listAgents(client: SupabaseClient, propertyId: string): Pr
   return (data ?? []) as Agent[]
 }
 
-export async function updateConversation(client: SupabaseClient, threadId: string, changes: { is_urgent?: boolean; stay_month?: string | null; notes?: string }): Promise<void> {
+export async function updateConversation(client: SupabaseClient, threadId: string, changes: { is_urgent?: boolean; stay_month?: string | null; stay_id?: string | null; notes?: string }): Promise<void> {
   const { data, error } = await client.from('smart_inbox_conversations').update(changes).eq('id', threadId).select('id')
   if (error) throw error
   if (!data || data.length === 0) throw new SmartInboxActionError('forbidden')
+}
+
+// Hotel Core tables (stays/rooms/legacy_property_mapping): same posture as
+// the Housekeeping/Core pages -- untyped client, RLS (core.stays.read)
+// decides visibility. A property without Hotel Core access simply never
+// resolves a hotel id, so the stay link UI degrades to "not available"
+// rather than failing.
+async function resolveHotelId(client: SupabaseClient, propertyId: string): Promise<string | null> {
+  const { data, error } = await client.rpc('core_hotel_id_for_property', { p_property_id: propertyId })
+  if (error) throw error
+  return (data as string | null) ?? null
+}
+
+export async function loadLinkedStay(client: SupabaseClient, stayId: string): Promise<LinkedStay | null> {
+  const { data, error } = await client
+    .from('stays')
+    .select('id, guest_last_name, check_in_at, check_out_at, rooms(room_number)')
+    .eq('id', stayId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const row = data as unknown as { id: string; guest_last_name: string; check_in_at: string; check_out_at: string; rooms: { room_number: string } | { room_number: string }[] | null }
+  const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms
+  return { id: row.id, guest_last_name: row.guest_last_name, check_in_at: row.check_in_at, check_out_at: row.check_out_at, room_number: room?.room_number ?? '?' }
+}
+
+// For manual linking (Fase 2 step 2): stays of this property's hotel whose
+// surname matches, most recent check-in first.
+export async function searchStays(client: SupabaseClient, propertyId: string, query: string, limit = 15): Promise<LinkedStay[]> {
+  const hotelId = await resolveHotelId(client, propertyId)
+  if (!hotelId || !query.trim()) return []
+  const { data, error } = await client
+    .from('stays')
+    .select('id, guest_last_name, check_in_at, check_out_at, rooms(room_number)')
+    .eq('hotel_id', hotelId)
+    .ilike('guest_last_name', `%${query.trim()}%`)
+    .order('check_in_at', { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  return ((data ?? []) as unknown as { id: string; guest_last_name: string; check_in_at: string; check_out_at: string; rooms: { room_number: string } | { room_number: string }[] | null }[])
+    .map((row) => {
+      const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms
+      return { id: row.id, guest_last_name: row.guest_last_name, check_in_at: row.check_in_at, check_out_at: row.check_out_at, room_number: room?.room_number ?? '?' }
+    })
 }
 
 // Numbers for the summary bar: guests waiting, of which urgent, and

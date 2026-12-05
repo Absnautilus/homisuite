@@ -51,7 +51,9 @@ export function SmartInboxPage() {
   // regardless of where this module was left on last (see useRememberedTab).
   const query = new URLSearchParams(window.location.search)
   const settingsDeepLink = query.has('outlook') || query.get('tab') === 'impostazioni'
-  const [tab, setTab] = useRememberedTab('smartInbox.tab', 'posta', settingsDeepLink ? 'impostazioni' : null)
+  // From the Core Stays page: "vedi la conversazione" on a linked stay.
+  const focusThreadId = query.get('thread')
+  const [tab, setTab] = useRememberedTab('smartInbox.tab', 'posta', settingsDeepLink ? 'impostazioni' : focusThreadId ? 'posta' : null)
   const [view, setView] = useRememberedTab('smartInbox.view', 'todo')
   const [settings, setSettings] = useState<InboxSettings>(DEFAULT_SETTINGS)
   const [signature, setSignature] = useState<SignatureInfo | null>(null)
@@ -141,6 +143,7 @@ export function SmartInboxPage() {
           signature={signature}
           showTranslation={settings.show_translation}
           onCompose={() => setTab('componi')}
+          focusThreadId={focusThreadId}
         />
       </div>
       <div hidden={tab !== 'componi'}>

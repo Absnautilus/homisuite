@@ -10,8 +10,10 @@ import {
   listMessages,
   listTemplates,
   listThread,
+  loadLinkedStay,
   loadSummary,
   regenerateDraft,
+  searchStays,
   setMessageStatus,
   SmartInboxActionError,
   updateConversation,
@@ -39,7 +41,7 @@ import {
   type InboxView,
 } from './labels'
 import { ReplyComposer } from './ReplyComposer'
-import type { Agent, InboxMessage, MessageSource, ReplyTemplate, SignatureInfo } from './types'
+import type { Agent, InboxMessage, LinkedStay, MessageSource, ReplyTemplate, SignatureInfo } from './types'
 
 const POLL_MS = 30_000
 const NO_MONTH = 'none'
@@ -52,6 +54,102 @@ function formatWhen(iso: string): string {
 
 function readableError(cause: unknown): string {
   return actionErrorLabel(cause instanceof SmartInboxActionError ? cause.code : null)
+}
+
+function formatStayDate(iso: string): string {
+  return new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' }).format(new Date(iso))
+}
+
+// Fase 2 step 2: the stay this conversation is about, read-only once the AI
+// (or a colleague) has resolved it, or a search-to-link picker when it
+// hasn't. propertyId resolves to a hotel only when the caller also has
+// Hotel Core access (core.rooms.read/core.stays.read) -- a pure Smart Inbox
+// agent without it simply sees no search results, never an error.
+function StayLinkField({ client, propertyId, stayId, disabled, onLink }: {
+  client: SupabaseClient
+  propertyId: string
+  stayId: string | null
+  disabled: boolean
+  onLink: (stayId: string | null) => Promise<void>
+}) {
+  const [stay, setStay] = useState<LinkedStay | null>(null)
+  const [loadingStay, setLoadingStay] = useState(false)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<LinkedStay[]>([])
+  const [searching, setSearching] = useState(false)
+  const [linking, setLinking] = useState(false)
+
+  useEffect(() => {
+    if (!stayId) { setStay(null); return }
+    setLoadingStay(true)
+    loadLinkedStay(client, stayId)
+      .then(setStay)
+      .catch((cause) => { console.error('Smart Inbox: linked stay not loaded', cause); setStay(null) })
+      .finally(() => setLoadingStay(false))
+  }, [client, stayId])
+
+  useEffect(() => {
+    if (stayId || !query.trim()) { setResults([]); return }
+    setSearching(true)
+    const handle = window.setTimeout(() => {
+      searchStays(client, propertyId, query)
+        .then(setResults)
+        .catch((cause) => { console.error('Smart Inbox: stay search failed', cause); setResults([]) })
+        .finally(() => setSearching(false))
+    }, 300)
+    return () => window.clearTimeout(handle)
+  }, [client, propertyId, query, stayId])
+
+  async function link(id: string | null) {
+    setLinking(true)
+    try {
+      await onLink(id)
+      setQuery('')
+      setResults([])
+    } finally {
+      setLinking(false)
+    }
+  }
+
+  return (
+    <div className="smart-inbox-stay-link">
+      <span className="smart-inbox-stay-label"><CalendarDays size={12} aria-hidden="true" /> Soggiorno collegato</span>
+      {stayId ? (
+        loadingStay ? (
+          <p className="muted">Caricamento…</p>
+        ) : stay ? (
+          <div className="smart-inbox-stay-linked">
+            <span>Camera {stay.room_number} · {stay.guest_last_name} · {formatStayDate(stay.check_in_at)}–{formatStayDate(stay.check_out_at)}</span>
+            <Button variant="secondary" onClick={() => void link(null)} disabled={disabled || linking}>Scollega</Button>
+          </div>
+        ) : (
+          <p className="muted">Soggiorno non più disponibile.</p>
+        )
+      ) : (
+        <div className="smart-inbox-stay-search">
+          <input
+            type="text"
+            placeholder="Cerca il soggiorno per cognome…"
+            value={query}
+            disabled={disabled || linking}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {searching ? <p className="muted">Ricerca…</p> : null}
+          {!searching && results.length > 0 ? (
+            <ul className="smart-inbox-stay-results">
+              {results.map((result) => (
+                <li key={result.id}>
+                  <button type="button" onClick={() => void link(result.id)} disabled={disabled || linking}>
+                    Camera {result.room_number} · {result.guest_last_name} · {formatStayDate(result.check_in_at)}–{formatStayDate(result.check_out_at)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </div>
+  )
 }
 
 const EMPTY_TITLES: Record<InboxView, string> = {
@@ -77,7 +175,7 @@ function StateBadge({ status }: { status: InboxMessage['status'] }) {
 // The inbox is organised by guest: one row per conversation, each looked
 // after by one agent. Designed to answer "who is waiting, and who first?"
 // without having to read anything.
-export function InboxTab({ client, propertyId, currentProfileId, view, active, signature, showTranslation, onCompose }: {
+export function InboxTab({ client, propertyId, currentProfileId, view, active, signature, showTranslation, onCompose, focusThreadId }: {
   client: SupabaseClient
   propertyId: string
   currentProfileId: string | null
@@ -86,8 +184,14 @@ export function InboxTab({ client, propertyId, currentProfileId, view, active, s
   signature: SignatureInfo | null
   showTranslation: boolean
   onCompose: () => void
+  // Fase 2 step 2: a deep link from the Core Stays page ("vedi la
+  // conversazione") must open regardless of which status filter is
+  // currently selected, so it's fetched on its own rather than relying on
+  // the filtered message list to happen to include it.
+  focusThreadId?: string | null
 }) {
   const [messages, setMessages] = useState<InboxMessage[] | null>(null)
+  const [focusGroup, setFocusGroup] = useState<ConversationGroup<InboxMessage> | null>(null)
   const [agents, setAgents] = useState<Agent[]>([])
   const [templates, setTemplates] = useState<ReplyTemplate[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -122,6 +226,21 @@ export function InboxTab({ client, propertyId, currentProfileId, view, active, s
     setSelectedKey(null)
     void load()
   }, [load])
+
+  // Deep link from the Core Stays page: open straight to that conversation,
+  // whether or not it falls under the currently selected status filter.
+  useEffect(() => {
+    if (!focusThreadId) { setFocusGroup(null); return }
+    let cancelled = false
+    listThread(client, focusThreadId)
+      .then((thread) => {
+        if (cancelled || thread.length === 0) return
+        setFocusGroup(groupByConversation(thread)[0] ?? null)
+        setSelectedKey(focusThreadId)
+      })
+      .catch((cause) => console.error('Smart Inbox: focused conversation not loaded', cause))
+    return () => { cancelled = true }
+  }, [client, focusThreadId])
 
   useEffect(() => {
     let cancelled = false
@@ -205,7 +324,9 @@ export function InboxTab({ client, propertyId, currentProfileId, view, active, s
     })
   }, [allGroups, onlyUrgent, month, channel, view])
 
-  const selected = groups.find((group) => group.key === selectedKey) ?? allGroups.find((group) => group.key === selectedKey) ?? null
+  const selected = groups.find((group) => group.key === selectedKey)
+    ?? allGroups.find((group) => group.key === selectedKey)
+    ?? (focusGroup && focusGroup.key === selectedKey ? focusGroup : null)
 
   // After a reply, go straight to the next guest waiting, so nobody has to
   // decide "what now?".
@@ -338,6 +459,7 @@ export function InboxTab({ client, propertyId, currentProfileId, view, active, s
           <ConversationDetail
             key={selected.key}
             client={client}
+            propertyId={propertyId}
             group={selected}
             agents={agents}
             templates={templates}
@@ -359,8 +481,9 @@ export function InboxTab({ client, propertyId, currentProfileId, view, active, s
   )
 }
 
-function ConversationDetail({ client, group, agents, templates, currentProfileId, agentName, signature, showTranslation, onBack, onChanged, onSent }: {
+function ConversationDetail({ client, propertyId, group, agents, templates, currentProfileId, agentName, signature, showTranslation, onBack, onChanged, onSent }: {
   client: SupabaseClient
+  propertyId: string
   group: ConversationGroup<InboxMessage>
   agents: Agent[]
   templates: ReplyTemplate[]
@@ -510,6 +633,16 @@ function ConversationDetail({ client, group, agents, templates, currentProfileId
               </Select>
             </label>
           </div>
+        ) : null}
+
+        {threadId ? (
+          <StayLinkField
+            client={client}
+            propertyId={propertyId}
+            stayId={group.stayId}
+            disabled={busy}
+            onLink={(stayId) => change(() => updateConversation(client, threadId, { stay_id: stayId }))}
+          />
         ) : null}
 
         {threadId ? (

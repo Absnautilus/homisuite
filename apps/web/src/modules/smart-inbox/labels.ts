@@ -124,6 +124,7 @@ export interface ConversationGroup<M> {
   assignedTo: string | null
   isUrgent: boolean
   stayMonth: string | null
+  stayId: string | null
   notes: string
   latest: M
   messages: M[]
@@ -141,7 +142,7 @@ export function groupByConversation<M extends {
   status: MessageStatus
   from_name: string | null
   from_address: string | null
-  conversation: { guest_address: string; guest_name: string | null; assigned_to: string | null; is_urgent?: boolean; stay_month?: string | null; notes?: string } | null
+  conversation: { guest_address: string; guest_name: string | null; assigned_to: string | null; is_urgent?: boolean; stay_month?: string | null; stay_id?: string | null; notes?: string } | null
 }>(messages: M[]): ConversationGroup<M>[] {
   const groups = new Map<string, ConversationGroup<M>>()
   for (const message of messages) {
@@ -156,6 +157,7 @@ export function groupByConversation<M extends {
         assignedTo: message.conversation?.assigned_to ?? null,
         isUrgent: message.conversation?.is_urgent ?? false,
         stayMonth: message.conversation?.stay_month ?? null,
+        stayId: message.conversation?.stay_id ?? null,
         notes: message.conversation?.notes ?? '',
         latest: message,
         messages: [],

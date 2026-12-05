@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Pencil, Plug, Plus, Power, Trash2, Upload, Users } from 'lucide-react'
+import { BedDouble, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Mail, Pencil, Plug, Plus, Power, Trash2, Upload, Users } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -350,6 +350,7 @@ export function CoreRoomsPage() {
 
 export function CoreStaysPage() {
   const runtime = useModuleRuntime()
+  const navigate = useNavigate()
   const nav = useStructureNav()
   const { hotelId, error: accessError, loading } = useCoreHotel()
   const canManage = useCorePermission('core.stays.manage')
@@ -359,6 +360,11 @@ export function CoreStaysPage() {
   const timezone = runtime.property?.timezone ?? 'UTC'
   const [rooms, setRooms] = useState<Room[]>([])
   const [stays, setStays] = useState<Stay[]>([])
+  // Fase 2 step 2: the other direction of the Smart Inbox stay link --
+  // stay_id -> conversation id, for whichever stays currently have one.
+  // Best-effort: a property without Smart Inbox (or a role without
+  // smart_inbox.view) simply never populates this, no error shown.
+  const [conversationByStay, setConversationByStay] = useState<Record<string, string>>({})
   const [roomId, setRoomId] = useState('')
   const [guestName, setGuestName] = useState('')
   const [checkIn, setCheckIn] = useState('')
@@ -400,8 +406,25 @@ export function CoreStaysPage() {
     if (staysResult.error) throw staysResult.error
     setRevealedPins({})
     setRooms(roomsResult.data ?? [])
-    setStays((staysResult.data ?? []).map((stay) => ({ ...stay, rooms: Array.isArray(stay.rooms) ? (stay.rooms[0] ?? null) : stay.rooms })) as Stay[])
-  }, [hotelId])
+    const nextStays = (staysResult.data ?? []).map((stay) => ({ ...stay, rooms: Array.isArray(stay.rooms) ? (stay.rooms[0] ?? null) : stay.rooms })) as Stay[]
+    setStays(nextStays)
+
+    const propertyId = runtime.property?.id
+    if (propertyId && nextStays.length > 0) {
+      const linked = await hotelDb
+        .from('smart_inbox_conversations')
+        .select('id, stay_id')
+        .eq('property_id', propertyId)
+        .in('stay_id', nextStays.map((stay) => stay.id))
+      setConversationByStay(
+        linked.error
+          ? {}
+          : Object.fromEntries((linked.data ?? []).map((row: { id: string; stay_id: string }) => [row.stay_id, row.id])),
+      )
+    } else {
+      setConversationByStay({})
+    }
+  }, [hotelId, runtime.property?.id])
   useEffect(() => {
     setRooms([]); setStays([])
     void reload().catch((cause) => setError(errorText(cause)))
@@ -614,6 +637,17 @@ export function CoreStaysPage() {
                       </small>
                     </span>
                   </span>
+                  {conversationByStay[stay.id] ? (
+                    <button
+                      className="row-action"
+                      type="button"
+                      onClick={() => navigate(`/smart-inbox?thread=${conversationByStay[stay.id]}`)}
+                      aria-label={`Vedi la conversazione Smart Inbox di ${stay.guest_last_name}`}
+                      title="Vedi in Smart Inbox"
+                    >
+                      <Mail size={15} />
+                    </button>
+                  ) : null}
                   {canManage ? (
                     <span style={{ display: 'flex', gap: 2 }}>
                       <button className="row-action" type="button" onClick={() => editStay(stay)} aria-label={`Modifica soggiorno di ${stay.guest_last_name}`} title="Modifica"><Pencil size={15} /></button>

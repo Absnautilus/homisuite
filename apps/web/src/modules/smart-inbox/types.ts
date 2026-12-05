@@ -56,7 +56,19 @@ export interface ConversationRef {
   is_urgent: boolean
   // First day of the stay month (YYYY-MM-01), or null.
   stay_month: string | null
+  // The actual stay this conversation is about, once known -- resolved by
+  // the AI pipeline when unambiguous, or linked by hand (see LinkedStay).
+  stay_id: string | null
   notes: string
+}
+
+// A stay (Hotel Core), as shown next to a Smart Inbox conversation.
+export interface LinkedStay {
+  id: string
+  room_number: string
+  guest_last_name: string
+  check_in_at: string
+  check_out_at: string
 }
 
 export interface ReplyTemplate {

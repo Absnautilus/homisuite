@@ -137,6 +137,13 @@
 .smart-inbox-urgent-toggle:disabled { opacity: .6; cursor: not-allowed; }
 .smart-inbox-month-field { flex: 0 1 190px; }
 .smart-inbox-agent-field { flex: 1 1 200px; max-width: 300px; }
+.smart-inbox-stay-link { display: flex; flex-direction: column; gap: 6px; }
+.smart-inbox-stay-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 750; color: var(--ink-2); text-transform: uppercase; letter-spacing: .02em; }
+.smart-inbox-stay-linked { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
+.smart-inbox-stay-search input { width: 100%; max-width: 320px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: inherit; font: inherit; font-size: 13.5px; }
+.smart-inbox-stay-results { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; max-width: 320px; }
+.smart-inbox-stay-results button { width: 100%; text-align: left; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.smart-inbox-stay-results button:hover { border-color: var(--accent); }
 .smart-inbox-notes > span { display: inline-flex; align-items: center; gap: 5px; }
 .smart-inbox-notes textarea { min-height: 60px; font-size: 14px; }
 .smart-inbox-saved { margin-left: 6px; color: var(--green-ink); font-style: normal; text-transform: none; letter-spacing: 0; }
