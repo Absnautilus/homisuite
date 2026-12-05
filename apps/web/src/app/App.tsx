@@ -30,6 +30,11 @@ const DiningModuleGate = lazy(async () => {
   return { default: module.DiningModuleGate }
 })
 
+const ExperiencesModuleGate = lazy(async () => {
+  const module = await import('../modules/experiences/ExperiencesModuleGate')
+  return { default: module.ExperiencesModuleGate }
+})
+
 const SmartInboxPage = lazy(async () => {
   const module = await import('../modules/smart-inbox/SmartInboxPage')
   return { default: module.SmartInboxPage }
@@ -75,6 +80,7 @@ export function App() {
             <Route index element={<HomePage />} />
             <Route path="turni" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Turni…" />}><ShiftPlannerPage /></Suspense>} />
             <Route path="dining" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Ristorazione…" />}><DiningModuleGate /></Suspense>} />
+            <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />
             <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Housekeeping…" />}><HousekeepingModuleGate /></Suspense>} />
           </Route>
         </Route>
@@ -86,6 +92,7 @@ export function App() {
         <Route index element={<HomeOrPlatformRedirect />} />
         <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Housekeeping…" />}><HousekeepingModuleGate /></Suspense>} />
         <Route path="dining" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Ristorazione…" />}><DiningModuleGate /></Suspense>} />
+        <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />
         <Route path="turni" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Turni…" />}><ShiftPlannerPage /></Suspense>} />
         <Route path="smart-inbox" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Smart Inbox…" />}><SmartInboxPage /></Suspense>} />
         <Route path="transfer" element={<PlaceholderPage title="Transfer" />} />

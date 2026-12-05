@@ -1,0 +1,246 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Experience, ExperienceCategory, ExperienceReservationRequest } from './types'
+import type { ServicePartnerUser, ServicePartnerWithContext } from '../dining/types'
+
+// Untyped SupabaseClient, same escape hatch Dining's own api.ts uses: the
+// shared Database type (core-sdk) doesn't know about this module's tables,
+// and there's no reason it should -- Experiences lives entirely inside
+// apps/web.
+
+// Same guard as Dining's mutateOneOrThrow: a Supabase .update()/.delete()
+// with no matching row (RLS silently filtered it out, or the id is simply
+// wrong) returns `error: null` and an empty result, not an error -- every
+// mutation below that isn't already a transactional RPC routes through
+// this instead of a bare `if (error) throw error`.
+async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}): Promise<void> {
+  const query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+  const { data, error } = await query.select(idColumn)
+  if (error) throw error
+  if (!data || data.length === 0) {
+    throw new Error(`${op} on ${table} affected no rows -- not found, or not permitted`)
+  }
+}
+
+export async function listCategories(client: SupabaseClient, hotelId: string): Promise<ExperienceCategory[]> {
+  const { data, error } = await client
+    .from('experience_categories')
+    .select('*')
+    .eq('hotel_id', hotelId)
+    .order('sort_order')
+  if (error) throw error
+  return data as ExperienceCategory[]
+}
+
+export async function createCategory(client: SupabaseClient, hotelId: string, name: string): Promise<void> {
+  const { error } = await client.from('experience_categories').insert({ hotel_id: hotelId, name })
+  if (error) throw error
+}
+
+export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<ExperienceCategory, 'name' | 'active' | 'sort_order'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'experience_categories', 'id', id, 'update', changes)
+}
+
+export async function deleteCategory(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'experience_categories', 'id', id, 'delete')
+}
+
+// Undo for deleteCategory -- re-inserts the exact row (same id) the caller
+// captured just before deleting it.
+export async function restoreCategory(client: SupabaseClient, category: ExperienceCategory): Promise<void> {
+  const { error } = await client.from('experience_categories').insert(category)
+  if (error) throw error
+}
+
+// Same reasoning as Dining's own subscribeToCategories: without it, another
+// staff member's edit here only ever shows up on this session's next manual
+// reload. The suffix makes every call's channel topic unique -- ExperiencesPage
+// keeps every tab mounted at once (only hidden, never unmounted), so more
+// than one subscriber to the same table at the same time is expected.
+export function subscribeToCategories(client: SupabaseClient, hotelId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`experiences-categories-${hotelId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'experience_categories', filter: `hotel_id=eq.${hotelId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function listExperiences(client: SupabaseClient, hotelId: string): Promise<Experience[]> {
+  const { data, error } = await client
+    .from('experiences')
+    .select('*')
+    .eq('hotel_id', hotelId)
+    .order('sort_order')
+  if (error) throw error
+  return data as Experience[]
+}
+
+export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at'>
+
+export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput): Promise<Experience> {
+  const { data, error } = await client
+    .from('experiences')
+    .insert({ ...input, hotel_id: hotelId })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as Experience
+}
+
+export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & { active: boolean; sort_order: number; partner_id: string | null }>): Promise<void> {
+  await mutateOneOrThrow(client, 'experiences', 'id', id, 'update', changes)
+}
+
+export async function deleteExperience(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'experiences', 'id', id, 'delete')
+}
+
+// Undo for deleteExperience -- no cascaded child tables exist yet for this
+// module (no hours/photos the way Dining's restaurants has), so putting the
+// row itself back is the whole undo.
+export async function restoreExperience(client: SupabaseClient, experience: Experience): Promise<void> {
+  const { error } = await client.from('experiences').insert(experience)
+  if (error) throw error
+}
+
+export function subscribeToExperiences(client: SupabaseClient, hotelId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`experiences-catalog-${hotelId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'experiences', filter: `hotel_id=eq.${hotelId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function listReservations(client: SupabaseClient, hotelId: string): Promise<ExperienceReservationRequest[]> {
+  const { data, error } = await client
+    .from('experience_reservation_requests')
+    .select('*')
+    .eq('hotel_id', hotelId)
+    .order('reservation_date', { ascending: false })
+    .order('reservation_time', { ascending: false })
+  if (error) throw error
+  return data as ExperienceReservationRequest[]
+}
+
+export function subscribeToReservations(client: SupabaseClient, hotelId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`experiences-reservations-${hotelId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'experience_reservation_requests', filter: `hotel_id=eq.${hotelId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export interface CreateReservationInput {
+  experience_id: string
+  room_number: string | null
+  guest_name: string
+  party_size: number
+  reservation_date: string
+  reservation_time: string
+  booking_reference: string | null
+  special_requests: string | null
+  staff_notes: string | null
+}
+
+export async function createReservation(client: SupabaseClient, hotelId: string, createdBy: string | null, input: CreateReservationInput): Promise<void> {
+  const { error } = await client.from('experience_reservation_requests').insert({
+    ...input,
+    hotel_id: hotelId,
+    source: 'staff',
+    created_by: createdBy,
+  })
+  if (error) throw error
+}
+
+// Plain field edits (notes, guest name, party size, date/time, booking
+// reference, special requests) -- anything EXCEPT confirmation_status,
+// which must go through confirmExperienceReservation below instead. Unlike
+// Dining's own staff flow (a raw RLS-backed UPDATE straight on the table),
+// Experiences has no staff-only status-change path at all: the RPC is the
+// SAME one a linked partner uses, and it's the only place that enforces
+// max_participants atomically -- a raw UPDATE of confirmation_status would
+// bypass that capacity check entirely.
+export async function updateReservationFields(
+  client: SupabaseClient,
+  id: string,
+  changes: Partial<Omit<CreateReservationInput, 'experience_id'>>,
+): Promise<void> {
+  await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'update', changes)
+}
+
+export async function deleteReservation(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'delete')
+}
+
+export async function restoreReservation(client: SupabaseClient, reservation: ExperienceReservationRequest): Promise<void> {
+  const { error } = await client.from('experience_reservation_requests').insert(reservation)
+  if (error) throw error
+}
+
+// confirm_experience_reservation: the one write that both staff and a
+// linked partner use to decide a booking -- enforces max_participants
+// atomically (pg_advisory_xact_lock pooled per experience_id+date+time) and
+// the same optimistic "already decided" guard partner_respond_to_reservation
+// uses. Raises 23514 (capacity_exceeded), 22023 (already_decided /
+// reservation_not_found / invalid_status), or 42501 (insufficient_privilege)
+// -- see readableExperiencesError for the user-facing mapping.
+export async function confirmExperienceReservation(
+  client: SupabaseClient,
+  requestId: string,
+  status: 'confirmed' | 'declined',
+  note: string | null,
+): Promise<ExperienceReservationRequest> {
+  const { data, error } = await client.rpc('confirm_experience_reservation', {
+    p_request_id: requestId,
+    p_status: status,
+    p_note: note,
+  })
+  if (error) throw error
+  return data as ExperienceReservationRequest
+}
+
+// Experiences' own equivalent of Dining's listServicePartnersForHotel --
+// restaurants there is hardcoded to the `restaurants` table, so this joins
+// through `experiences` instead rather than forcing reuse of a function
+// whose SQL is table-specific. Every other partner-account helper
+// (listServicePartners, createServicePartner, setServicePartnerUserActive,
+// createServicePartnerUserCredentials, inviteServicePartnerUser) is already
+// generic across service_partners.kind and is imported straight from
+// Dining's own api.ts rather than duplicated here.
+export async function listServicePartnersForHotel(client: SupabaseClient, hotelId: string): Promise<ServicePartnerWithContext[]> {
+  const { data: experienceRows, error: experienceError } = await client
+    .from('experiences')
+    .select('name, partner_id, service_partners(id, kind, name, notes)')
+    .eq('hotel_id', hotelId)
+    .not('partner_id', 'is', null)
+  if (experienceError) throw experienceError
+
+  const byPartnerId = new Map<string, ServicePartnerWithContext>()
+  for (const row of (experienceRows ?? []) as unknown as { name: string; partner_id: string; service_partners: { id: string; kind: string; name: string; notes: string | null } | null }[]) {
+    if (!row.service_partners) continue
+    const existing = byPartnerId.get(row.partner_id)
+    if (existing) {
+      existing.restaurantNames.push(row.name)
+    } else {
+      byPartnerId.set(row.partner_id, { ...row.service_partners, restaurantNames: [row.name], users: [] } as ServicePartnerWithContext)
+    }
+  }
+  if (byPartnerId.size === 0) return []
+
+  const { data: userRows, error: usersError } = await client
+    .from('service_partner_users')
+    .select('id, full_name, active, created_at, service_partner_id')
+    .in('service_partner_id', [...byPartnerId.keys()])
+    .order('created_at')
+  if (usersError) throw usersError
+  for (const user of (userRows ?? []) as unknown as (ServicePartnerUser & { service_partner_id: string })[]) {
+    byPartnerId.get(user.service_partner_id)?.users.push(user)
+  }
+
+  return [...byPartnerId.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'))
+}

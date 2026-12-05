@@ -111,6 +111,51 @@ export interface DiningReservation {
   feedback_comment: string | null
 }
 
+// Mirrors apps/web's own experience_categories/experiences read shape --
+// deliberately narrower than DiningCategory/DiningRestaurant above: no
+// image_url (experience_categories has none), no hours/photos/price_tier/
+// cuisine/concierge fields (experiences has none of those either). See
+// 20261207120000_experiences_module's own header for why this module
+// mirrors Dining's first version rather than its current, richer shape.
+export interface ExperienceCategory {
+  id: string
+  hotel_id: string
+  name: string
+  icon: string | null
+  sort_order: number
+}
+
+export interface Experience {
+  id: string
+  hotel_id: string
+  category_id: string
+  partner_id: string | null
+  name: string
+  description: string | null
+  duration_minutes: number | null
+  max_participants: number | null
+}
+
+// experience_reservation_requests' own 4-state vocabulary -- pending/
+// confirmed/declined/cancelled only, unlike Dining's richer, iteratively
+// grown set (DiningReservationStatus above).
+export type ExperienceReservationStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled'
+
+// One row from list_my_experience_reservations(p_token). No feedback_rating/
+// feedback_comment fields: experiences has no feedback table (mirrors
+// Dining's own first version, before dining_reservation_feedback_rpcs).
+export interface ExperienceReservation {
+  id: string
+  hotel_id: string
+  experience_id: string
+  reservation_date: string
+  reservation_time: string
+  party_size: number
+  confirmation_status: ExperienceReservationStatus
+  special_requests: string | null
+  created_at: string
+}
+
 export interface GuestRequest {
   id: string
   hotel_id: string

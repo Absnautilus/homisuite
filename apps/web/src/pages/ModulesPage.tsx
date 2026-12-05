@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHeader, Toggle } from '@homisuite/ui'
-import { CalendarDays, CarFront, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CarFront, Compass, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
@@ -36,6 +36,13 @@ export const MODULE_CATALOG: Record<string, { title: string; description: string
     icon: UtensilsCrossed,
     path: '/dining',
     settingsPath: '/dining?tab=impostazioni',
+  },
+  experiences: {
+    title: 'Esperienze',
+    description: 'Attività prenotabili con slot e capienza, gestite dalla struttura o da un operatore esterno.',
+    icon: Compass,
+    path: '/experiences',
+    settingsPath: '/experiences?tab=impostazioni',
   },
   shifts: {
     title: 'Turni',

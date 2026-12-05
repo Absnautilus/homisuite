@@ -1,0 +1,65 @@
+export interface ExperienceCategory {
+  id: string
+  hotel_id: string
+  name: string
+  icon: string | null
+  active: boolean
+  sort_order: number
+}
+
+export interface Experience {
+  id: string
+  hotel_id: string
+  category_id: string
+  // The real-world business that runs this activity, if external -- see
+  // service_partners (kind = 'experience_operator'). null for a hotel-run
+  // activity, set from this listing's own management panel.
+  partner_id: string | null
+  name: string
+  description: string | null
+  duration_minutes: number | null
+  // The participant cap a single date+time slot shares across every
+  // booking for this activity -- null means "not tracked yet" (same escape
+  // hatch service_partners.seats_indoor/outdoor uses): confirming a
+  // booking then skips the capacity check entirely rather than treating
+  // null as zero.
+  max_participants: number | null
+  active: boolean
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+// 4-state vocabulary only -- deliberately narrower than Dining's own, which
+// only grew its richer new/scheduled/in_progress/unavailable states over
+// many later iterations in response to real usage. Mirrors Dining's OWN
+// first version instead.
+export type ExperienceConfirmationStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled'
+
+export const EXPERIENCE_CONFIRMATION_STATUS_LABELS: Record<ExperienceConfirmationStatus, string> = {
+  pending: 'In attesa',
+  confirmed: 'Confermata',
+  declined: 'Rifiutata',
+  cancelled: 'Annullata',
+}
+
+export interface ExperienceReservationRequest {
+  id: string
+  hotel_id: string
+  experience_id: string
+  stay_id: string | null
+  room_number: string | null
+  guest_name: string
+  party_size: number
+  reservation_date: string
+  reservation_time: string
+  booking_reference: string | null
+  confirmation_status: ExperienceConfirmationStatus
+  confirmation_note: string | null
+  special_requests: string | null
+  staff_notes: string | null
+  source: 'staff' | 'guest'
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}

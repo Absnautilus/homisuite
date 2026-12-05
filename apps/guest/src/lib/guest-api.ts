@@ -9,7 +9,19 @@ import {
   getStoredHotelName,
   setResolvedHotel,
 } from '@/lib/env'
-import type { DiningCategory, DiningHour, DiningPhoto, DiningReservation, DiningRestaurant, GuestRequest, RequestCategory, RequestType } from '@/lib/types'
+import type {
+  DiningCategory,
+  DiningHour,
+  DiningPhoto,
+  DiningReservation,
+  DiningRestaurant,
+  Experience,
+  ExperienceCategory,
+  ExperienceReservation,
+  GuestRequest,
+  RequestCategory,
+  RequestType,
+} from '@/lib/types'
 
 export function isInvalidSessionError(error: unknown): boolean {
   return error instanceof Error && error.message.includes('invalid_session')
@@ -190,6 +202,71 @@ export async function createDiningReservationFeedback(
     p_comment: comment,
   })
   if (error) throw error
+}
+
+// experience_categories_public_read/experiences_public_read's own trust
+// model, same as fetchDiningCatalog above: anon-readable, gated server-side
+// by hotel_has_module()/active, not by this filter.
+export async function fetchExperiencesCatalog(): Promise<{ categories: ExperienceCategory[]; experiences: Experience[] }> {
+  const hotelId = getHotelId()
+  const categoriesRes = await supabase.from('experience_categories').select('*').eq('hotel_id', hotelId).order('sort_order')
+  if (categoriesRes.error) throw categoriesRes.error
+  const categories = (categoriesRes.data ?? []) as ExperienceCategory[]
+
+  const experiencesRes = await supabase.from('experiences').select('*').eq('hotel_id', hotelId).order('sort_order')
+  if (experiencesRes.error) throw experiencesRes.error
+  const experiences = (experiencesRes.data ?? []) as Experience[]
+
+  return { categories, experiences }
+}
+
+// create_experience_reservation_request (20261207122000_experience_guest_reservation_rpcs)
+// mirrors createDiningReservationRequest's own shape exactly -- same token,
+// same 'invalid_session' contract, same SECURITY DEFINER RPC as the only
+// way an anon guest ever touches experience_reservation_requests. Returns
+// the created row's id so a caller can offer Ctrl+Z straight after
+// submitting, same as Dining's own reasoning above.
+export async function createExperienceReservationRequest(
+  token: string,
+  experienceId: string,
+  reservationDate: string,
+  reservationTime: string,
+  partySize: number,
+  specialRequests: string | null,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_experience_reservation_request', {
+    p_token: token,
+    p_experience_id: experienceId,
+    p_reservation_date: reservationDate,
+    p_reservation_time: reservationTime,
+    p_party_size: partySize,
+    p_special_requests: specialRequests,
+  })
+  if (error) throw error
+  return (data as ExperienceReservation).id
+}
+
+// cancel_experience_reservation mirrors cancel_dining_reservation's own
+// shape exactly (same token, same single UPDATE...WHERE...RETURNING, same
+// 'reservation_not_cancellable' error when the WHERE clause matches
+// nothing -- already cancelled/declined, or the date has passed).
+export async function cancelExperienceReservation(token: string, reservationId: string): Promise<ExperienceReservation> {
+  const { data, error } = await supabase.rpc('cancel_experience_reservation', {
+    p_token: token,
+    p_reservation_id: reservationId,
+  })
+  if (error) throw error
+  return data
+}
+
+// list_my_experience_reservations mirrors listMyDiningReservations' own
+// shape exactly -- same token-based identity, same table-returning RPC
+// pattern. No feedback join: experiences has no feedback table (mirrors
+// Dining's own first version, before dining_reservation_feedback_rpcs).
+export async function listMyExperienceReservations(token: string): Promise<ExperienceReservation[]> {
+  const { data, error } = await supabase.rpc('list_my_experience_reservations', { p_token: token })
+  if (error) throw error
+  return data ?? []
 }
 
 export async function createGuestRequest(
