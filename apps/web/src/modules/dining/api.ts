@@ -491,40 +491,26 @@ export async function restoreReservation(client: SupabaseClient, reservation: Re
   }
 }
 
+// Fase 3: the commercial side now lives on service_partner_terms, keyed by
+// (service_partner_id, hotel_id) rather than restaurant_id directly -- this
+// RPC is the restaurant_id-keyed read the client still wants, same shape
+// restaurant_operational_profiles used to return (zero rows -> null, same
+// as before).
 export async function getOperationalProfile(client: SupabaseClient, restaurantId: string): Promise<RestaurantOperationalProfile | null> {
-  const { data, error } = await client
-    .from('restaurant_operational_profiles')
-    .select('*')
-    .eq('restaurant_id', restaurantId)
-    .maybeSingle()
+  const { data, error } = await client.rpc('get_restaurant_operational_profile', { p_restaurant_id: restaurantId })
   if (error) throw error
-  return data as RestaurantOperationalProfile | null
+  return ((data as RestaurantOperationalProfile[] | null) ?? [])[0] ?? null
 }
 
 export type OperationalProfileInput = Omit<RestaurantOperationalProfile, 'restaurant_id'>
 
-// restaurant_operational_profiles is 1:1 on restaurant_id with no separate
-// surrogate key, so "save" is always an upsert keyed on that column -- the
-// management panel's Operativo tab never needs to know whether a row
-// already exists.
-export async function saveOperationalProfile(client: SupabaseClient, restaurantId: string, input: OperationalProfileInput): Promise<void> {
-  const { data, error } = await client
-    .from('restaurant_operational_profiles')
-    .upsert({ ...input, restaurant_id: restaurantId }, { onConflict: 'restaurant_id' })
-    .select('restaurant_id')
-  if (error) throw error
-  if (!data || data.length === 0) {
-    throw new Error('operational profile upsert affected no rows -- not found, or not permitted')
-  }
-}
-
 // save_restaurant_management: RestaurantManagementSlideOver's "Salva
-// modifiche" writes `restaurants` and `restaurant_operational_profiles`
-// behind one button, which used to be two separate client calls -- a
-// failure on the second silently left the restaurant's public fields saved
-// but its operational profile not, with nothing telling the user which
-// half actually persisted. This RPC does both in one transaction: either
-// the whole form saves, or none of it does.
+// modifiche" writes `restaurants` and (via ensure_restaurant_partner)
+// service_partner_terms behind one button, which used to be two separate
+// client calls -- a failure on the second silently left the restaurant's
+// public fields saved but its operational profile not, with nothing
+// telling the user which half actually persisted. This RPC does both in
+// one transaction: either the whole form saves, or none of it does.
 export interface RestaurantManagementInput {
   name: string
   category_id: string

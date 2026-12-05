@@ -1,9 +1,11 @@
 -- Platform Admin operational read access -- Dining module (Fase C, PR C2).
 -- Exercises platform_operational_read_allowed() wired into Dining's tables
 -- via two distinct techniques: brand-new, additive SELECT-only policies on
--- tables whose only existing policy is `for all` (restaurant_operational_
--- profiles, restaurant_reservation_requests, restaurant_reservation_
--- alternatives -- never touching that `for all` policy itself), and
+-- tables whose only existing policy is `for all` (service_partner_terms --
+-- Fase 3's generalization of what was restaurant_operational_profiles when
+-- this test was first written --, restaurant_reservation_requests,
+-- restaurant_reservation_alternatives -- never touching that `for all`
+-- policy itself), and
 -- drop+recreate extension of the two tables that already had their own
 -- separate SELECT-only policy (feedback, change_log). The public catalog
 -- tables (dining_categories/restaurants/restaurant_hours/dining_guest_tags)
@@ -46,8 +48,10 @@ insert into dining_categories (id, hotel_id, name) values
   ('00000080-0000-0000-0000-000000000c01', '00000080-0000-0000-0000-00000000ff01', 'Fine dining 080-A');
 insert into restaurants (id, hotel_id, category_id, name) values
   ('00000080-0000-0000-0000-00000000da01', '00000080-0000-0000-0000-00000000ff01', '00000080-0000-0000-0000-000000000c01', 'Ristorante 080-A');
-insert into restaurant_operational_profiles (restaurant_id, contact_phone) values
-  ('00000080-0000-0000-0000-00000000da01', '+39 000 0000080');
+insert into service_partners (id, kind, name) values ('00000080-0000-0000-0000-00000000bb01', 'restaurant', 'Ristorante 080-A');
+update restaurants set partner_id = '00000080-0000-0000-0000-00000000bb01' where id = '00000080-0000-0000-0000-00000000da01';
+insert into service_partner_terms (service_partner_id, hotel_id, contact_phone) values
+  ('00000080-0000-0000-0000-00000000bb01', '00000080-0000-0000-0000-00000000ff01', '+39 000 0000080');
 insert into restaurant_reservation_requests (id, hotel_id, restaurant_id, guest_name, party_size, reservation_date, reservation_time) values
   ('00000080-0000-0000-0000-00000000ee01', '00000080-0000-0000-0000-00000000ff01', '00000080-0000-0000-0000-00000000da01', 'Mario Rossi 080', 2, '2026-11-10', '20:00');
 insert into restaurant_reservation_alternatives (id, hotel_id, reservation_id, restaurant_id, rank) values
@@ -60,8 +64,10 @@ insert into dining_categories (id, hotel_id, name) values
   ('00000080-0000-0000-0000-000000000c02', '00000080-0000-0000-0000-00000000ff02', 'Fine dining 080-B');
 insert into restaurants (id, hotel_id, category_id, name) values
   ('00000080-0000-0000-0000-00000000da02', '00000080-0000-0000-0000-00000000ff02', '00000080-0000-0000-0000-000000000c02', 'Ristorante 080-B');
-insert into restaurant_operational_profiles (restaurant_id, contact_phone) values
-  ('00000080-0000-0000-0000-00000000da02', '+39 000 0000081');
+insert into service_partners (id, kind, name) values ('00000080-0000-0000-0000-00000000bb02', 'restaurant', 'Ristorante 080-B');
+update restaurants set partner_id = '00000080-0000-0000-0000-00000000bb02' where id = '00000080-0000-0000-0000-00000000da02';
+insert into service_partner_terms (service_partner_id, hotel_id, contact_phone) values
+  ('00000080-0000-0000-0000-00000000bb02', '00000080-0000-0000-0000-00000000ff02', '+39 000 0000081');
 insert into restaurant_reservation_requests (id, hotel_id, restaurant_id, guest_name, party_size, reservation_date, reservation_time) values
   ('00000080-0000-0000-0000-00000000ee02', '00000080-0000-0000-0000-00000000ff02', '00000080-0000-0000-0000-00000000da02', 'Giulia Bianchi 080', 4, '2026-11-11', '21:00');
 
@@ -102,9 +108,9 @@ select lives_ok(
 );
 
 select is(
-  (select contact_phone from restaurant_operational_profiles where restaurant_id = '00000080-0000-0000-0000-00000000da01'),
+  (select contact_phone from service_partner_terms where service_partner_id = '00000080-0000-0000-0000-00000000bb01' and hotel_id = '00000080-0000-0000-0000-00000000ff01'),
   '+39 000 0000080',
-  'the admin reads restaurant_operational_profiles (new additive SELECT-only policy alongside the existing for-all one)'
+  'the admin reads service_partner_terms (new additive SELECT-only policy alongside the existing for-all one)'
 );
 select is(
   (select guest_name from restaurant_reservation_requests where id = '00000080-0000-0000-0000-00000000ee01'),
@@ -130,9 +136,9 @@ select is(
   'a session scoped to hotel A''s property grants no visibility into hotel B''s reservation requests'
 );
 select is(
-  (select count(*)::int from restaurant_operational_profiles where restaurant_id = '00000080-0000-0000-0000-00000000da02'),
+  (select count(*)::int from service_partner_terms where hotel_id = '00000080-0000-0000-0000-00000000ff02'),
   0,
-  'a session scoped to hotel A''s property grants no visibility into hotel B''s operational profile'
+  'a session scoped to hotel A''s property grants no visibility into hotel B''s commercial terms'
 );
 
 -- === writes remain denied -- the new additive SELECT-only policies grant
@@ -142,11 +148,11 @@ select is(
 -- RLS denial on UPDATE is silent (0 rows matched, no exception) rather than
 -- a thrown error -- same lesson as the Shifts PR's test suite. Prove the
 -- denial the way it actually manifests: the row is untouched.
-update restaurant_operational_profiles set contact_phone = 'should not change' where restaurant_id = '00000080-0000-0000-0000-00000000da01';
+update service_partner_terms set contact_phone = 'should not change' where service_partner_id = '00000080-0000-0000-0000-00000000bb01' and hotel_id = '00000080-0000-0000-0000-00000000ff01';
 select is(
-  (select contact_phone from restaurant_operational_profiles where restaurant_id = '00000080-0000-0000-0000-00000000da01'),
+  (select contact_phone from service_partner_terms where service_partner_id = '00000080-0000-0000-0000-00000000bb01' and hotel_id = '00000080-0000-0000-0000-00000000ff01'),
   '+39 000 0000080',
-  'the admin''s UPDATE on restaurant_operational_profiles matches zero rows under RLS -- the contact_phone is still the original value'
+  'the admin''s UPDATE on service_partner_terms matches zero rows under RLS -- the contact_phone is still the original value'
 );
 update restaurant_reservation_requests set confirmation_status = 'confirmed' where id = '00000080-0000-0000-0000-00000000ee01';
 select is(

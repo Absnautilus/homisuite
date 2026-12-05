@@ -94,54 +94,66 @@ select is(
 );
 reset role;
 
--- ### restaurant_operational_profiles: admin can write it ###
+-- ### service_partner_terms (Fase 3 generalization of the old
+--     restaurant_operational_profiles): admin can write it ###
 set local role authenticated;
 set local request.jwt.claim.sub = '00000068-0000-0000-0000-000000000a01';
-insert into restaurant_operational_profiles (restaurant_id, contact_person, commercial_agreement, commission_rate)
-values ('00000068-0000-0000-0000-0000000da001', 'Luca (maitre)', 'partner_commission', 10.00);
+insert into service_partners (id, kind, name) values ('00000068-0000-0000-0000-00000000bb01', 'restaurant', 'Oniga');
+update restaurants set partner_id = '00000068-0000-0000-0000-00000000bb01' where id = '00000068-0000-0000-0000-0000000da001';
+insert into service_partner_terms (service_partner_id, hotel_id, contact_person, commercial_agreement, commission_rate)
+values ('00000068-0000-0000-0000-00000000bb01', '00000068-0000-0000-0000-00000000ff01', 'Luca (maitre)', 'partner_commission', 10.00);
 reset role;
 select is(
-  (select row(contact_person, commercial_agreement, commission_rate) from restaurant_operational_profiles where restaurant_id = '00000068-0000-0000-0000-0000000da001'),
+  (select row(contact_person, commercial_agreement, commission_rate) from service_partner_terms
+   where service_partner_id = '00000068-0000-0000-0000-00000000bb01' and hotel_id = '00000068-0000-0000-0000-00000000ff01'),
   row('Luca (maitre)'::text, 'partner_commission'::text, 10.00::numeric),
-  'admin saved the operational profile'
+  'admin saved the commercial terms'
 );
 
--- ### commission_rate is constrained to 0..100 -- a FRESH restaurant_id is
---     used here specifically so the insert fails on the CHECK this test
---     means to exercise, not on the table's own restaurant_id PK (which a
---     second row for '...da001' would hit first, proving nothing about
---     commission_rate at all) ###
+-- ### commission_rate is constrained to 0..100 -- a FRESH (service_partner_id,
+--     hotel_id) pair is used here specifically so the insert fails on the
+--     CHECK this test means to exercise, not on the table's own primary
+--     key (which a second row for bb01/ff01 would hit first, proving
+--     nothing about commission_rate at all) ###
 insert into restaurants (id, hotel_id, category_id, name) values
   ('00000068-0000-0000-0000-0000000da002', '00000068-0000-0000-0000-00000000ff01', '00000068-0000-0000-0000-000000000c01', 'Estro');
+insert into service_partners (id, kind, name) values ('00000068-0000-0000-0000-00000000bb02', 'restaurant', 'Estro');
 select throws_ok(
-  $$ insert into restaurant_operational_profiles (restaurant_id, commission_rate) values ('00000068-0000-0000-0000-0000000da002', 150) $$,
+  $$ insert into service_partner_terms (service_partner_id, hotel_id, commission_rate) values ('00000068-0000-0000-0000-00000000bb02', '00000068-0000-0000-0000-00000000ff01', 150) $$,
   '23514',
   null,
-  'commission_rate rejects a value above 100 (the CHECK itself, proven on a restaurant with no existing profile row)'
+  'commission_rate rejects a value above 100 (the CHECK itself, proven on a partner with no existing terms row)'
 );
 
--- ### anon can NEVER read restaurant_operational_profiles -- no anon grant
---     at all, regardless of the restaurant's own public visibility ###
+-- ### anon can NEVER read service_partner_terms -- no anon grant at all,
+--     regardless of the restaurant's own public visibility. A bare SELECT
+--     by a role with zero table-level grant is rejected at the ACL check,
+--     before RLS is ever evaluated -- a 42501, not an empty result set
+--     (found while re-verifying this file against the live schema: the
+--     previous is(count,0) phrasing never actually ran this far) ###
 set local role anon;
-select is(
-  (select count(*)::int from restaurant_operational_profiles),
-  0,
-  'anon cannot read operational profiles -- no table grant exists for anon'
+select throws_ok(
+  $$ select count(*)::int from service_partner_terms $$,
+  '42501',
+  null,
+  'anon cannot read commercial terms -- no table grant exists for anon'
 );
 reset role;
 
--- ### a non-admin operatore cannot write the operational profile either --
+-- ### a non-admin operatore cannot write the commercial terms either --
 --     RLS filters the row out of the UPDATE's own WHERE match (same
 --     no-error, no-effect shape as 058's cross-hotel UPDATE case), so the
 --     assertion is "nothing changed", not a thrown exception ###
 set local role authenticated;
 set local request.jwt.claim.sub = '00000068-0000-0000-0000-000000000a02';
-update restaurant_operational_profiles set contact_person = 'Hijacked' where restaurant_id = '00000068-0000-0000-0000-0000000da001';
+update service_partner_terms set contact_person = 'Hijacked'
+where service_partner_id = '00000068-0000-0000-0000-00000000bb01' and hotel_id = '00000068-0000-0000-0000-00000000ff01';
 reset role;
 select is(
-  (select contact_person from restaurant_operational_profiles where restaurant_id = '00000068-0000-0000-0000-0000000da001'),
+  (select contact_person from service_partner_terms
+   where service_partner_id = '00000068-0000-0000-0000-00000000bb01' and hotel_id = '00000068-0000-0000-0000-00000000ff01'),
   'Luca (maitre)',
-  'reception operatore cannot write the operational profile -- dining.manage required, operatore does not have it'
+  'reception operatore cannot write commercial terms -- dining.manage required, operatore does not have it'
 );
 
 -- ### reservation requests: new confirmation_status values are accepted ###
@@ -316,19 +328,27 @@ select is(
   'hotel B can manage its own reservation''s alternatives normally'
 );
 
+-- Pre-existing bug fixed while re-verifying this file live: anon has no
+-- table-level grant on restaurant_reservation_alternatives at all, so a
+-- bare SELECT is rejected at the ACL check (42501) before RLS ever runs --
+-- not an empty, RLS-filtered result set.
 set local role anon;
-select is(
-  (select count(*)::int from restaurant_reservation_alternatives),
-  0,
+select throws_ok(
+  $$ select count(*)::int from restaurant_reservation_alternatives $$,
+  '42501',
+  null,
   'anon cannot read authorized alternatives -- same sensitivity as the reservation itself'
 );
--- Same "hidden before denied" shape as the hotel B case above: anon has no
--- RLS-visible row on restaurant_reservation_requests at all, so the
--- stamping trigger reports 22023 rather than ever reaching a 42501.
+-- Found while re-verifying this file live: anon has no INSERT grant on
+-- restaurant_reservation_alternatives at all (same as it has no SELECT),
+-- so this is rejected at the ACL check (42501) before the hotel-B case's
+-- "hidden before denied" trigger logic is ever reached -- that shape only
+-- applies to a role (like authenticated) that holds a grant on the table
+-- but is blocked by RLS/the stamping trigger instead.
 select throws_ok(
   $$ insert into restaurant_reservation_alternatives (reservation_id, restaurant_id, rank)
      values ('00000068-0000-0000-0000-0000000eb001', '00000068-0000-0000-0000-0000000da002', 9) $$,
-  '22023',
+  '42501',
   null,
   'anon cannot write authorized alternatives either'
 );

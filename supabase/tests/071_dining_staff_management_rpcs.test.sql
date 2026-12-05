@@ -171,12 +171,16 @@ select is(
 );
 reset role;
 select is(
-  (select row(commercial_agreement, commission_rate) from restaurant_operational_profiles where restaurant_id = '00000071-0000-0000-0000-0000000da001'),
+  (select row(t.commercial_agreement, t.commission_rate)
+   from service_partner_terms t join restaurants r on r.partner_id = t.service_partner_id and r.hotel_id = t.hotel_id
+   where r.id = '00000071-0000-0000-0000-0000000da001'),
   row('partner_commission'::text, 15.5::numeric),
-  'save_restaurant_management saves the operational profile half in the same call'
+  'save_restaurant_management saves the commercial terms half in the same call (Fase 3: service_partner_terms, auto-provisioning the partner link)'
 );
 select is(
-  (select row(commission_type, commission_basis) from restaurant_operational_profiles where restaurant_id = '00000071-0000-0000-0000-0000000da001'),
+  (select row(t.commission_type, t.commission_basis)
+   from service_partner_terms t join restaurants r on r.partner_id = t.service_partner_id and r.hotel_id = t.hotel_id
+   where r.id = '00000071-0000-0000-0000-0000000da001'),
   row('percentage'::text, 'total'::text),
   'omitting the new trailing commission_type/commission_basis arguments defaults to percentage-of-total, matching the column defaults'
 );
@@ -192,7 +196,9 @@ select save_restaurant_management(
 );
 reset role;
 select is(
-  (select row(commission_rate, commission_type, commission_basis) from restaurant_operational_profiles where restaurant_id = '00000071-0000-0000-0000-0000000da001'),
+  (select row(t.commission_rate, t.commission_type, t.commission_basis)
+   from service_partner_terms t join restaurants r on r.partner_id = t.service_partner_id and r.hotel_id = t.hotel_id
+   where r.id = '00000071-0000-0000-0000-0000000da001'),
   row(5.00::numeric, 'fixed_amount'::text, 'per_guest'::text),
   'a fixed euro-per-guest commission saves as given, not forced back to a 0-100 percentage'
 );
