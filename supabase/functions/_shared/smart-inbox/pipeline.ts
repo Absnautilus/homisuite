@@ -247,12 +247,13 @@ type PropertyContext = Awaited<ReturnType<typeof loadPropertyContext>>
 interface ConversationContext {
   notes: string
   stay_month: string | null
+  stay_id: string | null
   assigned_to: string | null
 }
 
 async function loadConversation(admin: SupabaseClient, threadId: string | null): Promise<ConversationContext | null> {
   if (!threadId) return null
-  const { data, error } = await admin.from('smart_inbox_conversations').select('notes, stay_month, assigned_to').eq('id', threadId).single()
+  const { data, error } = await admin.from('smart_inbox_conversations').select('notes, stay_month, stay_id, assigned_to').eq('id', threadId).single()
   if (error) throw error
   return data as ConversationContext
 }
@@ -321,12 +322,25 @@ async function saveDraft(admin: SupabaseClient, message: { id: string; property_
 }
 
 // Urgent email -> urgent guest (until the hotel replies); stay month filled
-// when nobody set it yet. Staff can change both.
-async function applyTriage(admin: SupabaseClient, threadId: string | null, conversation: ConversationContext | null, result: DraftResult): Promise<void> {
+// when nobody set it yet. Staff can change both. The stay link is resolved
+// via smart_inbox_resolve_stay() -- only taken when it comes back with
+// exactly one candidate; ambiguous or no match leaves it for manual linking
+// (Fase 2 step 2).
+async function applyTriage(admin: SupabaseClient, propertyId: string, threadId: string | null, conversation: ConversationContext | null, result: DraftResult): Promise<void> {
   if (!threadId) return
   const triage: Record<string, unknown> = {}
   if (result.urgency === 'high') triage.is_urgent = true
   if (result.stay_month && !conversation?.stay_month) triage.stay_month = `${result.stay_month}-01`
+  if (!conversation?.stay_id) {
+    const { data, error } = await admin.rpc('smart_inbox_resolve_stay', {
+      p_property_id: propertyId,
+      p_guest_name: result.guest.name,
+      p_arrival_date: result.guest.arrival_date,
+      p_departure_date: result.guest.departure_date,
+    })
+    if (error) console.error('smart-inbox: stay resolution failed', error)
+    else if (Array.isArray(data) && data.length === 1) triage.stay_id = data[0]
+  }
   if (Object.keys(triage).length === 0) return
   const { error } = await admin.from('smart_inbox_conversations').update(triage).eq('id', threadId)
   if (error) console.error('smart-inbox: conversation triage not saved', error)
@@ -503,7 +517,7 @@ export async function processMessage(deps: PipelineDeps, messageId: string, opti
       }
     }
 
-    await applyTriage(admin, threadId, conversation, result)
+    await applyTriage(admin, message.property_id, threadId, conversation, result)
     const status = statusFor(result)
     await finish(admin, message.id, messageResultFields(result, status))
     return status
@@ -555,7 +569,7 @@ async function draftPasted(deps: PipelineDeps, message: MessageRow, actorId: str
     const existing = await existingDraft(admin, message.id)
     if (!existing || existing.status !== 'sent') await saveDraft(admin, message, draftFields(result, usage, reply), existing)
   }
-  await applyTriage(admin, threadId, conversation, result)
+  await applyTriage(admin, message.property_id, threadId, conversation, result)
   const status = statusFor(result)
   await finish(admin, message.id, messageResultFields(result, status))
   return status
