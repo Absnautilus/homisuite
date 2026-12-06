@@ -14,6 +14,7 @@ import { useHousekeepingAccess } from '../modules/housekeeping/useHousekeepingAc
 import { useHousekeepingCapabilities } from '../modules/housekeeping/useHousekeepingCapabilities'
 import { useDiningAccess } from '../modules/dining/useDiningAccess'
 import { useExperiencesAccess } from '../modules/experiences/useExperiencesAccess'
+import { useSpecialsAccess } from '../modules/specials/useSpecialsAccess'
 import { usePlatformAdminSelf } from '../platform/usePlatformAdminSelf'
 import { LoginScreen } from './LoginScreen'
 import { PageState } from './PageState'
@@ -24,6 +25,7 @@ const moduleSlugByPath: Record<string, string> = {
   '/housekeeping': 'guest_requests',
   '/dining': 'dining',
   '/experiences': 'experiences',
+  '/specials': 'specials',
   '/turni': 'shifts',
   '/transfer': 'transfers',
   '/smart-inbox': 'smart_inbox',
@@ -55,6 +57,8 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
   // Same reasoning again, for Experiences (a simpler two-step check -- see
   // its own resolveExperiencesAccess comment).
   const experiencesAccess = useExperiencesAccess()
+  // Same reasoning again, for Specials.
+  const specialsAccess = useSpecialsAccess()
   // Same reasoning again: called unconditionally so a facchino (no manage,
   // no queueManage) can be detected before the runtime.status early returns,
   // resolving to "not a facchino yet" rather than skipping the hook.
@@ -108,6 +112,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
     if (item.path === '/housekeeping') return housekeepingAccess.status === 'compatible'
     if (item.path === '/dining') return diningAccess.status === 'compatible'
     if (item.path === '/experiences') return experiencesAccess.status === 'compatible'
+    if (item.path === '/specials') return specialsAccess.status === 'compatible'
     return true
   })
   const home = shellNavigation.find((item) => item.path === '/')

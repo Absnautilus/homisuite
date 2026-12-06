@@ -1,0 +1,59 @@
+export interface SpecialCategory {
+  id: string
+  hotel_id: string
+  name: string
+  icon: string | null
+  active: boolean
+  sort_order: number
+}
+
+export interface Special {
+  id: string
+  hotel_id: string
+  category_id: string
+  // Left for a future partner-fulfilled item (a florist, a bakery) --
+  // unreferenced by any policy or RPC today. No partner-linking UI exists
+  // for this module yet, unlike Experiences' own partner_id.
+  partner_id: string | null
+  name: string
+  description: string | null
+  // Most items ("petali di rosa") are a single unit per order; some
+  // ("pasticcini") aren't -- mirrors request_types.allows_quantity.
+  allows_quantity: boolean
+  active: boolean
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+// guest_requests-style vocabulary (requested/in_progress/completed/
+// cancelled), not Experiences' confirm/decline shape -- there's no
+// capacity invariant here, just a claim/fulfill queue.
+export type SpecialOrderStatus = 'requested' | 'in_progress' | 'completed' | 'cancelled'
+
+export const SPECIAL_ORDER_STATUS_LABELS: Record<SpecialOrderStatus, string> = {
+  requested: 'Da gestire',
+  in_progress: 'In lavorazione',
+  completed: 'Completato',
+  cancelled: 'Annullato',
+}
+
+export interface SpecialOrder {
+  id: string
+  hotel_id: string
+  special_id: string
+  stay_id: string | null
+  room_number: string | null
+  guest_name: string
+  quantity: number | null
+  note: string | null
+  status: SpecialOrderStatus
+  staff_notes: string | null
+  accepted_by: string | null
+  accepted_at: string | null
+  completed_at: string | null
+  source: 'staff' | 'guest'
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHeader, Toggle } from '@homisuite/ui'
-import { CalendarDays, CarFront, Compass, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CarFront, Compass, Gift, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
@@ -43,6 +43,12 @@ export const MODULE_CATALOG: Record<string, { title: string; description: string
     icon: Compass,
     path: '/experiences',
     settingsPath: '/experiences?tab=impostazioni',
+  },
+  specials: {
+    title: 'Specials',
+    description: 'Oggetti e servizi ordinabili per la camera, con un flusso di presa in carico e completamento.',
+    icon: Gift,
+    path: '/specials',
   },
   shifts: {
     title: 'Turni',

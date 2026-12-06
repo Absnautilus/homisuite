@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Boxes, Compass, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Boxes, Compass, Gift, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { PublicHeader } from '@/components/public-header'
 import { SectionCard } from '@/components/section-card'
 import { brandColorStyle } from '@/lib/brand-color'
@@ -25,10 +25,13 @@ import { DiningFlow } from '@/guest/dining-flow'
 import { DiningMyReservations } from '@/guest/dining-my-reservations'
 import { ExperiencesFlow } from '@/guest/experiences-flow'
 import { ExperiencesMyReservations } from '@/guest/experiences-my-reservations'
+import { SpecialsFlow } from '@/guest/specials-flow'
+import { SpecialsMyOrders } from '@/guest/specials-my-orders'
 
 type Tab = 'new' | 'status'
 type DiningTab = 'discover' | 'mine'
 type ExperiencesTab = 'discover' | 'mine'
+type SpecialsTab = 'discover' | 'mine'
 
 // Every guest-facing module needs a directory label/icon here --
 // 'guest_requests' (Housekeeping) was the only one that existed until
@@ -36,26 +39,30 @@ type ExperiencesTab = 'discover' | 'mine'
 // already registered guest_facing=true, just never surfaced here).
 // modules.display_name is a Core-level, English, admin-facing label (e.g.
 // "Guest Requests"), not meant for the guest UI, hence this lookup instead
-// of using it directly. 'experiences' won't actually appear here until its
-// module row leaves status='in_development' (guest_available_modules
-// excludes that status outright -- see 20261207120000_experiences_module's
-// own reasoning for starting there, backend-only, no UI yet).
+// of using it directly. 'experiences' and 'specials' won't actually appear
+// here until their module rows leave status='in_development'
+// (guest_available_modules excludes that status outright -- see
+// 20261207120000_experiences_module's/20261207130000_specials_module's own
+// reasoning for starting there, backend-only, no UI yet).
 const CURRENT_YEAR = String(new Date().getFullYear())
 
 const MODULE_LABELS: Partial<Record<string, TranslationKey>> = {
   guest_requests: 'directory.housekeeping',
   dining: 'directory.dining',
   experiences: 'directory.experiences',
+  specials: 'directory.specials',
 }
 const MODULE_DESCRIPTIONS: Partial<Record<string, TranslationKey>> = {
   guest_requests: 'directory.housekeepingDescription',
   dining: 'directory.diningDescription',
   experiences: 'directory.experiencesDescription',
+  specials: 'directory.specialsDescription',
 }
 const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
   guest_requests: Sparkles,
   dining: UtensilsCrossed,
   experiences: Compass,
+  specials: Gift,
 }
 
 export function GuestApp() {
@@ -69,6 +76,7 @@ export function GuestApp() {
   const [tab, setTab] = useState<Tab>('new')
   const [diningTab, setDiningTab] = useState<DiningTab>('discover')
   const [experiencesTab, setExperiencesTab] = useState<ExperiencesTab>('discover')
+  const [specialsTab, setSpecialsTab] = useState<SpecialsTab>('discover')
   const [refreshKey, setRefreshKey] = useState(0)
   // Runs once per page load regardless of an existing token: the hotel id
   // resolved from the URL slug is cached in memory only (lib/env.ts), which
@@ -265,6 +273,23 @@ export function GuestApp() {
                 <ExperiencesFlow token={token} onSessionExpired={onSessionExpired} />
               ) : (
                 <ExperiencesMyReservations token={token} onSessionExpired={onSessionExpired} />
+              )}
+            </>
+          ) : selectedModuleSlug === 'specials' ? (
+            <>
+              <ModuleHeading slug="specials" onBack={() => setSelectedModuleSlug(null)} />
+              <div className="mb-5 flex gap-1 rounded-md bg-surface-2 p-1">
+                <TabButton active={specialsTab === 'discover'} onClick={() => setSpecialsTab('discover')}>
+                  {t('specials.tabDiscover')}
+                </TabButton>
+                <TabButton active={specialsTab === 'mine'} onClick={() => setSpecialsTab('mine')}>
+                  {t('specials.tabMine')}
+                </TabButton>
+              </div>
+              {specialsTab === 'discover' ? (
+                <SpecialsFlow token={token} onSessionExpired={onSessionExpired} />
+              ) : (
+                <SpecialsMyOrders token={token} onSessionExpired={onSessionExpired} />
               )}
             </>
           ) : availableModules === null ? (

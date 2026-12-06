@@ -156,6 +156,47 @@ export interface ExperienceReservation {
   created_at: string
 }
 
+// Specials' catalog -- a step narrower still than Experiences (see
+// 20261207130000_specials_module's own header): no duration_minutes/
+// max_participants, since a special order has no scheduling or capacity
+// concept at all.
+export interface SpecialCategory {
+  id: string
+  hotel_id: string
+  name: string
+  icon: string | null
+  sort_order: number
+}
+
+export interface Special {
+  id: string
+  hotel_id: string
+  category_id: string
+  partner_id: string | null
+  name: string
+  description: string | null
+  allows_quantity: boolean
+}
+
+// special_orders' own 4-state vocabulary -- the same words
+// StatusBadge's own buckets already use, so no remap table is needed in
+// specials-my-orders.tsx (unlike Experiences', which has to remap its own
+// differently-named 4 states onto StatusBadge's buckets).
+export type SpecialOrderStatus = 'requested' | 'in_progress' | 'completed' | 'cancelled'
+
+// One row from list_my_special_orders(p_token). No reservation_date/
+// reservation_time: an order has no scheduling concept (see
+// 20261207131000_special_order_guest_rpcs' own header).
+export interface SpecialOrder {
+  id: string
+  hotel_id: string
+  special_id: string
+  quantity: number | null
+  note: string | null
+  status: SpecialOrderStatus
+  created_at: string
+}
+
 export interface GuestRequest {
   id: string
   hotel_id: string

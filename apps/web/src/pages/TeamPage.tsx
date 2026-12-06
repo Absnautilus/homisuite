@@ -423,6 +423,7 @@ const MODULE_CATALOG: { slug: string; title: string }[] = [
   { slug: 'guest_requests', title: 'Housekeeping' },
   { slug: 'dining', title: 'Ristorazione' },
   { slug: 'experiences', title: 'Esperienze' },
+  { slug: 'specials', title: 'Specials' },
   { slug: 'shifts', title: 'Turni' },
   { slug: 'smart_inbox', title: 'Smart Inbox' },
   { slug: 'transfers', title: 'Transfer' },
@@ -441,6 +442,7 @@ const MODULE_PERMISSIONS: Record<string, { slug: string; label: string }[]> = {
   ],
   dining: [{ slug: 'dining.manage', label: 'Amministrazione' }],
   experiences: [{ slug: 'experiences.manage', label: 'Amministrazione' }],
+  specials: [{ slug: 'specials.manage', label: 'Amministrazione' }],
   shifts: [{ slug: 'shifts.manage', label: 'Amministrazione' }],
   // smart_inbox.view = answers guests (an "agent"); receptionists and up
   // have it by role. smart_inbox.manage = templates, hotel information,

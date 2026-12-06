@@ -21,6 +21,9 @@ import type {
   GuestRequest,
   RequestCategory,
   RequestType,
+  Special,
+  SpecialCategory,
+  SpecialOrder,
 } from '@/lib/types'
 
 export function isInvalidSessionError(error: unknown): boolean {
@@ -265,6 +268,63 @@ export async function cancelExperienceReservation(token: string, reservationId: 
 // Dining's own first version, before dining_reservation_feedback_rpcs).
 export async function listMyExperienceReservations(token: string): Promise<ExperienceReservation[]> {
   const { data, error } = await supabase.rpc('list_my_experience_reservations', { p_token: token })
+  if (error) throw error
+  return data ?? []
+}
+
+// Specials' catalog -- same anon-readable model as fetchExperiencesCatalog,
+// gated server-side by hotel_has_module()/active, not by this filter.
+export async function fetchSpecialsCatalog(): Promise<{ categories: SpecialCategory[]; specials: Special[] }> {
+  const hotelId = getHotelId()
+  const categoriesRes = await supabase.from('special_categories').select('*').eq('hotel_id', hotelId).order('sort_order')
+  if (categoriesRes.error) throw categoriesRes.error
+  const categories = (categoriesRes.data ?? []) as SpecialCategory[]
+
+  const specialsRes = await supabase.from('specials').select('*').eq('hotel_id', hotelId).order('sort_order')
+  if (specialsRes.error) throw specialsRes.error
+  const specials = (specialsRes.data ?? []) as Special[]
+
+  return { categories, specials }
+}
+
+// create_special_order_request (20261207131000_special_order_guest_rpcs)
+// mirrors createExperienceReservationRequest's own shape, minus the date/
+// time this RPC doesn't take -- a special order has no scheduling concept.
+export async function createSpecialOrderRequest(
+  token: string,
+  specialId: string,
+  quantity: number | null,
+  note: string | null,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_special_order_request', {
+    p_token: token,
+    p_special_id: specialId,
+    p_quantity: quantity,
+    p_note: note,
+  })
+  if (error) throw error
+  return (data as SpecialOrder).id
+}
+
+// cancel_special_order mirrors cancelExperienceReservation's own shape --
+// same token, same single UPDATE...WHERE...RETURNING, same
+// 'order_not_cancellable' error when the WHERE clause matches nothing.
+// Unlike Experiences' own cancel, there's no reservation_date bound to
+// check (an order has no date), so it's cancellable from any non-terminal
+// state regardless of when it was placed.
+export async function cancelSpecialOrder(token: string, orderId: string): Promise<SpecialOrder> {
+  const { data, error } = await supabase.rpc('cancel_special_order', {
+    p_token: token,
+    p_order_id: orderId,
+  })
+  if (error) throw error
+  return data
+}
+
+// list_my_special_orders mirrors listMyExperienceReservations' own shape
+// exactly -- same token-based identity, same table-returning RPC pattern.
+export async function listMySpecialOrders(token: string): Promise<SpecialOrder[]> {
+  const { data, error } = await supabase.rpc('list_my_special_orders', { p_token: token })
   if (error) throw error
   return data ?? []
 }

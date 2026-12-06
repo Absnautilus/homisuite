@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '@homisuite/ui'
-import { ArrowRight, CalendarDays, CarFront, CircleCheck, Clock3, Compass, Hotel, Mail, Palmtree, UtensilsCrossed } from 'lucide-react'
+import { ArrowRight, CalendarDays, CarFront, CircleCheck, Clock3, Compass, Gift, Hotel, Mail, Palmtree, UtensilsCrossed } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { useHousekeepingAccess } from '../modules/housekeeping/useHousekeepingAccess'
 import { useDiningAccess } from '../modules/dining/useDiningAccess'
 import { useExperiencesAccess } from '../modules/experiences/useExperiencesAccess'
+import { useSpecialsAccess } from '../modules/specials/useSpecialsAccess'
 import { useIsMobile } from '../lib/useIsMobile'
 import { loadHomeDashboard, type HomeDashboardData } from './homeDashboard'
 
@@ -14,6 +15,7 @@ const moduleCatalog = [
   { slug: 'guest_requests', title: 'Housekeeping', description: 'Richieste ospiti e operatività camere.', path: '/housekeeping', icon: Hotel },
   { slug: 'dining', title: 'Ristorazione', description: 'Ristoranti convenzionati e prenotazioni.', path: '/dining', icon: UtensilsCrossed },
   { slug: 'experiences', title: 'Esperienze', description: 'Attività prenotabili con slot e capienza.', path: '/experiences', icon: Compass },
+  { slug: 'specials', title: 'Specials', description: 'Oggetti e servizi ordinabili per la camera.', path: '/specials', icon: Gift },
   { slug: 'shifts', title: 'Turni', description: 'Pianificazione e copertura dei turni.', path: '/turni', icon: CalendarDays },
   { slug: 'transfers', title: 'Transfer', description: 'Gestione transfer e spostamenti ospiti.', path: '/transfer', icon: CarFront },
   { slug: 'smart_inbox', title: 'Smart Inbox', description: 'Email degli ospiti con bozze di risposta pronte.', path: '/smart-inbox', icon: Mail },
@@ -43,12 +45,14 @@ export function HomePage() {
   const housekeepingAccess = useHousekeepingAccess()
   const diningAccess = useDiningAccess()
   const experiencesAccess = useExperiencesAccess()
+  const specialsAccess = useSpecialsAccess()
   const enabled = new Set(runtime.entitlements.filter((item) => item.enabled).map((item) => item.slug))
   const modules = moduleCatalog.filter((module) => {
     if (!enabled.has(module.slug)) return false
     if (module.slug === 'guest_requests') return housekeepingAccess.status === 'compatible'
     if (module.slug === 'dining') return diningAccess.status === 'compatible'
     if (module.slug === 'experiences') return experiencesAccess.status === 'compatible'
+    if (module.slug === 'specials') return specialsAccess.status === 'compatible'
     return true
   })
   const today = useMemo(() => formatTodayItalian(new Date()), [])
