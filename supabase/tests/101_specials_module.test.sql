@@ -12,7 +12,7 @@
 -- migration header for why).
 begin;
 create extension if not exists pgtap;
-select plan(28);
+select plan(31);
 
 insert into hotels (id, name, timezone, active) values
   ('00000101-0000-0000-0000-00000000ff01', 'Hotel Specials Test', 'Europe/Rome', true),
@@ -193,7 +193,20 @@ select lives_ok(
   $$ select create_special_order_request('sp101-token-valid', '00000101-0000-0000-0000-0000000e5002', null, null) $$,
   'an item that does not allow quantity can be ordered with no quantity at all'
 );
+select throws_ok(
+  $$ select create_special_order_request('sp101-token-valid', '00000101-0000-0000-0000-0000000e5001', null, null, current_date - 1, '18:00') $$,
+  '22023', null, 'a requested_date in the past is rejected'
+);
+select lives_ok(
+  $$ select create_special_order_request('sp101-token-valid', '00000101-0000-0000-0000-0000000e5001', null, null, current_date + 3, '19:30') $$,
+  'a guest can schedule an order for a future date/time'
+);
 reset role;
+select is(
+  (select row(requested_date, requested_time, booking_number) from special_orders where stay_id = '00000101-0000-0000-0000-0000000a0c01' and requested_time = '19:30'),
+  row((current_date + 3), '19:30'::time, null::text),
+  'the scheduled date/time were stamped; booking_number stays null (guest orders never set it)'
+);
 
 insert into auth.users (id) values ('00000101-0000-0000-0000-000000000a04');
 insert into profiles (id, full_name) values ('00000101-0000-0000-0000-000000000a04', 'Staff 101b');
@@ -214,8 +227,8 @@ select throws_ok(
 
 select is(
   (select count(*)::int from list_my_special_orders('sp101-token-valid')),
-  2,
-  'list_my_special_orders returns exactly this stay''s two orders'
+  3,
+  'list_my_special_orders returns exactly this stay''s three orders (incl. the scheduled one)'
 );
 
 select lives_ok(
