@@ -124,9 +124,12 @@ export function subscribeToOrders(client: SupabaseClient, hotelId: string, onCha
 export interface CreateOrderInput {
   special_id: string
   room_number: string | null
+  booking_number: string | null
   guest_name: string
   quantity: number | null
   note: string | null
+  requested_date: string | null
+  requested_time: string | null
 }
 
 // Staff phone-in/in-person order -- source='staff', created_by left null
@@ -144,7 +147,7 @@ export async function createOrder(client: SupabaseClient, hotelId: string, input
 // Plain field edits (quantity, note, staff_notes, guest name/room) --
 // anything except `status`, which always goes through the three guarded
 // transitions below.
-export async function updateOrderFields(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialOrder, 'guest_name' | 'room_number' | 'quantity' | 'note' | 'staff_notes'>>): Promise<void> {
+export async function updateOrderFields(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialOrder, 'guest_name' | 'room_number' | 'booking_number' | 'quantity' | 'note' | 'staff_notes' | 'requested_date' | 'requested_time'>>): Promise<void> {
   await mutateOneOrThrow(client, 'special_orders', 'id', id, 'update', changes)
 }
 

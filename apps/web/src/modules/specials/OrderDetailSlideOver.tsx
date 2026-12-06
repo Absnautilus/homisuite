@@ -5,7 +5,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import { cancelOrder, claimOrder, completeOrder, deleteOrder, restoreOrder, updateOrderFields } from './api'
 import type { Special, SpecialOrder } from './types'
-import { SPECIAL_ORDER_STATUS_LABELS } from './types'
+import { SPECIAL_ORDER_STATUS_LABELS, formatRequestedWhen } from './types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { SlideOver } from '../dining/SlideOver'
 
@@ -25,8 +25,11 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
   const [editing, setEditing] = useState(false)
   const [editGuestName, setEditGuestName] = useState('')
   const [editRoomNumber, setEditRoomNumber] = useState('')
+  const [editBookingNumber, setEditBookingNumber] = useState('')
   const [editQuantity, setEditQuantity] = useState('')
   const [editNote, setEditNote] = useState('')
+  const [editRequestedDate, setEditRequestedDate] = useState('')
+  const [editRequestedTime, setEditRequestedTime] = useState('')
   const [editStaffNotes, setEditStaffNotes] = useState('')
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
@@ -38,8 +41,11 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
     setEditing(false)
     setEditGuestName(order?.guest_name ?? '')
     setEditRoomNumber(order?.room_number ?? '')
+    setEditBookingNumber(order?.booking_number ?? '')
     setEditQuantity(order?.quantity != null ? String(order.quantity) : '')
     setEditNote(order?.note ?? '')
+    setEditRequestedDate(order?.requested_date ?? '')
+    setEditRequestedTime(order?.requested_time?.slice(0, 5) ?? '')
     setEditStaffNotes(order?.staff_notes ?? '')
   }, [order])
 
@@ -88,8 +94,11 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
       await updateOrderFields(supabase, order.id, {
         guest_name: editGuestName.trim(),
         room_number: editRoomNumber.trim() || null,
+        booking_number: editBookingNumber.trim() || null,
         quantity: editQuantity ? Number(editQuantity) : null,
         note: editNote.trim() || null,
+        requested_date: editRequestedDate || null,
+        requested_time: editRequestedTime || null,
       })
       setEditing(false)
       await onChanged()
@@ -179,7 +188,10 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
           <div className="dining-field-grid">
             <label className="form-field"><span>Nome ospite</span><input value={editGuestName} onChange={(e) => setEditGuestName(e.target.value)} /></label>
             <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
+            <label className="form-field"><span>Prenotazione</span><input value={editBookingNumber} onChange={(e) => setEditBookingNumber(e.target.value)} /></label>
             <label className="form-field"><span>Quantità</span><input type="number" min={1} value={editQuantity} onChange={(e) => setEditQuantity(e.target.value)} /></label>
+            <label className="form-field"><span>Data richiesta</span><input type="date" value={editRequestedDate} onChange={(e) => setEditRequestedDate(e.target.value)} /></label>
+            <label className="form-field"><span>Orario richiesto</span><input type="time" value={editRequestedTime} onChange={(e) => setEditRequestedTime(e.target.value)} /></label>
             <label className="form-field span2"><span>Note</span><textarea rows={2} value={editNote} onChange={(e) => setEditNote(e.target.value)} /></label>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
@@ -190,7 +202,9 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
       ) : (
         <div className="dining-field-grid">
           <div className="form-field"><span>Camera</span><span>{order.room_number ?? '—'}</span></div>
+          <div className="form-field"><span>Prenotazione</span><span>{order.booking_number ?? '—'}</span></div>
           <div className="form-field"><span>Quantità</span><span>{order.quantity ?? '—'}</span></div>
+          <div className="form-field"><span>Richiesto per</span><span>{order.requested_date ? formatRequestedWhen(order.requested_date, order.requested_time) : 'Appena possibile'}</span></div>
           <div className="form-field span2"><span>Note</span><span>{order.note ?? '—'}</span></div>
         </div>
       )}

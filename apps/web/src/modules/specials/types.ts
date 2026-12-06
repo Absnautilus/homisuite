@@ -38,12 +38,21 @@ export const SPECIAL_ORDER_STATUS_LABELS: Record<SpecialOrderStatus, string> = {
   cancelled: 'Annullato',
 }
 
+// null in either half means "as soon as possible" -- every order placed
+// before this pair of columns existed, and most phone-in orders today.
+export function formatRequestedWhen(date: string | null, time: string | null): string {
+  if (!date) return 'Appena possibile'
+  const formatted = new Date(`${date}T00:00:00`).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })
+  return time ? `${formatted} · ${time.slice(0, 5)}` : formatted
+}
+
 export interface SpecialOrder {
   id: string
   hotel_id: string
   special_id: string
   stay_id: string | null
   room_number: string | null
+  booking_number: string | null
   guest_name: string
   quantity: number | null
   note: string | null
@@ -52,6 +61,11 @@ export interface SpecialOrder {
   accepted_by: string | null
   accepted_at: string | null
   completed_at: string | null
+  // When the guest wants it, not when the order was placed (created_at) --
+  // null means "as soon as possible", which is also every order placed
+  // before this pair of columns existed.
+  requested_date: string | null
+  requested_time: string | null
   source: 'staff' | 'guest'
   created_by: string | null
   created_at: string

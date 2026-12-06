@@ -5,7 +5,7 @@ import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { claimOrder, createOrder, listOrders, listSpecials, subscribeToOrders, type CreateOrderInput } from './api'
 import type { Special, SpecialOrder } from './types'
-import { SPECIAL_ORDER_STATUS_LABELS } from './types'
+import { SPECIAL_ORDER_STATUS_LABELS, formatRequestedWhen } from './types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { OrderDetailSlideOver } from './OrderDetailSlideOver'
 
@@ -57,7 +57,7 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
     return orders.filter((o) => {
       if (statusFilter && o.status !== statusFilter) return false
       if (q) {
-        const haystack = [o.guest_name, o.room_number ?? '', specialName(o.special_id), o.note ?? '', o.staff_notes ?? ''].join(' ').toLowerCase()
+        const haystack = [o.guest_name, o.room_number ?? '', o.booking_number ?? '', specialName(o.special_id), o.note ?? '', o.staff_notes ?? ''].join(' ').toLowerCase()
         if (!haystack.includes(q)) return false
       }
       return true
@@ -110,7 +110,7 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
             <table className="dining-dense">
               <thead>
                 <tr>
-                  <th>Creato</th><th>Camera</th><th>Ospite</th><th>Prodotto</th><th>Quantità</th><th>Stato</th><th>Note</th><th></th>
+                  <th>Creato</th><th>Richiesto per</th><th>Camera</th><th>Prenotazione</th><th>Ospite</th><th>Prodotto</th><th>Quantità</th><th>Stato</th><th>Note</th><th></th>
                 </tr>
               </thead>
               <tbody>
@@ -121,7 +121,9 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
                     onClick={() => setDetailId(order.id)}
                   >
                     <td>{new Date(order.created_at).toLocaleString('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td>{formatRequestedWhen(order.requested_date, order.requested_time)}</td>
                     <td>{order.room_number ?? '—'}</td>
+                    <td>{order.booking_number ?? '—'}</td>
                     <td>{order.guest_name}</td>
                     <td>{specialName(order.special_id)}</td>
                     <td>{order.quantity ?? '—'}</td>
@@ -197,9 +199,12 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
       const input: CreateOrderInput = {
         special_id: specialId,
         room_number: String(form.get('room_number') || '') || null,
+        booking_number: String(form.get('booking_number') || '') || null,
         guest_name: String(form.get('guest_name')),
         quantity: selectedSpecial?.allows_quantity && quantityRaw ? Number(quantityRaw) : null,
         note: String(form.get('note') || '') || null,
+        requested_date: String(form.get('requested_date') || '') || null,
+        requested_time: String(form.get('requested_time') || '') || null,
       }
       await createOrder(supabase, hotelId, input)
       await onSaved()
@@ -231,9 +236,12 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
         </label>
         <label className="form-field"><span>Nome ospite</span><input name="guest_name" required minLength={1} maxLength={120} /></label>
         <label className="form-field"><span>Camera</span><input name="room_number" maxLength={20} /></label>
+        <label className="form-field"><span>Prenotazione</span><input name="booking_number" maxLength={40} /></label>
         {selectedSpecial?.allows_quantity ? (
           <label className="form-field"><span>Quantità</span><input name="quantity" type="number" min={1} max={50} /></label>
         ) : null}
+        <label className="form-field"><span>Data richiesta</span><input name="requested_date" type="date" /></label>
+        <label className="form-field"><span>Orario richiesto</span><input name="requested_time" type="time" /></label>
         <label className="form-field span2"><span>Note</span><textarea name="note" rows={2} maxLength={500} spellCheck={false} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
