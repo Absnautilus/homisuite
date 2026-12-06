@@ -3,6 +3,7 @@ export interface ExperienceCategory {
   hotel_id: string
   name: string
   icon: string | null
+  image_url: string | null
   active: boolean
   sort_order: number
 }
@@ -17,6 +18,7 @@ export interface Experience {
   partner_id: string | null
   name: string
   description: string | null
+  image_url: string | null
   duration_minutes: number | null
   // The participant cap a single date+time slot shares across every
   // booking for this activity -- null means "not tracked yet" (same escape

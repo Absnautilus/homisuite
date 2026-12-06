@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button, Modal, useUndo } from '@homisuite/ui'
 import { Compass, Pencil, Plus } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -7,6 +7,10 @@ import { supabase } from '../../core/client'
 import { createCategory, deleteCategory, listCategories, restoreCategory, subscribeToCategories, updateCategory } from './api'
 import type { ExperienceCategory } from './types'
 import { readableExperiencesError } from './readableExperiencesError'
+
+const CATEGORY_PHOTO_BUCKET = 'experiences-category-photos'
+const CATEGORY_PHOTO_MAX_BYTES = 3 * 1024 * 1024
+const CATEGORY_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp'
 
 interface CategoriesTabProps {
   hotelId: string
@@ -111,7 +115,9 @@ export function CategoriesTab({ hotelId, canManage }: CategoriesTabProps) {
         ) : null}
         {categories.map((category) => (
           <div className="dining-cat-row" key={category.id} onClick={() => canManage && setEditing(category)}>
-            <div className="dining-rest-thumb"><Compass size={16} /></div>
+            {category.image_url
+              ? <img className="dining-rest-thumb" src={category.image_url} alt="" />
+              : <div className="dining-rest-thumb"><Compass size={16} /></div>}
             <div className="dining-rest-main">
               <strong>{category.name}{canManage ? <Pencil size={12} aria-hidden="true" /> : null}</strong>
             </div>
@@ -136,6 +142,7 @@ export function CategoriesTab({ hotelId, canManage }: CategoriesTabProps) {
         category={editing}
         onClose={() => setEditing(null)}
         onSaved={async () => { setEditing(null); await load() }}
+        onRefresh={load}
         onDelete={onDelete}
         hotelId={hotelId}
       />
@@ -144,22 +151,34 @@ export function CategoriesTab({ hotelId, canManage }: CategoriesTabProps) {
   )
 }
 
-function CategoryModal({ category, hotelId, onClose, onSaved, onDelete }: {
+function CategoryModal({ category, hotelId, onClose, onSaved, onRefresh, onDelete }: {
   category: ExperienceCategory | 'new' | null
   hotelId: string
   onClose: () => void
   onSaved: () => Promise<void>
+  // Refreshes the chip list in the background without closing the modal --
+  // a photo upload/removal needs this (same reasoning as Dining's own
+  // CategoryModal).
+  onRefresh: () => Promise<void>
   onDelete: (category: ExperienceCategory) => Promise<void>
 }) {
   const pushUndo = useUndo()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
   const existing = category && category !== 'new' ? category : null
 
   useEffect(() => {
     if (!category) return
     setSaving(false)
     setError(null)
+    setPhotoBusy(false)
+    setPhotoError(null)
+    setPhotoUrl(existing?.image_url ?? null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -175,7 +194,7 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onDelete }: {
           message: 'Nome categoria aggiornato.',
           undo: async () => {
             await updateCategory(supabase, existing.id, { name: previousName })
-            await onSaved()
+            await onRefresh()
           },
         })
       } else {
@@ -185,6 +204,47 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onDelete }: {
     } catch (cause) {
       setError(readableExperiencesError(cause))
       setSaving(false)
+    }
+  }
+
+  async function onPhotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (photoInputRef.current) photoInputRef.current.value = ''
+    if (!file || !existing) return
+    if (!CATEGORY_PHOTO_ACCEPT.split(',').includes(file.type)) { setPhotoError('Usa un file JPG, PNG o WEBP.'); return }
+    if (file.size > CATEGORY_PHOTO_MAX_BYTES) { setPhotoError('Il file supera i 3 MB consentiti.'); return }
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      const path = `${hotelId}/${existing.id}`
+      const { error: uploadError } = await supabase.storage.from(CATEGORY_PHOTO_BUCKET).upload(path, file, { upsert: true, contentType: file.type })
+      if (uploadError) throw uploadError
+      const publicUrl = supabase.storage.from(CATEGORY_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl
+      const versionedUrl = `${publicUrl}?v=${Date.now()}`
+      await updateCategory(supabase, existing.id, { image_url: versionedUrl })
+      setPhotoUrl(versionedUrl)
+      await onRefresh()
+    } catch {
+      setPhotoError('Non è stato possibile caricare la foto.')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  async function onPhotoRemove() {
+    if (!existing) return
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      const { error: removeError } = await supabase.storage.from(CATEGORY_PHOTO_BUCKET).remove([`${hotelId}/${existing.id}`])
+      if (removeError) throw removeError
+      await updateCategory(supabase, existing.id, { image_url: null })
+      setPhotoUrl(null)
+      await onRefresh()
+    } catch {
+      setPhotoError('Non è stato possibile rimuovere la foto.')
+    } finally {
+      setPhotoBusy(false)
     }
   }
 
@@ -203,6 +263,25 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onDelete }: {
       )}
     >
       <form className="modal-form" id="experience-category-form" onSubmit={submit}>
+        {existing ? (
+          <div className="form-field">
+            <span>Foto categoria</span>
+            <div className="logo-picker">
+              {photoUrl ? <img src={photoUrl} alt="" className="logo-picker-preview" /> : <div className="logo-picker-placeholder" aria-hidden="true" />}
+              <div className="logo-picker-actions">
+                <Button type="button" variant="secondary" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>
+                  {photoBusy ? 'Attendere…' : photoUrl ? 'Cambia foto' : 'Carica foto'}
+                </Button>
+                {photoUrl ? <button className="link-button" type="button" onClick={() => void onPhotoRemove()} disabled={photoBusy}>Rimuovi</button> : null}
+                <input ref={photoInputRef} type="file" accept={CATEGORY_PHOTO_ACCEPT} hidden onChange={onPhotoChange} />
+              </div>
+            </div>
+            <small>JPG, PNG o WEBP · max 3 MB</small>
+            {photoError ? <p className="form-error" role="alert">{photoError}</p> : null}
+          </div>
+        ) : (
+          <p className="muted">Potrai caricare una foto dopo aver salvato la categoria.</p>
+        )}
         <label className="form-field"><span>Nome categoria</span><input name="name" required minLength={1} maxLength={80} defaultValue={existing?.name ?? ''} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>

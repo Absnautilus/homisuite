@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
@@ -10,14 +10,19 @@ import type { Experience, ExperienceCategory } from './types'
 import { readableExperiencesError } from './readableExperiencesError'
 import { SlideOver } from '../dining/SlideOver'
 
+const ITEM_PHOTO_BUCKET = 'experiences-item-photos'
+const ITEM_PHOTO_MAX_BYTES = 3 * 1024 * 1024
+const ITEM_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp'
+
 interface ExperienceManagementSlideOverProps {
   experience: Experience | null
   categories: ExperienceCategory[]
+  hotelId: string
   onClose: () => void
   onSaved: () => Promise<void>
 }
 
-export function ExperienceManagementSlideOver({ experience, categories, onClose, onSaved }: ExperienceManagementSlideOverProps) {
+export function ExperienceManagementSlideOver({ experience, categories, hotelId, onClose, onSaved }: ExperienceManagementSlideOverProps) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pushUndo = useUndo()
@@ -27,6 +32,10 @@ export function ExperienceManagementSlideOver({ experience, categories, onClose,
   const [linkingPartner, setLinkingPartner] = useState(false)
   const [creatingPartner, setCreatingPartner] = useState(false)
   const [newPartnerName, setNewPartnerName] = useState('')
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     if (!experience) return
@@ -42,6 +51,9 @@ export function ExperienceManagementSlideOver({ experience, categories, onClose,
     })
     setCreatingPartner(false)
     setNewPartnerName('')
+    setPhotoBusy(false)
+    setPhotoError(null)
+    setPhotoUrl(experience.image_url)
     try {
       setPartners(await listServicePartners(supabase, 'experience_operator'))
     } catch (cause) {
@@ -50,6 +62,47 @@ export function ExperienceManagementSlideOver({ experience, categories, onClose,
   }, [experience])
 
   useEffect(() => { void load() }, [load])
+
+  async function onPhotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (photoInputRef.current) photoInputRef.current.value = ''
+    if (!file || !experience) return
+    if (!ITEM_PHOTO_ACCEPT.split(',').includes(file.type)) { setPhotoError('Usa un file JPG, PNG o WEBP.'); return }
+    if (file.size > ITEM_PHOTO_MAX_BYTES) { setPhotoError('Il file supera i 3 MB consentiti.'); return }
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      const path = `${hotelId}/${experience.id}`
+      const { error: uploadError } = await supabase.storage.from(ITEM_PHOTO_BUCKET).upload(path, file, { upsert: true, contentType: file.type })
+      if (uploadError) throw uploadError
+      const publicUrl = supabase.storage.from(ITEM_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl
+      const versionedUrl = `${publicUrl}?v=${Date.now()}`
+      await updateExperience(supabase, experience.id, { image_url: versionedUrl })
+      setPhotoUrl(versionedUrl)
+      await onSaved()
+    } catch {
+      setPhotoError('Non è stato possibile caricare la foto.')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  async function onPhotoRemove() {
+    if (!experience) return
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      const { error: removeError } = await supabase.storage.from(ITEM_PHOTO_BUCKET).remove([`${hotelId}/${experience.id}`])
+      if (removeError) throw removeError
+      await updateExperience(supabase, experience.id, { image_url: null })
+      setPhotoUrl(null)
+      await onSaved()
+    } catch {
+      setPhotoError('Non è stato possibile rimuovere la foto.')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
 
   async function save() {
     if (!experience) return
@@ -146,6 +199,21 @@ export function ExperienceManagementSlideOver({ experience, categories, onClose,
       )}
     >
       {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <div className="form-field" style={{ marginBottom: 14 }}>
+        <span>Foto</span>
+        <div className="logo-picker">
+          {photoUrl ? <img src={photoUrl} alt="" className="logo-picker-preview" /> : <div className="logo-picker-placeholder" aria-hidden="true" />}
+          <div className="logo-picker-actions">
+            <Button type="button" variant="secondary" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>
+              {photoBusy ? 'Attendere…' : photoUrl ? 'Cambia foto' : 'Carica foto'}
+            </Button>
+            {photoUrl ? <button className="link-button" type="button" onClick={() => void onPhotoRemove()} disabled={photoBusy}>Rimuovi</button> : null}
+            <input ref={photoInputRef} type="file" accept={ITEM_PHOTO_ACCEPT} hidden onChange={onPhotoChange} />
+          </div>
+        </div>
+        <small>JPG, PNG o WEBP · max 3 MB</small>
+        {photoError ? <p className="form-error" role="alert">{photoError}</p> : null}
+      </div>
       <div className="dining-field-grid">
         <label className="form-field span2"><span>Nome</span><input required value={form.name ?? ''} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
         <label className="form-field"><span>Categoria</span>

@@ -117,7 +117,9 @@ export function SpecialsTab({ hotelId, canManage }: SpecialsTabProps) {
       <div>
         {visible.map((special) => (
           <div className="dining-cat-row" key={special.id} onClick={() => canManage && setManaging(special)}>
-            <div className="dining-rest-thumb"><Gift size={16} /></div>
+            {special.image_url
+              ? <img className="dining-rest-thumb" src={special.image_url} alt="" />
+              : <div className="dining-rest-thumb"><Gift size={16} /></div>}
             <div className="dining-rest-main">
               <strong>{special.name}</strong>
               <span className="muted" style={{ fontSize: 12 }}>
@@ -149,6 +151,7 @@ export function SpecialsTab({ hotelId, canManage }: SpecialsTabProps) {
       <SpecialManagementSlideOver
         special={managing}
         categories={categories}
+        hotelId={hotelId}
         onClose={() => setManaging(null)}
         onSaved={async () => { await load() }}
       />

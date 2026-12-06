@@ -117,7 +117,9 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
       <div>
         {visible.map((experience) => (
           <div className="dining-cat-row" key={experience.id} onClick={() => canManage && setManaging(experience)}>
-            <div className="dining-rest-thumb"><Compass size={16} /></div>
+            {experience.image_url
+              ? <img className="dining-rest-thumb" src={experience.image_url} alt="" />
+              : <div className="dining-rest-thumb"><Compass size={16} /></div>}
             <div className="dining-rest-main">
               <strong>{experience.name}</strong>
               <span className="muted" style={{ fontSize: 12 }}>
@@ -149,6 +151,7 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
       <ExperienceManagementSlideOver
         experience={managing}
         categories={categories}
+        hotelId={hotelId}
         onClose={() => setManaging(null)}
         onSaved={async () => { await load() }}
       />

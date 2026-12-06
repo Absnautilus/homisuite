@@ -3,6 +3,7 @@ export interface SpecialCategory {
   hotel_id: string
   name: string
   icon: string | null
+  image_url: string | null
   active: boolean
   sort_order: number
 }
@@ -17,6 +18,7 @@ export interface Special {
   partner_id: string | null
   name: string
   description: string | null
+  image_url: string | null
   // Most items ("petali di rosa") are a single unit per order; some
   // ("pasticcini") aren't -- mirrors request_types.allows_quantity.
   allows_quantity: boolean
