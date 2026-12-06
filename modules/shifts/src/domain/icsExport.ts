@@ -69,7 +69,22 @@ export function generateShiftCalendarIcs(
   return `${lines.join('\r\n')}\r\n`
 }
 
+function isIosSafari() {
+  const ua = navigator.userAgent
+  // Modern iPadOS reports as "MacIntel" with a touch screen, not "iPad" --
+  // maxTouchPoints is the standard way to tell it apart from a real Mac.
+  return /iP(hone|od|ad)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
 export function downloadShiftCalendar(filename: string, content: string) {
+  if (isIosSafari()) {
+    // iOS/iPadOS Safari doesn't honor <a download> on a blob: URL -- it
+    // opens the raw .ics text in the tab instead of handing it to
+    // Calendar. A direct data: URI navigation is what it actually
+    // recognizes and offers to add to Calendar.
+    window.location.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(content)}`
+    return
+  }
   const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }))
   const anchor = document.createElement('a')
   anchor.href = url
