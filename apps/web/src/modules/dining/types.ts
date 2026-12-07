@@ -4,6 +4,7 @@ export interface DiningCategory {
   name: string
   icon: string | null
   image_url: string | null
+  name_i18n: Record<string, string>
   active: boolean
   sort_order: number
 }
@@ -14,6 +15,8 @@ export interface Restaurant {
   category_id: string
   name: string
   description: string | null
+  name_i18n: Record<string, string>
+  description_i18n: Record<string, string>
   is_external: boolean
   maps_url: string | null
   website_url: string | null

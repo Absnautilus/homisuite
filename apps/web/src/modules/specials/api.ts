@@ -33,7 +33,7 @@ export async function createCategory(client: SupabaseClient, hotelId: string, na
   if (error) throw error
 }
 
-export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialCategory, 'name' | 'active' | 'sort_order' | 'image_url'>>): Promise<void> {
+export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialCategory, 'name' | 'active' | 'sort_order' | 'image_url' | 'name_i18n'>>): Promise<void> {
   await mutateOneOrThrow(client, 'special_categories', 'id', id, 'update', changes)
 }
 
@@ -66,10 +66,11 @@ export async function listSpecials(client: SupabaseClient, hotelId: string): Pro
   return data as Special[]
 }
 
-// image_url is excluded: like categories, a new item saves its name first,
-// then gets a photo through a separate edit (updateSpecial) once it exists
-// -- same reasoning as Dining's own category photo flow.
-export type SpecialInput = Omit<Special, 'id' | 'hotel_id' | 'partner_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url'>
+// image_url/name_i18n/description_i18n are excluded: like categories, a new
+// item saves its name first, then gets a photo or translations through a
+// separate edit (updateSpecial) once it exists -- same reasoning as
+// Dining's own category photo flow.
+export type SpecialInput = Omit<Special, 'id' | 'hotel_id' | 'partner_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n'>
 
 export async function createSpecial(client: SupabaseClient, hotelId: string, input: SpecialInput): Promise<Special> {
   const { data, error } = await client
@@ -81,7 +82,7 @@ export async function createSpecial(client: SupabaseClient, hotelId: string, inp
   return data as Special
 }
 
-export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { active: boolean; sort_order: number; image_url: string | null }>): Promise<void> {
+export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string> }>): Promise<void> {
   await mutateOneOrThrow(client, 'specials', 'id', id, 'update', changes)
 }
 

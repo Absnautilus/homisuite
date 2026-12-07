@@ -4,6 +4,7 @@ export interface SpecialCategory {
   name: string
   icon: string | null
   image_url: string | null
+  name_i18n: Record<string, string>
   active: boolean
   sort_order: number
 }
@@ -19,6 +20,8 @@ export interface Special {
   name: string
   description: string | null
   image_url: string | null
+  name_i18n: Record<string, string>
+  description_i18n: Record<string, string>
   // Most items ("petali di rosa") are a single unit per order; some
   // ("pasticcini") aren't -- mirrors request_types.allows_quantity.
   allows_quantity: boolean

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'reac
 import { Button } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
+import { TranslationsEditor } from '../../components/TranslationsEditor'
 import { supabase } from '../../core/client'
 import { updateSpecial } from './api'
 import type { Special, SpecialCategory } from './types'
@@ -32,6 +33,8 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const photoInputRef = useRef<HTMLInputElement>(null)
+  const [nameI18n, setNameI18n] = useState<Record<string, string>>({})
+  const [descriptionI18n, setDescriptionI18n] = useState<Record<string, string>>({})
 
   const load = useCallback(() => {
     if (!special) return
@@ -46,6 +49,8 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
     setPhotoBusy(false)
     setPhotoError(null)
     setPhotoUrl(special.image_url)
+    setNameI18n(special.name_i18n)
+    setDescriptionI18n(special.description_i18n)
   }, [special])
 
   useEffect(() => { load() }, [load])
@@ -106,6 +111,8 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         description: form.description || null,
         allows_quantity: form.allows_quantity ?? special.allows_quantity,
         active: form.active ?? special.active,
+        name_i18n: nameI18n,
+        description_i18n: descriptionI18n,
       })
       await onSaved()
       onClose()
@@ -162,6 +169,8 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
           <Switch checked={form.active ?? special.active} onChange={() => setForm((f) => ({ ...f, active: !(f.active ?? special.active) }))} aria-label="Visibile" />
         </label>
         <label className="form-field span2"><span>Descrizione</span><textarea rows={3} value={form.description ?? ''} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value || null }))} /></label>
+        <TranslationsEditor label="Traduzioni nome" value={nameI18n} onChange={setNameI18n} />
+        <TranslationsEditor label="Traduzioni descrizione" value={descriptionI18n} onChange={setDescriptionI18n} multiline />
       </div>
     </SlideOver>
   )

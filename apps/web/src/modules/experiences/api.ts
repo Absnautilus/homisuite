@@ -36,7 +36,7 @@ export async function createCategory(client: SupabaseClient, hotelId: string, na
   if (error) throw error
 }
 
-export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<ExperienceCategory, 'name' | 'active' | 'sort_order' | 'image_url'>>): Promise<void> {
+export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<ExperienceCategory, 'name' | 'active' | 'sort_order' | 'image_url' | 'name_i18n'>>): Promise<void> {
   await mutateOneOrThrow(client, 'experience_categories', 'id', id, 'update', changes)
 }
 
@@ -76,10 +76,11 @@ export async function listExperiences(client: SupabaseClient, hotelId: string): 
   return data as Experience[]
 }
 
-// image_url is excluded: like categories, a new experience saves its core
-// fields first, then gets a photo through a separate edit (updateExperience)
-// once it exists -- same reasoning as Dining's own category photo flow.
-export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url'>
+// image_url/name_i18n/description_i18n are excluded: like categories, a new
+// experience saves its core fields first, then gets a photo or
+// translations through a separate edit (updateExperience) once it exists --
+// same reasoning as Dining's own category photo flow.
+export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n'>
 
 export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput): Promise<Experience> {
   const { data, error } = await client
@@ -91,7 +92,7 @@ export async function createExperience(client: SupabaseClient, hotelId: string, 
   return data as Experience
 }
 
-export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null }>): Promise<void> {
+export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string> }>): Promise<void> {
   await mutateOneOrThrow(client, 'experiences', 'id', id, 'update', changes)
 }
 

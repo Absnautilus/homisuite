@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'reac
 import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
+import { TranslationsEditor } from '../../components/TranslationsEditor'
 import { supabase } from '../../core/client'
 import { createServicePartner, listServicePartners } from '../dining/api'
 import type { ServicePartner } from '../dining/types'
@@ -36,6 +37,8 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const photoInputRef = useRef<HTMLInputElement>(null)
+  const [nameI18n, setNameI18n] = useState<Record<string, string>>({})
+  const [descriptionI18n, setDescriptionI18n] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     if (!experience) return
@@ -54,6 +57,8 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
     setPhotoBusy(false)
     setPhotoError(null)
     setPhotoUrl(experience.image_url)
+    setNameI18n(experience.name_i18n)
+    setDescriptionI18n(experience.description_i18n)
     try {
       setPartners(await listServicePartners(supabase, 'experience_operator'))
     } catch (cause) {
@@ -120,6 +125,8 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
         duration_minutes: form.duration_minutes ?? null,
         max_participants: form.max_participants ?? null,
         active: form.active ?? experience.active,
+        name_i18n: nameI18n,
+        description_i18n: descriptionI18n,
       })
       await onSaved()
       onClose()
@@ -227,6 +234,8 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
           <Switch checked={form.active ?? experience.active} onChange={() => setForm((f) => ({ ...f, active: !(f.active ?? experience.active) }))} aria-label="Visibile" />
         </label>
         <label className="form-field span2"><span>Descrizione</span><textarea rows={3} value={form.description ?? ''} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value || null }))} /></label>
+        <TranslationsEditor label="Traduzioni nome" value={nameI18n} onChange={setNameI18n} />
+        <TranslationsEditor label="Traduzioni descrizione" value={descriptionI18n} onChange={setDescriptionI18n} multiline />
       </div>
 
       <div className="dining-visibility-note" style={{ margin: '14px 0' }}>

@@ -3,6 +3,7 @@ import { Button, Modal, useUndo } from '@homisuite/ui'
 import { Pencil, Plus, UtensilsCrossed } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Switch } from '../../components/Switch'
+import { TranslationsEditor } from '../../components/TranslationsEditor'
 import { supabase } from '../../core/client'
 import { createCategory, deleteCategory, listCategories, restoreCategory, subscribeToCategories, updateCategory } from './api'
 import type { DiningCategory } from './types'
@@ -174,6 +175,7 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onRefresh, onDelet
   const [photoBusy, setPhotoBusy] = useState(false)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const photoInputRef = useRef<HTMLInputElement>(null)
+  const [nameI18n, setNameI18n] = useState<Record<string, string>>({})
   const existing = category && category !== 'new' ? category : null
 
   useEffect(() => {
@@ -188,6 +190,7 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onRefresh, onDelet
     // so it would otherwise keep showing the pre-upload photo (or lack of
     // one) for as long as the modal stays open.
     setPhotoUrl(existing?.image_url ?? null)
+    setNameI18n(existing?.name_i18n ?? {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category])
 
@@ -199,11 +202,12 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onRefresh, onDelet
       const name = String(new FormData(event.currentTarget).get('name'))
       if (existing) {
         const previousName = existing.name
-        await updateCategory(supabase, existing.id, { name })
+        const previousI18n = existing.name_i18n
+        await updateCategory(supabase, existing.id, { name, name_i18n: nameI18n })
         pushUndo({
           message: `Nome categoria aggiornato.`,
           undo: async () => {
-            await updateCategory(supabase, existing.id, { name: previousName })
+            await updateCategory(supabase, existing.id, { name: previousName, name_i18n: previousI18n })
             await onRefresh()
           },
         })
@@ -293,6 +297,7 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onRefresh, onDelet
           <p className="muted">Potrai caricare una foto dopo aver salvato la categoria.</p>
         )}
         <label className="form-field"><span>Nome categoria</span><input name="name" required minLength={1} maxLength={80} defaultValue={existing?.name ?? ''} /></label>
+        {existing ? <TranslationsEditor label="Traduzioni nome" value={nameI18n} onChange={setNameI18n} /> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
     </Modal>

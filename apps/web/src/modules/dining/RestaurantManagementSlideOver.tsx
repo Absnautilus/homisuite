@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
+import { TranslationsEditor } from '../../components/TranslationsEditor'
 import { supabase } from '../../core/client'
 import { createServicePartner, getOperationalProfile, getRestaurantStats, inviteServicePartnerUser, listServicePartners, saveRestaurantManagement, updateRestaurant, type RestaurantStats } from './api'
 import type { CommercialAgreement, CommissionBasis, CommissionType, DiningCategory, PreferredContactMethod, Restaurant, RestaurantOperationalProfile, ServicePartner } from './types'
@@ -43,6 +44,14 @@ export function RestaurantManagementSlideOver({ restaurant, categories, onClose,
   const [curatedForm, setCuratedForm] = useState<Partial<Restaurant>>({})
   const [opsForm, setOpsForm] = useState<RestaurantOperationalProfile>(EMPTY_PROFILE)
   const [stats, setStats] = useState<RestaurantStats | null>(null)
+  // Translates the restaurant's name and its guest-facing "Descrizione
+  // breve" (short_description) -- not saveRestaurantManagement's own RPC
+  // transaction, which this slide-over otherwise uses for everything else:
+  // translations carry no atomicity requirement with the operational
+  // profile, so they go through a plain updateRestaurant() call instead of
+  // widening save_restaurant_management's SQL signature for them.
+  const [nameI18n, setNameI18n] = useState<Record<string, string>>({})
+  const [descriptionI18n, setDescriptionI18n] = useState<Record<string, string>>({})
 
   // partner_id lives outside publicForm/curatedForm/opsForm on purpose: it's
   // a plain column, not one of the two tables saveRestaurantManagement's RPC
@@ -103,6 +112,8 @@ export function RestaurantManagementSlideOver({ restaurant, categories, onClose,
       guest_profile: restaurant.guest_profile,
     })
     setPartnerId(restaurant.partner_id)
+    setNameI18n(restaurant.name_i18n)
+    setDescriptionI18n(restaurant.description_i18n)
     setCreatingPartner(false)
     setNewPartnerName('')
     setInvitingUser(false)
@@ -156,6 +167,7 @@ export function RestaurantManagementSlideOver({ restaurant, categories, onClose,
         guest_profile: merged.guest_profile,
         active: merged.active,
       }, opsForm)
+      await updateRestaurant(supabase, restaurant.id, { name_i18n: nameI18n, description_i18n: descriptionI18n })
       await onSaved()
     } catch (cause) {
       setError(readableDiningError(cause))
@@ -286,6 +298,8 @@ export function RestaurantManagementSlideOver({ restaurant, categories, onClose,
           <label className="form-field"><span>Link Google Maps</span><input value={publicForm.maps_url ?? ''} onChange={(e) => setPublicForm((f) => ({ ...f, maps_url: e.target.value || null }))} placeholder="https://maps.google.com/…" /></label>
           <label className="form-field span2"><span>Descrizione breve</span><textarea rows={2} value={publicForm.short_description ?? ''} onChange={(e) => setPublicForm((f) => ({ ...f, short_description: e.target.value || null }))} /></label>
           <label className="form-field span2"><span>Tag (separati da virgola)</span><input value={(publicForm.guest_tags ?? []).join(', ')} onChange={(e) => setPublicForm((f) => ({ ...f, guest_tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) }))} /></label>
+          <TranslationsEditor label="Traduzioni nome" value={nameI18n} onChange={setNameI18n} />
+          <TranslationsEditor label="Traduzioni descrizione breve" value={descriptionI18n} onChange={setDescriptionI18n} multiline />
         </div>
       ) : null}
 

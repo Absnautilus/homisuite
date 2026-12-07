@@ -45,7 +45,7 @@ export async function createCategory(client: SupabaseClient, hotelId: string, na
   if (error) throw error
 }
 
-export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<DiningCategory, 'name' | 'active' | 'sort_order' | 'image_url'>>): Promise<void> {
+export async function updateCategory(client: SupabaseClient, id: string, changes: Partial<Pick<DiningCategory, 'name' | 'active' | 'sort_order' | 'image_url' | 'name_i18n'>>): Promise<void> {
   await mutateOneOrThrow(client, 'dining_categories', 'id', id, 'update', changes)
 }
 
@@ -93,7 +93,9 @@ export async function listRestaurants(client: SupabaseClient, hotelId: string): 
 
 // partner_id excluded same as sort_order/active -- a new restaurant starts
 // unlinked, set later from its management screen, never at creation time.
-export type RestaurantInput = Omit<Restaurant, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'partner_id'>
+// name_i18n/description_i18n excluded too: like image_url, translations are
+// only ever added through a later edit, once the restaurant already exists.
+export type RestaurantInput = Omit<Restaurant, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'partner_id' | 'name_i18n' | 'description_i18n'>
 
 export async function createRestaurant(client: SupabaseClient, hotelId: string, input: RestaurantInput): Promise<Restaurant> {
   const { data, error } = await client
@@ -105,7 +107,7 @@ export async function createRestaurant(client: SupabaseClient, hotelId: string, 
   return data as Restaurant
 }
 
-export async function updateRestaurant(client: SupabaseClient, id: string, changes: Partial<RestaurantInput & { active: boolean; sort_order: number; partner_id: string | null }>): Promise<void> {
+export async function updateRestaurant(client: SupabaseClient, id: string, changes: Partial<RestaurantInput & { active: boolean; sort_order: number; partner_id: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string> }>): Promise<void> {
   await mutateOneOrThrow(client, 'restaurants', 'id', id, 'update', changes)
 }
 
