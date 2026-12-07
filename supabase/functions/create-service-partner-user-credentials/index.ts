@@ -18,6 +18,17 @@ type CreateBody = {
 // directly and hands it to them some other way (in person, by phone),
 // which also means this path works with no SMTP configured at all, unlike
 // the invite flow.
+//
+// Which permission the caller needs depends on the partner's own kind --
+// see permissionForPartnerKind in invite-service-partner-user for why this
+// used to hardcode dining.manage and no longer does.
+function permissionForPartnerKind(kind: string): string {
+  if (kind === 'restaurant') return 'dining.manage'
+  if (kind === 'experience_operator') return 'experiences.manage'
+  if (kind === 'taxi_company') return 'transfers.manage'
+  return 'dining.manage'
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
@@ -55,17 +66,17 @@ Deno.serve(async (request: Request) => {
     const { data: userData, error: userError } = await caller.auth.getUser()
     if (userError || !userData.user) return json({ error: 'invalid_session' }, 401)
 
-    const { data: canManage, error: permissionError } = await caller.rpc('has_permission_anywhere', {
-      p_permission_slug: 'dining.manage',
-    })
-    if (permissionError || !canManage) return json({ error: 'forbidden' }, 403)
-
     const { data: partner, error: partnerError } = await caller
       .from('service_partners')
-      .select('id')
+      .select('id, kind')
       .eq('id', servicePartnerId)
       .maybeSingle()
     if (partnerError || !partner) return json({ error: 'partner_not_found' }, 404)
+
+    const { data: canManage, error: permissionError } = await caller.rpc('has_permission_anywhere', {
+      p_permission_slug: permissionForPartnerKind((partner as { kind: string }).kind),
+    })
+    if (permissionError || !canManage) return json({ error: 'forbidden' }, 403)
 
     const { data: created, error: createErr } = await admin.auth.admin.createUser({
       email, password, email_confirm: true, user_metadata: { full_name: fullName },

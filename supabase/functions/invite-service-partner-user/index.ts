@@ -13,11 +13,25 @@ type InviteBody = {
 
 // Mirrors invite-team-member exactly (same caller/admin split, same
 // invite-then-rollback shape), scoped to service_partner_users instead of
-// profiles/memberships: a staff member with dining.manage invites a real
-// person at a linked restaurant to log into apps/partner. No role/job
-// title to assign (the partner side has no Core role model at all, see
-// the service_partner_users migration) -- just a name, an email, and
-// which service_partner they're joining.
+// profiles/memberships: a staff member invites a real person at a linked
+// business to log into apps/partner. No role/job title to assign (the
+// partner side has no Core role model at all, see the service_partner_users
+// migration) -- just a name, an email, and which service_partner they're
+// joining.
+//
+// Which permission the caller needs depends on the partner's own kind
+// (service_partners has been cross-module infrastructure since Fase 3,
+// not dining-only) -- this used to hardcode dining.manage, which silently
+// blocked an experiences/transfers-only staff member from inviting their
+// own partner's users even though service_partners_manage's RLS already
+// covers them.
+function permissionForPartnerKind(kind: string): string {
+  if (kind === 'restaurant') return 'dining.manage'
+  if (kind === 'experience_operator') return 'experiences.manage'
+  if (kind === 'taxi_company') return 'transfers.manage'
+  return 'dining.manage'
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
@@ -51,17 +65,17 @@ Deno.serve(async (request: Request) => {
     const { data: userData, error: userError } = await caller.auth.getUser()
     if (userError || !userData.user) return json({ error: 'invalid_session' }, 401)
 
-    const { data: canManage, error: permissionError } = await caller.rpc('has_permission_anywhere', {
-      p_permission_slug: 'dining.manage',
-    })
-    if (permissionError || !canManage) return json({ error: 'forbidden' }, 403)
-
     const { data: partner, error: partnerError } = await caller
       .from('service_partners')
-      .select('id')
+      .select('id, kind')
       .eq('id', servicePartnerId)
       .maybeSingle()
     if (partnerError || !partner) return json({ error: 'partner_not_found' }, 404)
+
+    const { data: canManage, error: permissionError } = await caller.rpc('has_permission_anywhere', {
+      p_permission_slug: permissionForPartnerKind((partner as { kind: string }).kind),
+    })
+    if (permissionError || !canManage) return json({ error: 'forbidden' }, 403)
 
     // PARTNER_APP_URL is a secret set once apps/partner has a real domain --
     // left unset, the invite still works, it just lands on whatever "Site
