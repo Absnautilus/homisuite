@@ -44,7 +44,17 @@ export interface PartnerTransfer {
   notes: string | null
   status: TransferStatus
   taxi_response_note: string | null
+  driver_id: string | null
+  driver_name: string | null
   created_at: string
+}
+
+export interface PartnerDriver {
+  id: string
+  name: string
+  phone: string
+  vehicleInfo: string | null
+  active: boolean
 }
 
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {

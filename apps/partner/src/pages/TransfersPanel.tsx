@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useUndo } from '@homisuite/ui'
-import { respondToTransfer } from '../api'
+import { assignDriver, respondToTransfer, updateTripStatus } from '../api'
 import { TRANSFER_STATUS_LABELS } from '../types'
-import type { PartnerTransfer } from '../types'
+import type { PartnerDriver, PartnerTransfer } from '../types'
 
-type SubTab = 'pending' | 'history'
+type SubTab = 'active' | 'history'
 
 interface TransfersPanelProps {
   transfers: PartnerTransfer[]
+  drivers: PartnerDriver[]
   onReload: () => Promise<void>
 }
 
@@ -15,21 +16,25 @@ const ARRIVAL_MODE_LABELS: Record<string, string> = {
   car: 'Auto', bus: 'Bus', train: 'Treno', plane: 'Aereo', ship: 'Nave',
 }
 
-export function TransfersPanel({ transfers, onReload }: TransfersPanelProps) {
-  const [subTab, setSubTab] = useState<SubTab>('pending')
+const HISTORY_STATUSES = new Set(['completed', 'rejected_by_taxi', 'cancelled'])
+
+export function TransfersPanel({ transfers, drivers, onReload }: TransfersPanelProps) {
+  const [subTab, setSubTab] = useState<SubTab>('active')
   const [notes, setNotes] = useState<Record<string, string>>({})
-  const [respondingId, setRespondingId] = useState<string | null>(null)
+  const [driverChoice, setDriverChoice] = useState<Record<string, string>>({})
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const pushUndo = useUndo()
 
-  const pending = transfers.filter((t) => t.status === 'awaiting_taxi')
+  const active = transfers.filter((t) => !HISTORY_STATUSES.has(t.status))
   const history = transfers
-    .filter((t) => t.status !== 'awaiting_taxi')
+    .filter((t) => HISTORY_STATUSES.has(t.status))
     .sort((a, b) => `${b.transfer_date}${b.transfer_time}`.localeCompare(`${a.transfer_date}${a.transfer_time}`))
-  const visible = subTab === 'pending' ? pending : history
+  const visible = subTab === 'active' ? active : history
+  const pendingCount = transfers.filter((t) => t.status === 'awaiting_taxi').length
 
   async function respond(transfer: PartnerTransfer, status: 'confirmed' | 'rejected_by_taxi') {
-    setRespondingId(transfer.id)
+    setBusyId(transfer.id)
     setError(null)
     const note = notes[transfer.id]?.trim() || null
     try {
@@ -48,8 +53,40 @@ export function TransfersPanel({ transfers, onReload }: TransfersPanelProps) {
       else setError('Non è stato possibile inviare la risposta. Riprova.')
       await onReload()
     } finally {
-      setRespondingId(null)
+      setBusyId(null)
     }
+  }
+
+  async function assign(transfer: PartnerTransfer) {
+    const driverId = driverChoice[transfer.id]
+    if (!driverId) return
+    setBusyId(transfer.id)
+    setError(null)
+    try {
+      await assignDriver(transfer.id, driverId)
+      await onReload()
+    } catch {
+      setError('Non è stato possibile assegnare l’autista. Riprova.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function advance(transfer: PartnerTransfer, status: 'in_progress' | 'completed') {
+    setBusyId(transfer.id)
+    setError(null)
+    try {
+      await updateTripStatus(transfer.id, status)
+      await onReload()
+    } catch {
+      setError('Non è stato possibile aggiornare lo stato della corsa. Riprova.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function assignableDrivers(transfer: PartnerTransfer) {
+    return drivers.filter((d) => d.active || d.id === transfer.driver_id)
   }
 
   return (
@@ -57,8 +94,8 @@ export function TransfersPanel({ transfers, onReload }: TransfersPanelProps) {
       {error ? <p className="login-error" role="alert">{error}</p> : null}
 
       <div className="partner-subtabs">
-        <button type="button" className={`partner-subtab${subTab === 'pending' ? ' is-active' : ''}`} onClick={() => setSubTab('pending')}>
-          Da confermare{pending.length > 0 ? ` (${pending.length})` : ''}
+        <button type="button" className={`partner-subtab${subTab === 'active' ? ' is-active' : ''}`} onClick={() => setSubTab('active')}>
+          Attivi{pendingCount > 0 ? ` (${pendingCount})` : ''}
         </button>
         <button type="button" className={`partner-subtab${subTab === 'history' ? ' is-active' : ''}`} onClick={() => setSubTab('history')}>
           Storico
@@ -67,7 +104,7 @@ export function TransfersPanel({ transfers, onReload }: TransfersPanelProps) {
 
       {visible.length === 0 ? (
         <div className="partner-empty">
-          {subTab === 'pending' ? 'Nessun trasferimento da confermare al momento.' : 'Nessun trasferimento in storico.'}
+          {subTab === 'active' ? 'Nessun trasferimento attivo al momento.' : 'Nessun trasferimento in storico.'}
         </div>
       ) : (
       <div className="partner-card-grid">
@@ -100,8 +137,9 @@ export function TransfersPanel({ transfers, onReload }: TransfersPanelProps) {
             {transfer.booking_number ? <p className="partner-card-notes">Prenotazione: {transfer.booking_number}</p> : null}
             {transfer.notes ? <p className="partner-card-notes">Note: {transfer.notes}</p> : null}
             {transfer.taxi_response_note ? <p className="partner-card-notes">Nota tua: {transfer.taxi_response_note}</p> : null}
+            {transfer.driver_name ? <p className="partner-card-notes">Autista: {transfer.driver_name}</p> : null}
 
-            {subTab === 'pending' ? (
+            {transfer.status === 'awaiting_taxi' ? (
               <>
                 <textarea
                   className="partner-note-input"
@@ -110,24 +148,46 @@ export function TransfersPanel({ transfers, onReload }: TransfersPanelProps) {
                   onChange={(event) => setNotes((current) => ({ ...current, [transfer.id]: event.target.value }))}
                 />
                 <div className="partner-card-actions">
-                  <button
-                    type="button"
-                    className="partner-btn decline"
-                    disabled={respondingId === transfer.id}
-                    onClick={() => void respond(transfer, 'rejected_by_taxi')}
-                  >
+                  <button type="button" className="partner-btn decline" disabled={busyId === transfer.id} onClick={() => void respond(transfer, 'rejected_by_taxi')}>
                     Rifiuta
                   </button>
-                  <button
-                    type="button"
-                    className="partner-btn confirm"
-                    disabled={respondingId === transfer.id}
-                    onClick={() => void respond(transfer, 'confirmed')}
-                  >
-                    {respondingId === transfer.id ? 'Invio…' : 'Conferma'}
+                  <button type="button" className="partner-btn confirm" disabled={busyId === transfer.id} onClick={() => void respond(transfer, 'confirmed')}>
+                    {busyId === transfer.id ? 'Invio…' : 'Conferma'}
                   </button>
                 </div>
               </>
+            ) : transfer.status === 'confirmed' || transfer.status === 'assigned' ? (
+              assignableDrivers(transfer).length === 0 ? (
+                <p className="partner-card-notes">Aggiungi un autista in Impostazioni per poterlo assegnare.</p>
+              ) : (
+                <div className="partner-card-actions" style={{ justifyContent: 'space-between' }}>
+                  <select
+                    value={driverChoice[transfer.id] ?? transfer.driver_id ?? ''}
+                    onChange={(event) => setDriverChoice((current) => ({ ...current, [transfer.id]: event.target.value }))}
+                  >
+                    <option value="">{transfer.status === 'assigned' ? 'Cambia autista…' : 'Scegli autista…'}</option>
+                    {assignableDrivers(transfer).map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+                  </select>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {(driverChoice[transfer.id] && driverChoice[transfer.id] !== transfer.driver_id) ? (
+                      <button type="button" className="partner-btn confirm" disabled={busyId === transfer.id} onClick={() => void assign(transfer)}>
+                        {busyId === transfer.id ? 'Invio…' : 'Assegna'}
+                      </button>
+                    ) : null}
+                    {transfer.status === 'assigned' ? (
+                      <button type="button" className="partner-btn confirm" disabled={busyId === transfer.id} onClick={() => void advance(transfer, 'in_progress')}>
+                        Avvia corsa
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            ) : transfer.status === 'in_progress' ? (
+              <div className="partner-card-actions">
+                <button type="button" className="partner-btn confirm" disabled={busyId === transfer.id} onClick={() => void advance(transfer, 'completed')}>
+                  {busyId === transfer.id ? 'Invio…' : 'Completa corsa'}
+                </button>
+              </div>
             ) : null}
           </article>
         ))}

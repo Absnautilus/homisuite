@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Tabs } from '@homisuite/ui'
-import { getMyPartner, listMyReservations, listMyTransfers, NoPartnerAccountError, subscribeToReservations, subscribeToTransfers } from '../api'
+import { getMyPartner, listMyDrivers, listMyReservations, listMyTransfers, NoPartnerAccountError, subscribeToReservations, subscribeToTransfers } from '../api'
 import { supabase } from '../lib/supabase'
-import type { PartnerCapacity, PartnerKind, PartnerReservation, PartnerTransfer } from '../types'
+import type { PartnerCapacity, PartnerDriver, PartnerKind, PartnerReservation, PartnerTransfer } from '../types'
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
 import { TransfersPanel } from './TransfersPanel'
@@ -17,6 +17,7 @@ export function Dashboard() {
   const [capacity, setCapacity] = useState<PartnerCapacity | null>(null)
   const [reservations, setReservations] = useState<PartnerReservation[] | null>(null)
   const [transfers, setTransfers] = useState<PartnerTransfer[] | null>(null)
+  const [drivers, setDrivers] = useState<PartnerDriver[]>([])
   const [error, setError] = useState<string | null>(null)
   const [noAccount, setNoAccount] = useState(false)
   const [tab, setTab] = useState<MainTab>('prenotazioni')
@@ -41,7 +42,9 @@ export function Dashboard() {
       setKind(partner.kind)
       setCapacity(partner.capacity)
       if (partner.kind === 'taxi_company') {
-        setTransfers(await listMyTransfers())
+        const [transferList, driverList] = await Promise.all([listMyTransfers(), listMyDrivers()])
+        setTransfers(transferList)
+        setDrivers(driverList)
       } else {
         setReservations(await listMyReservations())
       }
@@ -126,14 +129,23 @@ export function Dashboard() {
           <p className="muted">Caricamento…</p>
         ) : tab === 'prenotazioni' ? (
           isTaxiCompany ? (
-            <TransfersPanel transfers={transfers ?? []} onReload={load} />
+            <TransfersPanel transfers={transfers ?? []} drivers={drivers} onReload={load} />
           ) : (
             <ReservationsPanel reservations={reservations ?? []} onReload={load} />
           )
         ) : tab === 'calendario' ? (
           <CalendarPanel reservations={reservations ?? []} />
         ) : servicePartnerId && capacity ? (
-          <SettingsPanel servicePartnerId={servicePartnerId} initialCapacity={capacity} onCapacitySaved={setCapacity} businessName={businessName} email={email} />
+          <SettingsPanel
+            servicePartnerId={servicePartnerId}
+            initialCapacity={capacity}
+            onCapacitySaved={setCapacity}
+            businessName={businessName}
+            email={email}
+            kind={kind}
+            drivers={isTaxiCompany ? drivers : null}
+            onDriversChanged={async () => setDrivers(await listMyDrivers())}
+          />
         ) : null}
       </main>
 

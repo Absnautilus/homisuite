@@ -24,6 +24,7 @@ import type {
   Special,
   SpecialCategory,
   SpecialOrder,
+  TransferTracking,
 } from '@/lib/types'
 
 export function isInvalidSessionError(error: unknown): boolean {
@@ -431,4 +432,14 @@ export async function cancelMyRequest(token: string, requestId: string): Promise
   })
   if (error) throw error
   return data
+}
+
+// No hotel/stay context at all -- unlike every other call in this file,
+// the public transfer tracking page (see App.tsx's own path check) reaches
+// this with nothing but the transfer's own id in the URL. Returns null for
+// an unknown id (the RPC returns zero rows rather than erroring).
+export async function getTransferTracking(transferId: string): Promise<TransferTracking | null> {
+  const { data, error } = await supabase.rpc('get_transfer_tracking', { p_transfer_id: transferId })
+  if (error) throw error
+  return Array.isArray(data) ? ((data[0] as TransferTracking | undefined) ?? null) : null
 }

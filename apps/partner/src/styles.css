@@ -148,9 +148,10 @@ body { background: var(--bg); min-height: 100vh; }
 .partner-card-title { font-weight: 800; }
 .partner-card-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .partner-badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
-.partner-badge.pending { background: var(--wait-bg); color: var(--wait-ink); }
-.partner-badge.confirmed { background: var(--ok-bg); color: var(--ok-ink); }
-.partner-badge.declined, .partner-badge.cancelled { background: var(--bad-bg); color: var(--bad-ink); }
+.partner-badge.pending, .partner-badge.awaiting_taxi { background: var(--wait-bg); color: var(--wait-ink); }
+.partner-badge.confirmed, .partner-badge.completed { background: var(--ok-bg); color: var(--ok-ink); }
+.partner-badge.declined, .partner-badge.cancelled, .partner-badge.rejected_by_taxi { background: var(--bad-bg); color: var(--bad-ink); }
+.partner-badge.assigned, .partner-badge.in_progress { background: var(--accent-soft); color: var(--accent); }
 .partner-card-notes { font-size: 13px; color: var(--muted); }
 .partner-card-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .partner-attendance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; padding-top: 4px; border-top: 1px dashed var(--line); }

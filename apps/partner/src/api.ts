@@ -1,5 +1,5 @@
 import { supabase } from './lib/supabase'
-import type { PartnerBlackoutDate, PartnerCapacity, PartnerHours, PartnerKind, PartnerReservation, PartnerTransfer } from './types'
+import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind, PartnerReservation, PartnerTransfer } from './types'
 
 // Untyped SupabaseClient (see lib/supabase.ts) -- same escape hatch the
 // dining module's own apps/web/src/modules/dining/api.ts already uses for
@@ -195,16 +195,19 @@ interface RawTransferRow {
   notes: string | null
   status: PartnerTransfer['status']
   taxi_response_note: string | null
+  driver_id: string | null
   created_at: string
   hotels: { name: string } | null
+  transfer_drivers: { name: string } | null
 }
 
-// transfers.hotel_id is a single plain FK (unlike restaurant_reservation_requests'
-// dual path to hotels), so the embed needs no !fkey hint.
+// transfers.hotel_id/driver_id are both single plain FKs (unlike
+// restaurant_reservation_requests' dual path to hotels), so neither embed
+// needs a !fkey hint.
 export async function listMyTransfers(): Promise<PartnerTransfer[]> {
   const { data, error } = await supabase
     .from('transfers')
-    .select('id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, created_at, hotels(name)')
+    .select('id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, driver_id, created_at, hotels(name), transfer_drivers(name)')
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })
   if (error) throw error
@@ -227,6 +230,8 @@ export async function listMyTransfers(): Promise<PartnerTransfer[]> {
     notes: row.notes,
     status: row.status,
     taxi_response_note: row.taxi_response_note,
+    driver_id: row.driver_id,
+    driver_name: row.transfer_drivers?.name ?? null,
     created_at: row.created_at,
   }))
 }
@@ -237,6 +242,49 @@ export async function respondToTransfer(transferId: string, status: 'confirmed' 
     p_status: status,
     p_note: note,
   })
+  if (error) throw error
+}
+
+export async function assignDriver(transferId: string, driverId: string): Promise<void> {
+  const { error } = await supabase.rpc('partner_assign_driver', {
+    p_transfer_id: transferId,
+    p_driver_id: driverId,
+  })
+  if (error) throw error
+}
+
+export async function updateTripStatus(transferId: string, status: 'in_progress' | 'completed'): Promise<void> {
+  const { error } = await supabase.rpc('partner_update_trip_status', {
+    p_transfer_id: transferId,
+    p_status: status,
+  })
+  if (error) throw error
+}
+
+export async function listMyDrivers(): Promise<PartnerDriver[]> {
+  const { data, error } = await supabase
+    .from('transfer_drivers')
+    .select('id, name, phone, vehicle_info, active')
+    .order('active', { ascending: false })
+    .order('name')
+  if (error) throw error
+  return (data as { id: string; name: string; phone: string; vehicle_info: string | null; active: boolean }[]).map((row) => ({
+    id: row.id, name: row.name, phone: row.phone, vehicleInfo: row.vehicle_info, active: row.active,
+  }))
+}
+
+export async function createDriver(servicePartnerId: string, name: string, phone: string, vehicleInfo: string | null): Promise<string> {
+  const { data, error } = await supabase
+    .from('transfer_drivers')
+    .insert({ service_partner_id: servicePartnerId, name, phone, vehicle_info: vehicleInfo })
+    .select('id')
+    .single()
+  if (error) throw error
+  return (data as { id: string }).id
+}
+
+export async function setDriverActive(driverId: string, active: boolean): Promise<void> {
+  const { error } = await supabase.from('transfer_drivers').update({ active }).eq('id', driverId)
   if (error) throw error
 }
 

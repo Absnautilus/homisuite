@@ -197,6 +197,29 @@ export interface SpecialOrder {
   created_at: string
 }
 
+export type TransferTrackingStatus =
+  | 'awaiting_taxi' | 'confirmed' | 'rejected_by_taxi' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
+
+// get_transfer_tracking's own curated shape -- no guest contact fields
+// (email/phone/booking number), see the RPC's own comment for why.
+export interface TransferTracking {
+  status: TransferTrackingStatus
+  guest_first_name: string
+  guest_last_name: string
+  pax: number
+  transfer_date: string
+  transfer_time: string
+  direction: 'arrival' | 'departure'
+  route_from: string
+  route_to: string
+  hotel_name: string
+  driver_name: string | null
+  driver_phone: string | null
+  driver_vehicle_info: string | null
+  trip_started_at: string | null
+  trip_completed_at: string | null
+}
+
 export interface GuestRequest {
   id: string
   hotel_id: string
