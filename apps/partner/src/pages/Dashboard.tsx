@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Tabs } from '@homisuite/ui'
-import { getMyPartner, listMyReservations, NoPartnerAccountError, subscribeToReservations } from '../api'
+import { getMyPartner, listMyReservations, listMyTransfers, NoPartnerAccountError, subscribeToReservations, subscribeToTransfers } from '../api'
 import { supabase } from '../lib/supabase'
-import type { PartnerCapacity, PartnerReservation } from '../types'
+import type { PartnerCapacity, PartnerKind, PartnerReservation, PartnerTransfer } from '../types'
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
+import { TransfersPanel } from './TransfersPanel'
 import { SettingsPanel } from './SettingsPanel'
 
 type MainTab = 'prenotazioni' | 'calendario' | 'impostazioni'
@@ -12,8 +13,10 @@ type MainTab = 'prenotazioni' | 'calendario' | 'impostazioni'
 export function Dashboard() {
   const [servicePartnerId, setServicePartnerId] = useState<string | null>(null)
   const [businessName, setBusinessName] = useState<string | null>(null)
+  const [kind, setKind] = useState<PartnerKind | null>(null)
   const [capacity, setCapacity] = useState<PartnerCapacity | null>(null)
   const [reservations, setReservations] = useState<PartnerReservation[] | null>(null)
+  const [transfers, setTransfers] = useState<PartnerTransfer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [noAccount, setNoAccount] = useState(false)
   const [tab, setTab] = useState<MainTab>('prenotazioni')
@@ -25,14 +28,23 @@ export function Dashboard() {
     void supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null))
   }, [])
 
+  // The booking data lives in a different module's table depending on the
+  // partner's own kind (transfers for 'taxi_company', restaurant_reservation_requests
+  // for everything else today) -- only one of the two is ever fetched, since
+  // the other would just come back empty via RLS anyway.
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [partner, list] = await Promise.all([getMyPartner(), listMyReservations()])
+      const partner = await getMyPartner()
       setServicePartnerId(partner.servicePartnerId)
       setBusinessName(partner.businessName)
+      setKind(partner.kind)
       setCapacity(partner.capacity)
-      setReservations(list)
+      if (partner.kind === 'taxi_company') {
+        setTransfers(await listMyTransfers())
+      } else {
+        setReservations(await listMyReservations())
+      }
     } catch (cause) {
       if (cause instanceof NoPartnerAccountError) {
         setNoAccount(true)
@@ -45,9 +57,16 @@ export function Dashboard() {
   useEffect(() => { void load() }, [load])
 
   // Another device (staff making a booking on the guest's behalf, or the
-  // guest themselves) can create/change a reservation at any time -- this
+  // guest themselves) can create/change a booking at any time -- this
   // keeps the dashboard current without the partner needing to refresh.
-  useEffect(() => subscribeToReservations(() => { void listMyReservations().then(setReservations).catch(() => {}) }), [])
+  useEffect(() => {
+    if (kind === 'taxi_company') {
+      return subscribeToTransfers(() => { void listMyTransfers().then(setTransfers).catch(() => {}) })
+    }
+    if (kind !== null) {
+      return subscribeToReservations(() => { void listMyReservations().then(setReservations).catch(() => {}) })
+    }
+  }, [kind])
 
   if (noAccount) {
     return (
@@ -63,7 +82,22 @@ export function Dashboard() {
     )
   }
 
-  const pendingCount = (reservations ?? []).filter((r) => r.confirmation_status === 'pending').length
+  const isTaxiCompany = kind === 'taxi_company'
+  const loaded = isTaxiCompany ? transfers !== null : reservations !== null
+  const pendingCount = isTaxiCompany
+    ? (transfers ?? []).filter((t) => t.status === 'awaiting_taxi').length
+    : (reservations ?? []).filter((r) => r.confirmation_status === 'pending').length
+
+  const tabItems = isTaxiCompany
+    ? [
+        { value: 'prenotazioni', label: `Trasferimenti${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
+        { value: 'impostazioni', label: 'Impostazioni' },
+      ]
+    : [
+        { value: 'prenotazioni', label: `Prenotazioni${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
+        { value: 'calendario', label: 'Calendario' },
+        { value: 'impostazioni', label: 'Impostazioni' },
+      ]
 
   return (
     <div className="partner-app">
@@ -83,21 +117,21 @@ export function Dashboard() {
 
         <Tabs
           aria-label="Sezioni area partner"
-          items={[
-            { value: 'prenotazioni', label: `Prenotazioni${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
-            { value: 'calendario', label: 'Calendario' },
-            { value: 'impostazioni', label: 'Impostazioni' },
-          ]}
+          items={tabItems}
           value={tab}
           onValueChange={(value) => setTab(value as MainTab)}
         />
 
-        {reservations === null ? (
+        {!loaded ? (
           <p className="muted">Caricamento…</p>
         ) : tab === 'prenotazioni' ? (
-          <ReservationsPanel reservations={reservations} onReload={load} />
+          isTaxiCompany ? (
+            <TransfersPanel transfers={transfers ?? []} onReload={load} />
+          ) : (
+            <ReservationsPanel reservations={reservations ?? []} onReload={load} />
+          )
         ) : tab === 'calendario' ? (
-          <CalendarPanel reservations={reservations} />
+          <CalendarPanel reservations={reservations ?? []} />
         ) : servicePartnerId && capacity ? (
           <SettingsPanel servicePartnerId={servicePartnerId} initialCapacity={capacity} onCapacitySaved={setCapacity} businessName={businessName} email={email} />
         ) : null}

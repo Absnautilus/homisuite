@@ -1,6 +1,52 @@
 export type ReservationConfirmationStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled'
 export type AttendanceStatus = 'pending' | 'arrived' | 'no_show'
 
+// service_partners.kind -- decides which panel(s) the dashboard shows,
+// since each kind's booking data lives in its own module tables
+// (restaurant_reservation_requests for 'restaurant', transfers for
+// 'taxi_company'; 'experience_operator'/'spa'/'other' have no partner-side
+// booking surface yet).
+export type PartnerKind = 'restaurant' | 'experience_operator' | 'taxi_company' | 'spa' | 'other'
+
+export type TransferStatus =
+  | 'awaiting_taxi' | 'confirmed' | 'rejected_by_taxi' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
+
+export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
+  awaiting_taxi: 'Da confermare',
+  confirmed: 'Confermato',
+  rejected_by_taxi: 'Rifiutato',
+  assigned: 'Autista assegnato',
+  in_progress: 'In corso',
+  completed: 'Completato',
+  cancelled: 'Annullato',
+}
+
+// Flattened shape of transfers joined with the hotel name -- same
+// reasoning as PartnerReservation below: this account only ever sees rows
+// for its own service_partner (transfers_partner_read), so there's no
+// taxi_company_id on this type.
+export interface PartnerTransfer {
+  id: string
+  hotel_name: string
+  guest_first_name: string
+  guest_last_name: string
+  room_number: string | null
+  booking_number: string | null
+  pax: number
+  transfer_date: string
+  transfer_time: string
+  direction: 'arrival' | 'departure'
+  route_from: string
+  route_to: string
+  arrival_mode: 'car' | 'bus' | 'train' | 'plane' | 'ship' | null
+  estimated_arrival_time: string | null
+  flight_or_train_number: string | null
+  notes: string | null
+  status: TransferStatus
+  taxi_response_note: string | null
+  created_at: string
+}
+
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
   pending: 'Da segnare',
   arrived: 'Arrivato',

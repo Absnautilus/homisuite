@@ -1,5 +1,5 @@
 import { supabase } from './lib/supabase'
-import type { PartnerBlackoutDate, PartnerCapacity, PartnerHours, PartnerReservation } from './types'
+import type { PartnerBlackoutDate, PartnerCapacity, PartnerHours, PartnerKind, PartnerReservation, PartnerTransfer } from './types'
 
 // Untyped SupabaseClient (see lib/supabase.ts) -- same escape hatch the
 // dining module's own apps/web/src/modules/dining/api.ts already uses for
@@ -28,18 +28,19 @@ export class NoPartnerAccountError extends Error {}
 // same transaction, see invite-service-partner-user), but a deactivated
 // account hits this too -- surfaced as its own error so the dashboard can
 // show a clear "access revoked" message instead of an empty list.
-export async function getMyPartner(): Promise<{ servicePartnerId: string; businessName: string; capacity: PartnerCapacity }> {
+export async function getMyPartner(): Promise<{ servicePartnerId: string; businessName: string; kind: PartnerKind; capacity: PartnerCapacity }> {
   const { data, error } = await supabase
     .from('service_partner_users')
-    .select('service_partner_id, service_partners(name, seats_indoor, seats_outdoor, availability_notes)')
+    .select('service_partner_id, service_partners(name, kind, seats_indoor, seats_outdoor, availability_notes)')
     .eq('active', true)
     .maybeSingle()
   if (error) throw error
-  const partner = data?.service_partners as unknown as { name: string; seats_indoor: number | null; seats_outdoor: number | null; availability_notes: string | null } | null
+  const partner = data?.service_partners as unknown as { name: string; kind: PartnerKind; seats_indoor: number | null; seats_outdoor: number | null; availability_notes: string | null } | null
   if (!data || !partner) throw new NoPartnerAccountError('no_active_partner_account')
   return {
     servicePartnerId: data.service_partner_id as string,
     businessName: partner.name,
+    kind: partner.kind,
     capacity: { seatsIndoor: partner.seats_indoor, seatsOutdoor: partner.seats_outdoor, availabilityNotes: partner.availability_notes },
   }
 }
@@ -170,6 +171,82 @@ export function subscribeToReservations(onChange: () => void) {
   const channel = supabase
     .channel(`partner-reservations-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_reservation_requests' }, onChange)
+    .subscribe()
+  return () => {
+    supabase.removeChannel(channel)
+  }
+}
+
+interface RawTransferRow {
+  id: string
+  guest_first_name: string
+  guest_last_name: string
+  room_number: string | null
+  booking_number: string | null
+  pax: number
+  transfer_date: string
+  transfer_time: string
+  direction: PartnerTransfer['direction']
+  route_from: string
+  route_to: string
+  arrival_mode: PartnerTransfer['arrival_mode']
+  estimated_arrival_time: string | null
+  flight_or_train_number: string | null
+  notes: string | null
+  status: PartnerTransfer['status']
+  taxi_response_note: string | null
+  created_at: string
+  hotels: { name: string } | null
+}
+
+// transfers.hotel_id is a single plain FK (unlike restaurant_reservation_requests'
+// dual path to hotels), so the embed needs no !fkey hint.
+export async function listMyTransfers(): Promise<PartnerTransfer[]> {
+  const { data, error } = await supabase
+    .from('transfers')
+    .select('id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, created_at, hotels(name)')
+    .order('transfer_date', { ascending: false })
+    .order('transfer_time', { ascending: false })
+  if (error) throw error
+  return (data as unknown as RawTransferRow[]).map((row) => ({
+    id: row.id,
+    hotel_name: row.hotels?.name ?? '—',
+    guest_first_name: row.guest_first_name,
+    guest_last_name: row.guest_last_name,
+    room_number: row.room_number,
+    booking_number: row.booking_number,
+    pax: row.pax,
+    transfer_date: row.transfer_date,
+    transfer_time: row.transfer_time,
+    direction: row.direction,
+    route_from: row.route_from,
+    route_to: row.route_to,
+    arrival_mode: row.arrival_mode,
+    estimated_arrival_time: row.estimated_arrival_time,
+    flight_or_train_number: row.flight_or_train_number,
+    notes: row.notes,
+    status: row.status,
+    taxi_response_note: row.taxi_response_note,
+    created_at: row.created_at,
+  }))
+}
+
+export async function respondToTransfer(transferId: string, status: 'confirmed' | 'rejected_by_taxi', note: string | null): Promise<void> {
+  const { error } = await supabase.rpc('partner_respond_to_transfer', {
+    p_transfer_id: transferId,
+    p_status: status,
+    p_note: note,
+  })
+  if (error) throw error
+}
+
+// Same reasoning as subscribeToReservations: no hotel_id filter, RLS
+// (transfers_partner_read) is what actually scopes this to the caller's
+// own taxi company.
+export function subscribeToTransfers(onChange: () => void) {
+  const channel = supabase
+    .channel(`partner-transfers-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'transfers' }, onChange)
     .subscribe()
   return () => {
     supabase.removeChannel(channel)
