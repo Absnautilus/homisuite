@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Button, useUndo } from '@homisuite/ui'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
+import { DateField, TIME_OPTIONS } from '../../components/DateField'
+import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { cancelOrder, claimOrder, completeOrder, deleteOrder, restoreOrder, updateOrderFields } from './api'
 import type { Special, SpecialOrder } from './types'
@@ -190,8 +192,13 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
             <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
             <label className="form-field"><span>Prenotazione</span><input value={editBookingNumber} onChange={(e) => setEditBookingNumber(e.target.value)} /></label>
             <label className="form-field"><span>Quantità</span><input type="number" min={1} value={editQuantity} onChange={(e) => setEditQuantity(e.target.value)} /></label>
-            <label className="form-field"><span>Data richiesta</span><input type="date" value={editRequestedDate} onChange={(e) => setEditRequestedDate(e.target.value)} /></label>
-            <label className="form-field"><span>Orario richiesto</span><input type="time" value={editRequestedTime} onChange={(e) => setEditRequestedTime(e.target.value)} /></label>
+            <label className="form-field"><span>Data richiesta</span><DateField id="order-edit-requested-date" value={editRequestedDate} onChange={setEditRequestedDate} /></label>
+            <label className="form-field"><span>Orario richiesto</span>
+              <Select id="order-edit-requested-time" name="requested_time" value={editRequestedTime} onChange={setEditRequestedTime}>
+                <option value="">Appena possibile</option>
+                {TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}
+              </Select>
+            </label>
             <label className="form-field span2"><span>Note</span><textarea rows={2} value={editNote} onChange={(e) => setEditNote(e.target.value)} /></label>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>

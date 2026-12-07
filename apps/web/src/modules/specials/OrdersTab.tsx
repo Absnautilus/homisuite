@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal, useRememberedState } from '@homisuite/ui'
 import { Plus, Search } from 'lucide-react'
+import { DateField, TIME_OPTIONS } from '../../components/DateField'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { claimOrder, createOrder, listOrders, listSpecials, subscribeToOrders, type CreateOrderInput } from './api'
@@ -173,12 +174,16 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [specialId, setSpecialId] = useState('')
+  const [requestedDate, setRequestedDate] = useState('')
+  const [requestedTime, setRequestedTime] = useState('')
 
   useEffect(() => {
     if (open) {
       setSaving(false)
       setError(null)
       setSpecialId(specials[0]?.id ?? '')
+      setRequestedDate('')
+      setRequestedTime('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -203,8 +208,8 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
         guest_name: String(form.get('guest_name')),
         quantity: selectedSpecial?.allows_quantity && quantityRaw ? Number(quantityRaw) : null,
         note: String(form.get('note') || '') || null,
-        requested_date: String(form.get('requested_date') || '') || null,
-        requested_time: String(form.get('requested_time') || '') || null,
+        requested_date: requestedDate || null,
+        requested_time: requestedTime || null,
       }
       await createOrder(supabase, hotelId, input)
       await onSaved()
@@ -240,8 +245,13 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
         {selectedSpecial?.allows_quantity ? (
           <label className="form-field"><span>Quantità</span><input name="quantity" type="number" min={1} max={50} /></label>
         ) : null}
-        <label className="form-field"><span>Data richiesta</span><input name="requested_date" type="date" /></label>
-        <label className="form-field"><span>Orario richiesto</span><input name="requested_time" type="time" /></label>
+        <label className="form-field"><span>Data richiesta</span><DateField id="order-requested-date" value={requestedDate} onChange={setRequestedDate} /></label>
+        <label className="form-field"><span>Orario richiesto</span>
+          <Select id="order-requested-time" name="requested_time" value={requestedTime} onChange={setRequestedTime}>
+            <option value="">Appena possibile</option>
+            {TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}
+          </Select>
+        </label>
         <label className="form-field span2"><span>Note</span><textarea name="note" rows={2} maxLength={500} spellCheck={false} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>

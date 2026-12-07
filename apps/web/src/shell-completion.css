@@ -207,6 +207,21 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .select-option.disabled { color: var(--ink-2); cursor: not-allowed; }
 .select-option svg { flex: 0 0 auto; color: var(--accent-text); }
 
+.date-field-root { position: relative; }
+.date-field-panel { width: 280px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
+.date-field-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 10px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.date-field-header button { border: 0; background: transparent; color: var(--muted); padding: 4px; border-radius: 7px; cursor: pointer; display: grid; place-items: center; }
+.date-field-header button:hover { background: var(--accent-soft); color: var(--accent-text); }
+.date-field-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
+.date-field-weekdays span { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.date-field-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.date-field-cell { aspect-ratio: 1; border: 0; background: transparent; border-radius: 7px; font-size: 13px; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.date-field-cell:hover { background: var(--accent-soft); color: var(--accent-text); }
+.date-field-cell.is-outside { color: var(--ink-2); }
+.date-field-cell.is-today { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.date-field-cell.is-selected { background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; }
+.date-field-footer { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
 .password-field { position: relative; display: block; }
 .password-field input { padding-right: 42px; }
 .password-field button { position: absolute; top: 50%; right: 7px; transform: translateY(-50%); width: 30px; height: 30px; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
