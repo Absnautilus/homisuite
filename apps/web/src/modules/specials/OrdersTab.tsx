@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, Modal, useRememberedState } from '@homisuite/ui'
+import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Plus, Search } from 'lucide-react'
-import { DateField, TIME_OPTIONS } from '../../components/DateField'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { claimOrder, createOrder, listOrders, listSpecials, subscribeToOrders, type CreateOrderInput } from './api'
@@ -245,13 +244,8 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
         {selectedSpecial?.allows_quantity ? (
           <label className="form-field"><span>Quantità</span><input name="quantity" type="number" min={1} max={50} /></label>
         ) : null}
-        <label className="form-field"><span>Data richiesta</span><DateField id="order-requested-date" value={requestedDate} onChange={setRequestedDate} /></label>
-        <label className="form-field"><span>Orario richiesto</span>
-          <Select id="order-requested-time" name="requested_time" value={requestedTime} onChange={setRequestedTime}>
-            <option value="">Appena possibile</option>
-            {TIME_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}
-          </Select>
-        </label>
+        <label className="form-field"><span>Data richiesta</span><DatePicker id="order-requested-date" value={requestedDate} onChange={setRequestedDate} ariaLabel="Data richiesta" /></label>
+        <label className="form-field"><span>Orario richiesto</span><TimePicker id="order-requested-time" value={requestedTime} onChange={setRequestedTime} ariaLabel="Orario richiesto" /></label>
         <label className="form-field span2"><span>Note</span><textarea name="note" rows={2} maxLength={500} spellCheck={false} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
