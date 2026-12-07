@@ -47,13 +47,15 @@ export interface Restaurant {
   partner_id: string | null
 }
 
-// A real-world external business (restaurant today; experience_operator/spa
-// once those modules exist) that more than one hotel's own catalog can link
-// to -- see restaurants.partner_id. Not hotel-scoped: no hotel_id, visible
-// to any staff with dining.manage on any property.
+// A real-world external business (restaurant/experience_operator/
+// taxi_company today) that more than one hotel's own catalog can link to --
+// see restaurants.partner_id. Not hotel-scoped: no hotel_id, visible to any
+// staff with dining.manage/experiences.manage/transfers.manage on any
+// property (see 20261207180000_transfers_taxi_company_partner's own
+// widening of service_partners_manage).
 export interface ServicePartner {
   id: string
-  kind: 'restaurant' | 'experience_operator' | 'spa' | 'other'
+  kind: 'restaurant' | 'experience_operator' | 'taxi_company' | 'spa' | 'other'
   name: string
   notes: string | null
 }
