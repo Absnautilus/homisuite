@@ -371,8 +371,11 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .select-trigger.dining-pill-select.status-scheduled { color: var(--slate-ink); background: var(--slate-bg); }
 .select-trigger.dining-pill-select.status-in_progress { color: var(--amber-ink); background: var(--amber-bg); }
 .select-trigger.dining-pill-select.status-unavailable, .select-trigger.dining-pill-select.status-declined { color: var(--red-ink); background: var(--red-bg); }
-.select-trigger.dining-pill-select.status-confirmed { color: var(--green-ink); background: var(--green-bg); }
+.select-trigger.dining-pill-select.status-confirmed, .select-trigger.dining-pill-select.status-completed { color: var(--green-ink); background: var(--green-bg); }
 .select-trigger.dining-pill-select.status-cancelled { color: var(--muted); background: var(--surface-2); }
+/* Specials' own vocabulary (requested/completed) -- in_progress/cancelled
+   above already cover the two values it shares with Dining's. */
+.select-trigger.dining-pill-select.status-requested { color: var(--accent-text); background: var(--accent-soft); }
 
 /* ---------- guest feedback (post-dinner star rating) ---------- */
 .dining-feedback-stars { display: flex; gap: 2px; }

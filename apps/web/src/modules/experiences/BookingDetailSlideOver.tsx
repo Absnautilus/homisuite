@@ -1,13 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Button, DatePicker, TimePicker, useUndo } from '@homisuite/ui'
 import { Pencil, Trash2 } from 'lucide-react'
+import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
-import { confirmExperienceReservation, deleteReservation, restoreReservation, updateReservationFields } from './api'
-import type { Experience, ExperienceReservationRequest } from './types'
+import { confirmExperienceReservation, deleteReservation, restoreReservation, setReservationStatusDirect, updateReservationFields } from './api'
+import type { Experience, ExperienceConfirmationStatus, ExperienceReservationRequest } from './types'
 import { EXPERIENCE_CONFIRMATION_STATUS_LABELS } from './types'
 import { readableExperiencesError } from './readableExperiencesError'
 import { SlideOver } from '../dining/SlideOver'
+
+// Every status is reachable directly from the dropdown, same as Dining's
+// own EDITABLE_STATUSES -- 'confirmed'/'declined' still always go through
+// confirm_experience_reservation underneath (the only path that enforces
+// max_participants atomically), 'pending'/'cancelled' through a plain
+// guarded update (see setReservationStatusDirect's own header for why
+// that's safe: neither one can over-book anything).
+const EDITABLE_RESERVATION_STATUSES: ExperienceConfirmationStatus[] = ['pending', 'confirmed', 'declined', 'cancelled']
 
 interface BookingDetailSlideOverProps {
   reservation: ExperienceReservationRequest | null
@@ -23,7 +32,7 @@ function formatDate(iso: string): string {
 
 export function BookingDetailSlideOver({ reservation, experiences, canManage, onClose, onChanged }: BookingDetailSlideOverProps) {
   const [note, setNote] = useState('')
-  const [responding, setResponding] = useState<'confirmed' | 'declined' | null>(null)
+  const [statusSaving, setStatusSaving] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -54,18 +63,49 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
     setEditStaffNotes(reservation?.staff_notes ?? '')
   }, [reservation])
 
-  async function respond(status: 'confirmed' | 'declined') {
+  // Same shape as Dining's own BookingDetailSlideOver.setStatus: any
+  // status is reachable directly, cancelling asks for confirmation first
+  // (no visible undo path elsewhere in this panel), and the panel stays
+  // open afterward showing the updated badge rather than closing --
+  // dropped the previous onClose() on confirm/decline to match.
+  async function setStatus(status: ExperienceConfirmationStatus) {
     if (!reservation) return
-    setResponding(status)
+    if (status === 'cancelled') {
+      const ok = await confirm({
+        title: 'Annullare questa prenotazione?',
+        description: `${reservation.guest_name} · ${experienceName}, ${formatDate(reservation.reservation_date)} alle ${reservation.reservation_time.slice(0, 5)}.`,
+        confirmLabel: 'Annulla prenotazione',
+      })
+      if (!ok) return
+    }
+    const previousStatus = reservation.confirmation_status
+    setStatusSaving(true)
     setError(null)
     try {
-      await confirmExperienceReservation(supabase, reservation.id, status, note.trim() || null)
+      if (status === 'confirmed' || status === 'declined') {
+        await confirmExperienceReservation(supabase, reservation.id, status, note.trim() || null)
+      } else {
+        await setReservationStatusDirect(supabase, reservation.id, status, previousStatus)
+      }
       await onChanged()
-      onClose()
+      pushUndo({
+        message: `Stato aggiornato a "${EXPERIENCE_CONFIRMATION_STATUS_LABELS[status]}".`,
+        // Calls the raw setters directly, not setStatus itself -- undoing
+        // a change away from 'cancelled' back to it shouldn't pop the
+        // same confirm dialog a direct pick of 'cancelled' does.
+        undo: async () => {
+          if (previousStatus === 'confirmed' || previousStatus === 'declined') {
+            await confirmExperienceReservation(supabase, reservation.id, previousStatus, note.trim() || null)
+          } else {
+            await setReservationStatusDirect(supabase, reservation.id, previousStatus, status)
+          }
+          await onChanged()
+        },
+      })
     } catch (cause) {
       setError(readableExperiencesError(cause))
     } finally {
-      setResponding(null)
+      setStatusSaving(false)
     }
   }
 
@@ -153,7 +193,25 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
       <div className="dining-field-grid" style={{ marginBottom: 14 }}>
-        <div className="form-field"><span>Stato</span><span className={`dining-pill status-${reservation.confirmation_status}`}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span></div>
+        <div className="form-field">
+          <span>Stato</span>
+          {canManage ? (
+            <Select
+              id="reservation-status"
+              name="status"
+              value={reservation.confirmation_status}
+              onChange={(value) => void setStatus(value as ExperienceConfirmationStatus)}
+              disabled={statusSaving}
+              triggerClassName={`dining-pill-select status-${reservation.confirmation_status}`}
+            >
+              {EDITABLE_RESERVATION_STATUSES.map((status) => (
+                <option key={status} value={status}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[status]}</option>
+              ))}
+            </Select>
+          ) : (
+            <span className={`dining-pill status-${reservation.confirmation_status}`}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span>
+          )}
+        </div>
         <div className="form-field"><span>Origine</span><span>{reservation.source === 'guest' ? 'Richiesta ospite' : 'Inserita dallo staff'}</span></div>
       </div>
 
@@ -163,10 +221,8 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="es. tavolo riservato, orario confermato alle 10:30…" />
           </label>
           <div className="form-field span2" style={{ display: 'flex', gap: 8 }}>
-            <Button variant="secondary" disabled={responding !== null} onClick={() => void respond('declined')}>Rifiuta</Button>
-            <Button variant="primary" disabled={responding !== null} onClick={() => void respond('confirmed')}>
-              {responding === 'confirmed' ? 'Invio…' : 'Conferma'}
-            </Button>
+            <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('declined')}>Rifiuta</Button>
+            <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('confirmed')}>Conferma</Button>
           </div>
         </div>
       ) : reservation.confirmation_note ? (

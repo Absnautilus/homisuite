@@ -12,12 +12,13 @@ import type { ServicePartnerUser, ServicePartnerWithContext } from '../dining/ty
 // wrong) returns `error: null` and an empty result, not an error -- every
 // mutation below that isn't already a transactional RPC routes through
 // this instead of a bare `if (error) throw error`.
-async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}): Promise<void> {
-  const query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}, guard?: { column: string; expected: unknown; conflictMessage: string }): Promise<void> {
+  let query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+  if (guard) query = query.eq(guard.column, guard.expected)
   const { data, error } = await query.select(idColumn)
   if (error) throw error
   if (!data || data.length === 0) {
-    throw new Error(`${op} on ${table} affected no rows -- not found, or not permitted`)
+    throw new Error(guard ? guard.conflictMessage : `${op} on ${table} affected no rows -- not found, or not permitted`)
   }
 }
 
@@ -206,6 +207,20 @@ export async function confirmExperienceReservation(
   })
   if (error) throw error
   return data as ExperienceReservationRequest
+}
+
+// BookingDetailSlideOver's own "Stato" dropdown, for the two target values
+// confirm_experience_reservation doesn't cover: reopening a decided
+// reservation back to 'pending', or cancelling one outright. Both are
+// capacity-neutral (max_participants only has to be enforced on the way
+// *into* 'confirmed' -- that RPC above is still the only path there, and
+// stays the only path for 'declined' too, so neither of those bypasses
+// its already-decided guard). Same optimistic-concurrency guard shape as
+// the RPC's own "already_decided" check.
+export async function setReservationStatusDirect(client: SupabaseClient, id: string, status: 'pending' | 'cancelled', previousStatus: ExperienceReservationRequest['confirmation_status']): Promise<void> {
+  await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'update', { confirmation_status: status }, {
+    column: 'confirmation_status', expected: previousStatus, conflictMessage: 'already_decided',
+  })
 }
 
 // Experiences' own equivalent of Dining's listServicePartnersForHotel --

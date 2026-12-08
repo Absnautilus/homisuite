@@ -8,13 +8,16 @@ import type { Special, SpecialCategory, SpecialOrder, SpecialOrderStatus } from 
 // Same guard as Dining's/Experiences' own mutateOneOrThrow: a Supabase
 // .update()/.delete() with no matching row (RLS silently filtered it out,
 // or the id is simply wrong) returns `error: null` and an empty result,
-// not an error.
-async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}): Promise<void> {
-  const query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+// not an error. The optional guard mirrors Dining's own updateReservation:
+// an extra .eq() on top of the id, so a concurrent change to the same row
+// surfaces as a conflict rather than silently overwriting it.
+async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}, guard?: { column: string; expected: unknown; conflictMessage: string }): Promise<void> {
+  let query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+  if (guard) query = query.eq(guard.column, guard.expected)
   const { data, error } = await query.select(idColumn)
   if (error) throw error
   if (!data || data.length === 0) {
-    throw new Error(`${op} on ${table} affected no rows -- not found, or not permitted`)
+    throw new Error(guard ? guard.conflictMessage : `${op} on ${table} affected no rows -- not found, or not permitted`)
   }
 }
 
@@ -208,4 +211,30 @@ export async function completeOrder(client: SupabaseClient, id: string): Promise
 
 export async function cancelOrder(client: SupabaseClient, id: string): Promise<void> {
   await guardedStatusTransition(client, id, ['requested', 'in_progress'], { status: 'cancelled' })
+}
+
+// OrderDetailSlideOver's own "Stato" dropdown -- direct, any-to-any status
+// selection, same as Dining's own reservation-status Select (which has no
+// server-side transition guard either, just the permission check every
+// write here already goes through). Unlike the three forward-only helpers
+// above (still used by OrdersTab's own quick-claim action), this takes the
+// current status as an explicit optimistic-concurrency guard rather than
+// a fixed fromStatuses list, and resets the timestamp columns a status no
+// longer implies (e.g. going back to "requested" clears accepted_at/
+// completed_at) so they never lie about what actually happened.
+export async function setOrderStatus(client: SupabaseClient, id: string, status: SpecialOrderStatus, previousStatus: SpecialOrderStatus, acceptedBy: string | null): Promise<void> {
+  const changes: Record<string, unknown> = { status }
+  if (status === 'in_progress') {
+    changes.accepted_by = acceptedBy
+    changes.accepted_at = new Date().toISOString()
+  } else if (status === 'completed') {
+    changes.completed_at = new Date().toISOString()
+  } else if (status === 'requested') {
+    changes.accepted_by = null
+    changes.accepted_at = null
+    changes.completed_at = null
+  }
+  await mutateOneOrThrow(client, 'special_orders', 'id', id, 'update', changes, {
+    column: 'status', expected: previousStatus, conflictMessage: 'order_status_conflict',
+  })
 }

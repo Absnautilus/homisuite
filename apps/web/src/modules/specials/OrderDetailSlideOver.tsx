@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Button, DatePicker, TimePicker, useUndo } from '@homisuite/ui'
 import { Pencil, Trash2 } from 'lucide-react'
+import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
-import { cancelOrder, claimOrder, completeOrder, deleteOrder, restoreOrder, updateOrderFields } from './api'
-import type { Special, SpecialOrder } from './types'
+import { deleteOrder, restoreOrder, setOrderStatus, updateOrderFields } from './api'
+import type { Special, SpecialOrder, SpecialOrderStatus } from './types'
 import { SPECIAL_ORDER_STATUS_LABELS, formatRequestedWhen } from './types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { SlideOver } from '../dining/SlideOver'
+
+// Every status is reachable directly, same as Dining's own
+// EDITABLE_STATUSES -- Specials has no legacy-only values to exclude.
+const EDITABLE_ORDER_STATUSES: SpecialOrderStatus[] = ['requested', 'in_progress', 'completed', 'cancelled']
 
 interface OrderDetailSlideOverProps {
   order: SpecialOrder | null
@@ -19,7 +24,7 @@ interface OrderDetailSlideOverProps {
 }
 
 export function OrderDetailSlideOver({ order, specials, canManage, profileId, onClose, onChanged }: OrderDetailSlideOverProps) {
-  const [acting, setActing] = useState<'claim' | 'complete' | 'cancel' | null>(null)
+  const [statusSaving, setStatusSaving] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -49,24 +54,40 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
     setEditStaffNotes(order?.staff_notes ?? '')
   }, [order])
 
-  // Every transition reloads the list via onChanged regardless of
-  // outcome: a guard mismatch (someone else already acted) is only ever
-  // resolved by showing the real current state, not by retrying.
-  async function act(action: 'claim' | 'complete' | 'cancel') {
+  // Same shape as Dining's own BookingDetailSlideOver.setStatus: any
+  // status is reachable directly (the dropdown below), cancelling asks
+  // for confirmation first since it has no visible undo path elsewhere in
+  // this panel, and every change pushes an undo action back to the
+  // previous status -- the panel stays open afterward, showing the
+  // updated badge, rather than closing.
+  async function setStatus(status: SpecialOrderStatus) {
     if (!order) return
-    setActing(action)
+    if (status === 'cancelled') {
+      const ok = await confirm({
+        title: 'Annullare questo ordine?',
+        description: `${order.guest_name} · ${specialName}.`,
+        confirmLabel: 'Annulla ordine',
+      })
+      if (!ok) return
+    }
+    const previousStatus = order.status
+    setStatusSaving(true)
     setError(null)
     try {
-      if (action === 'claim') await claimOrder(supabase, order.id, profileId)
-      else if (action === 'complete') await completeOrder(supabase, order.id)
-      else await cancelOrder(supabase, order.id)
+      await setOrderStatus(supabase, order.id, status, previousStatus, profileId)
       await onChanged()
-      if (action !== 'claim') onClose()
+      pushUndo({
+        message: `Stato aggiornato a "${SPECIAL_ORDER_STATUS_LABELS[status]}".`,
+        undo: async () => {
+          await setOrderStatus(supabase, order.id, previousStatus, status, profileId)
+          await onChanged()
+        },
+      })
     } catch (cause) {
       setError(readableSpecialsError(cause))
       await onChanged()
     } finally {
-      setActing(null)
+      setStatusSaving(false)
     }
   }
 
@@ -153,7 +174,25 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
       <div className="dining-field-grid" style={{ marginBottom: 14 }}>
-        <div className="form-field"><span>Stato</span><span className={`dining-pill status-${order.status}`}>{SPECIAL_ORDER_STATUS_LABELS[order.status]}</span></div>
+        <div className="form-field">
+          <span>Stato</span>
+          {canManage ? (
+            <Select
+              id="order-status"
+              name="status"
+              value={order.status}
+              onChange={(value) => void setStatus(value as SpecialOrderStatus)}
+              disabled={statusSaving}
+              triggerClassName={`dining-pill-select status-${order.status}`}
+            >
+              {EDITABLE_ORDER_STATUSES.map((status) => (
+                <option key={status} value={status}>{SPECIAL_ORDER_STATUS_LABELS[status]}</option>
+              ))}
+            </Select>
+          ) : (
+            <span className={`dining-pill status-${order.status}`}>{SPECIAL_ORDER_STATUS_LABELS[order.status]}</span>
+          )}
+        </div>
         <div className="form-field"><span>Origine</span><span>{order.source === 'guest' ? 'Richiesta ospite' : 'Inserito dallo staff'}</span></div>
       </div>
 
@@ -161,18 +200,14 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
         <div className="form-field span2" style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
           {order.status === 'requested' ? (
             <>
-              <Button variant="secondary" disabled={acting !== null} onClick={() => void act('cancel')}>Annulla ordine</Button>
-              <Button variant="primary" disabled={acting !== null} onClick={() => void act('claim')}>
-                {acting === 'claim' ? 'Attendi…' : 'Prendi in carico'}
-              </Button>
+              <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('cancelled')}>Annulla ordine</Button>
+              <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('in_progress')}>Prendi in carico</Button>
             </>
           ) : null}
           {order.status === 'in_progress' ? (
             <>
-              <Button variant="secondary" disabled={acting !== null} onClick={() => void act('cancel')}>Annulla ordine</Button>
-              <Button variant="primary" disabled={acting !== null} onClick={() => void act('complete')}>
-                {acting === 'complete' ? 'Attendi…' : 'Segna come completato'}
-              </Button>
+              <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('cancelled')}>Annulla ordine</Button>
+              <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('completed')}>Segna come completato</Button>
             </>
           ) : null}
         </div>
