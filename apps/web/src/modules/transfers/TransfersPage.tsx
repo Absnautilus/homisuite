@@ -35,7 +35,7 @@ export function TransfersPage({ hotelId, hotelName, canManage }: TransfersPagePr
       {/* All four panels stay mounted, same reasoning as every other
           module's own page: unmounting a tab would discard whatever the
           person had open there. */}
-      <div hidden={tab !== 'richieste'}><RequestsTab hotelId={hotelId} canManage={canManage} /></div>
+      <div hidden={tab !== 'richieste'}><RequestsTab hotelId={hotelId} hotelName={hotelName} canManage={canManage} /></div>
       <div hidden={tab !== 'transfer'}><TransfersTab hotelId={hotelId} canManage={canManage} /></div>
       <div hidden={tab !== 'tratte'}><RoutesTab hotelId={hotelId} canManage={canManage} /></div>
       <div hidden={tab !== 'impostazioni'}><SettingsTab hotelId={hotelId} canManage={canManage} /></div>

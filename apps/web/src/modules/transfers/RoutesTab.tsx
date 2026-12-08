@@ -7,7 +7,8 @@ import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { createRoute, deleteRoute, EMPTY_PRICE_TIERS, listRoutes, restoreRoute, subscribeToRoutes, updateRoute, type RouteInput } from './api'
 import { TRANSFER_PAX_BANDS, TRANSFER_POINT_CATEGORY_LABELS } from './types'
-import type { TransferPriceTiers, TransferRoute } from './types'
+import type { TransferCommissionBasis, TransferCommissionType, TransferPriceTiers, TransferRoute } from './types'
+import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS } from '../dining/types'
 import { readableTransfersError } from './readableTransfersError'
 
 interface RoutesTabProps {
@@ -173,6 +174,11 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
   const [error, setError] = useState<string | null>(null)
   const [pointCategory, setPointCategory] = useState<TransferRoute['point_category']>('other')
   const [tiers, setTiers] = useState<TransferPriceTiers>(EMPTY_PRICE_TIERS)
+  const [includedBags, setIncludedBags] = useState(0)
+  const [extraBagPrice, setExtraBagPrice] = useState('')
+  const [commissionType, setCommissionType] = useState<TransferCommissionType | ''>('')
+  const [commissionBasis, setCommissionBasis] = useState<TransferCommissionBasis>('total')
+  const [commissionRate, setCommissionRate] = useState('')
   const existing = route && route !== 'new' ? route : null
 
   useEffect(() => {
@@ -181,6 +187,11 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
     setError(null)
     setPointCategory(existing?.point_category ?? 'other')
     setTiers(existing?.price_tiers ?? EMPTY_PRICE_TIERS)
+    setIncludedBags(existing?.included_bags ?? 0)
+    setExtraBagPrice(existing?.extra_bag_price != null ? String(existing.extra_bag_price) : '')
+    setCommissionType(existing?.commission_type ?? '')
+    setCommissionBasis(existing?.commission_basis ?? 'total')
+    setCommissionRate(existing?.commission_rate != null ? String(existing.commission_rate) : '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route])
 
@@ -198,6 +209,11 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
         description_departure: null,
         duration_minutes: form.get('duration_minutes') ? Number(form.get('duration_minutes')) : null,
         price_tiers: tiers,
+        included_bags: includedBags,
+        extra_bag_price: extraBagPrice === '' ? null : Number(extraBagPrice),
+        commission_type: commissionType || null,
+        commission_basis: commissionType ? commissionBasis : null,
+        commission_rate: commissionType && commissionRate !== '' ? Number(commissionRate) : null,
       }
       if (existing) {
         await updateRoute(supabase, existing.id, base)
@@ -212,6 +228,11 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
               description_departure: existing.description_departure,
               duration_minutes: existing.duration_minutes,
               price_tiers: existing.price_tiers,
+              included_bags: existing.included_bags,
+              extra_bag_price: existing.extra_bag_price,
+              commission_type: existing.commission_type,
+              commission_basis: existing.commission_basis,
+              commission_rate: existing.commission_rate,
             })
             await onRefresh()
           },
@@ -250,6 +271,38 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
         <label className="form-field"><span>Modalità</span><input name="transfer_mode" maxLength={60} defaultValue={existing?.transfer_mode ?? ''} placeholder="Es. Auto privata, Auto + motoscafo" /></label>
         <label className="form-field"><span>Durata (minuti)</span><input name="duration_minutes" type="number" min={1} defaultValue={existing?.duration_minutes ?? ''} /></label>
         <PriceGrid tiers={tiers} onChange={setTiers} />
+
+        <label className="form-field"><span>Bagagli inclusi gratis</span>
+          <input type="number" min={0} value={includedBags} onChange={(e) => setIncludedBags(Number(e.target.value) || 0)} />
+        </label>
+        <label className="form-field"><span>Costo per bagaglio extra (€)</span>
+          <input type="number" min={0} step="0.01" value={extraBagPrice} onChange={(e) => setExtraBagPrice(e.target.value)} placeholder="Es. 10" />
+        </label>
+
+        <div className="form-field span2">
+          <span>Provvigione per questa tratta (facoltativa)</span>
+          <small>Se non impostata, si usa l'accordo commerciale generico della compagnia taxi (Impostazioni).</small>
+        </div>
+        <label className="form-field"><span>Tipo</span>
+          <Select id="route-commission-type" name="commission_type" value={commissionType} onChange={(v) => setCommissionType(v as TransferCommissionType | '')}>
+            <option value="">— Usa il generico —</option>
+            {Object.entries(COMMISSION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+        </label>
+        {commissionType ? (
+          <>
+            <label className="form-field"><span>Calcolata</span>
+              <Select id="route-commission-basis" name="commission_basis" value={commissionBasis} onChange={(v) => setCommissionBasis(v as TransferCommissionBasis)}>
+                {Object.entries(COMMISSION_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </Select>
+            </label>
+            <label className="form-field">
+              <span>Provvigione {commissionType === 'percentage' ? '(%)' : '(€)'}</span>
+              <input type="number" min={0} max={commissionType === 'percentage' ? 100 : undefined} step="0.01" value={commissionRate} onChange={(e) => setCommissionRate(e.target.value)} />
+            </label>
+          </>
+        ) : null}
+
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
     </Modal>

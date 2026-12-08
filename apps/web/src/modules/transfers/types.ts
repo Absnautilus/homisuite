@@ -19,6 +19,12 @@ export const TRANSFER_POINT_CATEGORY_LABELS: Record<TransferPointCategory, strin
   other: 'Altro',
 }
 
+// Same three-field shape as dining/types.ts' CommissionType/CommissionBasis
+// on service_partner_terms -- null means "use the hotel-wide accordo
+// commerciale instead", the escape hatch this route-level override adds.
+export type TransferCommissionType = 'percentage' | 'fixed_amount'
+export type TransferCommissionBasis = 'per_guest' | 'total'
+
 export interface TransferRoute {
   id: string
   hotel_id: string
@@ -29,6 +35,14 @@ export interface TransferRoute {
   description_departure: Record<string, string> | null
   duration_minutes: number | null
   price_tiers: TransferPriceTiers
+  // A flat franchigia (bags included free) + a fixed price for every bag
+  // beyond it -- one surcharge dimension, not a per-bag-type matrix (see
+  // 20261208120000's own header for why).
+  included_bags: number
+  extra_bag_price: number | null
+  commission_type: TransferCommissionType | null
+  commission_basis: TransferCommissionBasis | null
+  commission_rate: number | null
   active: boolean
   sort_order: number
   created_at: string
@@ -59,8 +73,11 @@ export interface TransferRequest {
   status: TransferRequestStatus
   guest_first_name: string
   guest_last_name: string
-  guest_email: string
-  guest_phone: string
+  // Nullable: a staff-entered request (source='staff') may not have the
+  // guest's contact details on hand -- a guest-submitted one always does
+  // (create_transfer_request itself still requires both).
+  guest_email: string | null
+  guest_phone: string | null
   room_number: string | null
   booking_number: string | null
   pax: number
@@ -82,6 +99,8 @@ export interface TransferRequest {
   flight_or_train_origin: string | null
   notes: string | null
   locale: string
+  source: 'staff' | 'guest'
+  created_by: string | null
   reviewed_at: string | null
   reviewed_by: string | null
   rejection_reason: string | null

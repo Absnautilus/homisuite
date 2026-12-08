@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Transfer, TransferDriverSummary, TransferPriceTiers, TransferRequest, TransferRoute } from './types'
+import type { Transfer, TransferCommissionBasis, TransferCommissionType, TransferDriverSummary, TransferPriceTiers, TransferRequest, TransferRoute } from './types'
 
 // Untyped SupabaseClient, same escape hatch Dining's/Experiences'/Specials'
 // own api.ts use: the shared Database type (core-sdk) doesn't know about
@@ -84,6 +84,67 @@ export async function listRequests(client: SupabaseClient, hotelId: string): Pro
   return data as TransferRequest[]
 }
 
+// create_transfer_request_staff: lets staff log a phone/in-person booking
+// themselves, same validation/quote logic as the guest-facing RPC
+// (create_transfer_request) but transfers.view-checked instead of a
+// public hotel_slug lookup. Left pending the same Richieste queue a guest
+// request lands in -- matches Experiences' own staff-created-reservation
+// behavior (still needs its own confirm step).
+export interface StaffRequestInput {
+  guest_first_name: string
+  guest_last_name: string
+  guest_email: string | null
+  guest_phone: string | null
+  room_number: string | null
+  booking_number: string | null
+  pax: number
+  bags_personal: number
+  bags_cabin: number
+  bags_standard: number
+  bags_large: number
+  transfer_date: string
+  transfer_time: string
+  direction: 'arrival' | 'departure'
+  route_from: string
+  route_to: string
+  route_id: string | null
+  arrival_mode: string | null
+  estimated_arrival_time: string | null
+  flight_or_train_number: string | null
+  flight_or_train_origin: string | null
+  notes: string | null
+}
+
+export async function createRequestStaff(client: SupabaseClient, hotelId: string, input: StaffRequestInput): Promise<TransferRequest> {
+  const { data, error } = await client.rpc('create_transfer_request_staff', {
+    p_hotel_id: hotelId,
+    p_guest_first_name: input.guest_first_name,
+    p_guest_last_name: input.guest_last_name,
+    p_pax: input.pax,
+    p_transfer_date: input.transfer_date,
+    p_transfer_time: input.transfer_time,
+    p_direction: input.direction,
+    p_route_from: input.route_from,
+    p_route_to: input.route_to,
+    p_guest_email: input.guest_email,
+    p_guest_phone: input.guest_phone,
+    p_room_number: input.room_number,
+    p_booking_number: input.booking_number,
+    p_bags_personal: input.bags_personal,
+    p_bags_cabin: input.bags_cabin,
+    p_bags_standard: input.bags_standard,
+    p_bags_large: input.bags_large,
+    p_route_id: input.route_id,
+    p_arrival_mode: input.arrival_mode,
+    p_estimated_arrival_time: input.estimated_arrival_time,
+    p_flight_or_train_number: input.flight_or_train_number,
+    p_flight_or_train_origin: input.flight_or_train_origin,
+    p_notes: input.notes,
+  })
+  if (error) throw error
+  return data as TransferRequest
+}
+
 export function subscribeToRequests(client: SupabaseClient, hotelId: string, onChange: () => void): () => void {
   const channel = client
     .channel(`transfers-requests-${hotelId}-${crypto.randomUUID()}`)
@@ -133,15 +194,27 @@ export async function rejectRequest(client: SupabaseClient, id: string, reviewed
 // transfers -- confirmed bookings (post-acceptance).
 // ---------------------------------------------------------------------------
 
+interface RouteCommission {
+  commission_type: TransferCommissionType | null
+  commission_basis: TransferCommissionBasis | null
+  commission_rate: number | null
+}
+
 export interface TransferRow extends Transfer {
   driver: TransferDriverSummary | null
   taxi_company_name: string | null
+  // The transfer's own route commission override, if it had one and still
+  // has a route_id -- null when there's no route (a request accepted
+  // before a catalog existed) or the route carries no override, in which
+  // case the hotel-wide accordo commerciale (service_partner_terms) is
+  // the only source estimateCommission has to fall back on.
+  route_commission: RouteCommission | null
 }
 
 export async function listTransfers(client: SupabaseClient, hotelId: string): Promise<TransferRow[]> {
   const { data, error } = await client
     .from('transfers')
-    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info), taxi_company:service_partners(name)')
+    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info), taxi_company:service_partners(name), route_commission:transfer_routes(commission_type, commission_basis, commission_rate)')
     .eq('hotel_id', hotelId)
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })
@@ -150,6 +223,49 @@ export async function listTransfers(client: SupabaseClient, hotelId: string): Pr
     ...row,
     taxi_company_name: (row.taxi_company as { name: string } | null)?.name ?? null,
   })) as unknown as TransferRow[]
+}
+
+// The hotel-wide accordo commerciale for every taxi company referenced by
+// the current transfer list -- a single batched read (one row per
+// distinct taxi_company_id) rather than one query per transfer, used as
+// estimateCommission's fallback when a transfer's own route carries no
+// override.
+export interface GenericCommissionTerms {
+  commission_type: TransferCommissionType
+  commission_basis: TransferCommissionBasis
+  commission_rate: number | null
+}
+
+export async function listGenericTermsByTaxiCompany(client: SupabaseClient, hotelId: string, taxiCompanyIds: string[]): Promise<Map<string, GenericCommissionTerms>> {
+  const ids = [...new Set(taxiCompanyIds)]
+  if (ids.length === 0) return new Map()
+  const { data, error } = await client
+    .from('service_partner_terms')
+    .select('service_partner_id, commission_type, commission_basis, commission_rate')
+    .eq('hotel_id', hotelId)
+    .in('service_partner_id', ids)
+  if (error) throw error
+  const map = new Map<string, GenericCommissionTerms>()
+  for (const row of (data ?? []) as { service_partner_id: string; commission_type: TransferCommissionType; commission_basis: TransferCommissionBasis; commission_rate: number | null }[]) {
+    map.set(row.service_partner_id, { commission_type: row.commission_type, commission_basis: row.commission_basis, commission_rate: row.commission_rate })
+  }
+  return map
+}
+
+// Lightweight, explicitly-an-estimate commission figure for a completed
+// transfer -- not a formal accounting report (none exists anywhere in the
+// app today, see Dining's own commission_rate, which is stored but never
+// computed/displayed either). A route's own override wins over the
+// hotel-wide accordo commerciale; commission_basis is accepted for shape
+// parity with Dining's service_partner_terms but doesn't change the
+// formula here -- a transfer's price already covers the whole vehicle for
+// its pax band, so there's no separate "per guest" base to multiply.
+export function estimateCommission(transfer: Pick<Transfer, 'status' | 'price'>, routeCommission: RouteCommission | null, fallback: GenericCommissionTerms | null): number | null {
+  if (transfer.status !== 'completed' || transfer.price == null) return null
+  const type = routeCommission?.commission_type ?? fallback?.commission_type ?? null
+  const rate = routeCommission?.commission_rate ?? fallback?.commission_rate ?? null
+  if (!type || rate == null) return null
+  return type === 'fixed_amount' ? rate : (transfer.price * rate) / 100
 }
 
 export function subscribeToTransfers(client: SupabaseClient, hotelId: string, onChange: () => void): () => void {

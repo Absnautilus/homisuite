@@ -3,7 +3,7 @@ import { Button, Modal, useUndo } from '@homisuite/ui'
 import { Pencil, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { listTransfers, subscribeToTransfers, updateTransferFields, type TransferRow } from './api'
+import { estimateCommission, listGenericTermsByTaxiCompany, listTransfers, subscribeToTransfers, updateTransferFields, type GenericCommissionTerms, type TransferRow } from './api'
 import { TRANSFER_STATUS_LABELS } from './types'
 import { readableTransfersError } from './readableTransfersError'
 
@@ -14,6 +14,7 @@ interface TransfersTabProps {
 
 export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   const [transfers, setTransfers] = useState<TransferRow[]>([])
+  const [genericTerms, setGenericTerms] = useState<Map<string, GenericCommissionTerms>>(new Map())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -23,7 +24,10 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   const load = useCallback(async () => {
     try {
       setError(null)
-      setTransfers(await listTransfers(supabase, hotelId))
+      const nextTransfers = await listTransfers(supabase, hotelId)
+      setTransfers(nextTransfers)
+      const taxiCompanyIds = nextTransfers.map((t) => t.taxi_company_id).filter((id): id is string => Boolean(id))
+      setGenericTerms(await listGenericTermsByTaxiCompany(supabase, hotelId, taxiCompanyIds))
     } catch (cause) {
       setError(readableTransfersError(cause))
     } finally {
@@ -71,7 +75,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
           <table className="dining-dense">
             <thead>
               <tr>
-                <th>Data</th><th>Ora</th><th>Ospite</th><th>Camera</th><th>Tratta</th><th>Taxi</th><th>Autista</th><th>Stato</th><th></th>
+                <th>Data</th><th>Ora</th><th>Ospite</th><th>Camera</th><th>Tratta</th><th>Taxi</th><th>Autista</th><th>Stato</th><th>Provvigione (stima)</th><th></th>
               </tr>
             </thead>
             <tbody>
@@ -85,6 +89,12 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                   <td>{transfer.taxi_company_name ?? '—'}</td>
                   <td>{transfer.driver?.name ?? '—'}</td>
                   <td><span className={`dining-pill status-${transfer.status}`}>{TRANSFER_STATUS_LABELS[transfer.status]}</span></td>
+                  <td>
+                    {(() => {
+                      const estimate = estimateCommission(transfer, transfer.route_commission, transfer.taxi_company_id ? genericTerms.get(transfer.taxi_company_id) ?? null : null)
+                      return estimate != null ? <span className="muted">~ €{estimate.toFixed(2)}</span> : '—'
+                    })()}
+                  </td>
                   <td>
                     {canManage ? (
                       <Button variant="secondary" size="sm" onClick={() => setEditing(transfer)}><Pencil size={13} /> Note</Button>
