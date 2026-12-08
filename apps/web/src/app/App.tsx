@@ -4,7 +4,6 @@ import { ShellLayout } from '../components/ShellLayout'
 import { PageState } from '../components/PageState'
 import { HomePage } from '../pages/HomePage'
 import { HomeOrPlatformRedirect } from './HomeOrPlatformRedirect'
-import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { ModulesPage } from '../pages/ModulesPage'
 import { TeamPage } from '../pages/TeamPage'
 import { SettingsPage } from '../pages/SettingsPage'
@@ -38,6 +37,11 @@ const ExperiencesModuleGate = lazy(async () => {
 const SpecialsModuleGate = lazy(async () => {
   const module = await import('../modules/specials/SpecialsModuleGate')
   return { default: module.SpecialsModuleGate }
+})
+
+const TransfersModuleGate = lazy(async () => {
+  const module = await import('../modules/transfers/TransfersModuleGate')
+  return { default: module.TransfersModuleGate }
 })
 
 const SmartInboxPage = lazy(async () => {
@@ -102,7 +106,7 @@ export function App() {
         <Route path="specials" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Specials…" />}><SpecialsModuleGate /></Suspense>} />
         <Route path="turni" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Turni…" />}><ShiftPlannerPage /></Suspense>} />
         <Route path="smart-inbox" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Smart Inbox…" />}><SmartInboxPage /></Suspense>} />
-        <Route path="transfer" element={<PlaceholderPage title="Transfer" />} />
+        <Route path="transfer" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Transfer…" />}><TransfersModuleGate /></Suspense>} />
         <Route path="modules" element={<ModulesPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="settings" element={<SettingsPage />} />

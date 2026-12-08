@@ -1,4 +1,4 @@
-import { Boxes, CalendarDays, Compass, Gift, Home, Hotel, Mail, Settings, Users, UtensilsCrossed, Wrench } from 'lucide-react'
+import { Boxes, CalendarDays, CarFront, Compass, Gift, Home, Hotel, Mail, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -15,7 +15,7 @@ export const shellNavigation: ShellNavItem[] = [
   { label: 'Esperienze', path: '/experiences', icon: Compass, kind: 'module' },
   { label: 'Specials', path: '/specials', icon: Gift, kind: 'module' },
   { label: 'Turni', path: '/turni', icon: CalendarDays, kind: 'module' },
-  { label: 'Transfer', path: '/transfer', icon: Wrench, kind: 'module' },
+  { label: 'Transfer', path: '/transfer', icon: CarFront, kind: 'module' },
   { label: 'Smart Inbox', path: '/smart-inbox', icon: Mail, kind: 'module' },
   { label: 'Moduli', path: '/modules', icon: Boxes, kind: 'platform' },
   // Team/Camere/Soggiorni are reached through this one sidebar entry and

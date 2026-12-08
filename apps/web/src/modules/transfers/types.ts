@@ -1,0 +1,160 @@
+// Pax-band keys price_tiers actually uses (see transfer_routes' own
+// migration header and compute_transfer_price): "1-4" is a flat band, then
+// one price per extra passenger up to "8", which also covers anything
+// above it.
+export type TransferPaxBand = '1-4' | '5' | '6' | '7' | '8'
+export const TRANSFER_PAX_BANDS: TransferPaxBand[] = ['1-4', '5', '6', '7', '8']
+
+export type TransferPriceTiers = {
+  day: Partial<Record<TransferPaxBand, number>>
+  night: Partial<Record<TransferPaxBand, number>>
+}
+
+export type TransferPointCategory = 'airport' | 'station' | 'port' | 'other'
+
+export const TRANSFER_POINT_CATEGORY_LABELS: Record<TransferPointCategory, string> = {
+  airport: 'Aeroporto',
+  station: 'Stazione',
+  port: 'Porto',
+  other: 'Altro',
+}
+
+export interface TransferRoute {
+  id: string
+  hotel_id: string
+  point_label: string
+  point_category: TransferPointCategory
+  transfer_mode: string | null
+  description_arrival: Record<string, string> | null
+  description_departure: Record<string, string> | null
+  duration_minutes: number | null
+  price_tiers: TransferPriceTiers
+  active: boolean
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export type TransferArrivalMode = 'car' | 'bus' | 'train' | 'plane' | 'ship'
+
+export const TRANSFER_ARRIVAL_MODE_LABELS: Record<TransferArrivalMode, string> = {
+  car: 'Auto propria',
+  bus: 'Bus',
+  train: 'Treno',
+  plane: 'Aereo',
+  ship: 'Nave',
+}
+
+export type TransferRequestStatus = 'pending' | 'accepted' | 'rejected'
+
+export const TRANSFER_REQUEST_STATUS_LABELS: Record<TransferRequestStatus, string> = {
+  pending: 'Da gestire',
+  accepted: 'Accettata',
+  rejected: 'Rifiutata',
+}
+
+export interface TransferRequest {
+  id: string
+  hotel_id: string
+  status: TransferRequestStatus
+  guest_first_name: string
+  guest_last_name: string
+  guest_email: string
+  guest_phone: string
+  room_number: string | null
+  booking_number: string | null
+  pax: number
+  bags_personal: number
+  bags_cabin: number
+  bags_standard: number
+  bags_large: number
+  transfer_date: string
+  transfer_time: string
+  is_night_service: boolean
+  direction: 'arrival' | 'departure'
+  route_id: string | null
+  route_from: string
+  route_to: string
+  quoted_price: number | null
+  arrival_mode: TransferArrivalMode | null
+  estimated_arrival_time: string | null
+  flight_or_train_number: string | null
+  flight_or_train_origin: string | null
+  notes: string | null
+  locale: string
+  reviewed_at: string | null
+  reviewed_by: string | null
+  rejection_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+// Mirrors apps/guest's own TransferTrackingStatus (apps/guest/src/lib/types.ts)
+// and apps/partner's PartnerTransfer status -- same vocabulary everywhere a
+// transfer's lifecycle is shown.
+export type TransferStatus =
+  | 'awaiting_taxi' | 'confirmed' | 'rejected_by_taxi' | 'assigned'
+  | 'in_progress' | 'completed' | 'cancelled'
+
+export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
+  awaiting_taxi: 'In attesa di conferma taxi',
+  confirmed: 'Confermato dal taxi',
+  rejected_by_taxi: 'Rifiutato dal taxi',
+  assigned: 'Autista assegnato',
+  in_progress: 'In corso',
+  completed: 'Completato',
+  cancelled: 'Annullato',
+}
+
+export interface Transfer {
+  id: string
+  hotel_id: string
+  request_id: string | null
+  taxi_company_id: string | null
+  driver_id: string | null
+  status: TransferStatus
+  guest_first_name: string
+  guest_last_name: string
+  guest_email: string | null
+  guest_phone: string | null
+  room_number: string | null
+  booking_number: string | null
+  pax: number
+  bags_personal: number
+  bags_cabin: number
+  bags_standard: number
+  bags_large: number
+  transfer_date: string
+  transfer_time: string
+  is_night_service: boolean
+  direction: 'arrival' | 'departure'
+  route_id: string | null
+  route_from: string
+  route_to: string
+  arrival_mode: TransferArrivalMode | null
+  estimated_arrival_time: string | null
+  flight_or_train_number: string | null
+  flight_or_train_origin: string | null
+  notes: string | null
+  locale: string
+  price: number | null
+  taxi_response_note: string | null
+  trip_started_at: string | null
+  trip_completed_at: string | null
+  cancelled_at: string | null
+  cancelled_by: string | null
+  cancellation_reason: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+// Staff-visible slice of transfer_drivers (see transfer_drivers_staff_read,
+// 20261207200000) -- just enough to show who's on a transfer; everything
+// else about a driver stays partner-only.
+export interface TransferDriverSummary {
+  id: string
+  name: string
+  phone: string
+  vehicle_info: string | null
+}
