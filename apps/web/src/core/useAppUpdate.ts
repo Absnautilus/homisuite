@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const CHECK_INTERVAL_MS = 5 * 60_000
 
@@ -19,17 +19,14 @@ function inQuietHours(): boolean {
   return minutesSinceMidnight >= QUIET_HOURS_START_MIN && minutesSinceMidnight < QUIET_HOURS_END_MIN
 }
 
-// Tolerant of attribute order (type="module" before or after src="...") --
-// safer than one combined regex now that the exact built markup isn't
-// something this code controls directly (it's Vite's own output).
-function extractEntryScriptSrc(html: string): string | null {
-  const scriptTags = html.match(/<script\b[^>]*>/g) ?? []
-  for (const tag of scriptTags) {
-    if (!tag.includes('type="module"')) continue
-    const srcMatch = tag.match(/\bsrc="([^"]+)"/)
-    if (srcMatch) return srcMatch[1]
-  }
-  return null
+// Baked in once at build time (see vite.config.ts's `define`) -- a fresh id
+// per `vite build` invocation, not derived from any single file's content,
+// so it changes on every real deploy even one that only touches a
+// lazily-imported chunk no HTML ever references.
+const CURRENT_BUILD_ID = import.meta.env.VITE_BUILD_ID as string | undefined
+
+interface BuildVersionResponse {
+  buildId?: string
 }
 
 // Detects a new deploy while this tab stays open. The installed PWA on a
@@ -41,20 +38,15 @@ function extractEntryScriptSrc(html: string): string | null {
 // there's no fetch-intercepting service worker here to hook into instead.
 export function useAppUpdate(): { available: boolean; reload: () => void } {
   const [available, setAvailable] = useState(false)
-  const currentSrcRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (currentSrcRef.current === null) {
-      currentSrcRef.current = extractEntryScriptSrc(document.documentElement.outerHTML)
-    }
-
     async function check() {
+      if (!CURRENT_BUILD_ID) return
       try {
-        const res = await fetch('/', { cache: 'no-store' })
+        const res = await fetch('/build-version.json', { cache: 'no-store' })
         if (!res.ok) return
-        const html = await res.text()
-        const latestSrc = extractEntryScriptSrc(html)
-        if (latestSrc && currentSrcRef.current && latestSrc !== currentSrcRef.current) {
+        const data = (await res.json()) as BuildVersionResponse
+        if (data.buildId && data.buildId !== CURRENT_BUILD_ID) {
           if (inQuietHours()) {
             window.location.reload()
             return
