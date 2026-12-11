@@ -4,6 +4,8 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import { deleteRequest, restoreRequest, updateRequestFields } from './api'
+import { DIAL_CODES, joinPhone, splitPhone } from './dialCodes'
+import { Select } from '../../components/Select'
 import type { TransferRequest } from './types'
 import { TRANSFER_ARRIVAL_MODE_LABELS, TRANSFER_REQUEST_STATUS_LABELS } from './types'
 import { readableTransfersError } from './readableTransfersError'
@@ -35,13 +37,16 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
   const [editFirstName, setEditFirstName] = useState('')
   const [editLastName, setEditLastName] = useState('')
   const [editEmail, setEditEmail] = useState('')
-  const [editPhone, setEditPhone] = useState('')
+  const [editPhoneDial, setEditPhoneDial] = useState('+39')
+  const [editPhoneRest, setEditPhoneRest] = useState('')
   const [editRoomNumber, setEditRoomNumber] = useState('')
   const [editBookingNumber, setEditBookingNumber] = useState('')
   const [editPax, setEditPax] = useState('')
   const [editBags, setEditBags] = useState('')
   const [editDate, setEditDate] = useState('')
   const [editTime, setEditTime] = useState('')
+  const [editFlightNumber, setEditFlightNumber] = useState('')
+  const [editFlightOrigin, setEditFlightOrigin] = useState('')
   const [editNotes, setEditNotes] = useState('')
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
@@ -52,13 +57,17 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
     setEditFirstName(request?.guest_first_name ?? '')
     setEditLastName(request?.guest_last_name ?? '')
     setEditEmail(request?.guest_email ?? '')
-    setEditPhone(request?.guest_phone ?? '')
+    const { dial, rest } = splitPhone(request?.guest_phone ?? null)
+    setEditPhoneDial(dial)
+    setEditPhoneRest(rest)
     setEditRoomNumber(request?.room_number ?? '')
     setEditBookingNumber(request?.booking_number ?? '')
     setEditPax(request ? String(request.pax) : '')
     setEditBags(request ? String(request.bags_standard) : '')
     setEditDate(request?.transfer_date ?? '')
     setEditTime(request?.transfer_time?.slice(0, 5) ?? '')
+    setEditFlightNumber(request?.flight_or_train_number ?? '')
+    setEditFlightOrigin(request?.flight_or_train_origin ?? '')
     setEditNotes(request?.notes ?? '')
   }, [request])
 
@@ -77,13 +86,15 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
         guest_first_name: editFirstName.trim(),
         guest_last_name: editLastName.trim(),
         guest_email: editEmail.trim() || null,
-        guest_phone: editPhone.trim() || null,
+        guest_phone: joinPhone(editPhoneDial, editPhoneRest),
         room_number: editRoomNumber.trim() || null,
         booking_number: editBookingNumber.trim() || null,
         pax,
         bags_standard: Number.isInteger(bags) && bags >= 0 ? bags : 0,
         transfer_date: editDate,
         transfer_time: editTime,
+        flight_or_train_number: editFlightNumber.trim() || null,
+        flight_or_train_origin: editFlightOrigin.trim() || null,
         notes: editNotes.trim() || null,
       })
       setEditing(false)
@@ -170,13 +181,23 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
             <label className="form-field"><span>Nome ospite</span><input value={editFirstName} onChange={(e) => setEditFirstName(e.target.value)} /></label>
             <label className="form-field"><span>Cognome ospite</span><input value={editLastName} onChange={(e) => setEditLastName(e.target.value)} /></label>
             <label className="form-field"><span>Email</span><input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} /></label>
-            <label className="form-field"><span>Telefono</span><input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} /></label>
+            <div className="form-field span2">
+              <span>Telefono</span>
+              <div className="phone-dial-row">
+                <Select id="edit-request-phone-dial" name="guest_phone_dial" value={editPhoneDial} onChange={setEditPhoneDial}>
+                  {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.name} ({d.dial})</option>)}
+                </Select>
+                <input value={editPhoneRest} onChange={(e) => setEditPhoneRest(e.target.value)} />
+              </div>
+            </div>
             <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
             <label className="form-field"><span>N. prenotazione</span><input value={editBookingNumber} onChange={(e) => setEditBookingNumber(e.target.value)} /></label>
             <label className="form-field"><span>Data</span><DatePicker value={editDate} onChange={setEditDate} ariaLabel="Data transfer" /></label>
             <label className="form-field"><span>Ora</span><TimePicker value={editTime} onChange={setEditTime} ariaLabel="Ora transfer" /></label>
             <label className="form-field"><span>Persone</span><input type="number" min={1} value={editPax} onChange={(e) => setEditPax(e.target.value)} /></label>
             <label className="form-field"><span>Bagagli</span><input type="number" min={0} value={editBags} onChange={(e) => setEditBags(e.target.value)} /></label>
+            <label className="form-field"><span>Numero volo / treno / crociera</span><input value={editFlightNumber} onChange={(e) => setEditFlightNumber(e.target.value)} /></label>
+            <label className="form-field"><span>Origine</span><input value={editFlightOrigin} onChange={(e) => setEditFlightOrigin(e.target.value)} /></label>
             <label className="form-field span2"><span>Note</span><textarea rows={2} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} /></label>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>

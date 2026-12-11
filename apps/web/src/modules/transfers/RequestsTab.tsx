@@ -5,6 +5,7 @@ import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { acceptRequest, createRequestStaff, listRequests, listRoutes, rejectRequest, subscribeToRequests, type StaffRequestInput } from './api'
+import { DIAL_CODES, joinPhone } from './dialCodes'
 import type { TransferRoute } from './types'
 import type { TransferRequest } from './types'
 import { TRANSFER_REQUEST_STATUS_LABELS } from './types'
@@ -215,6 +216,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
   const [direction, setDirection] = useState<'arrival' | 'departure'>('arrival')
   const [transferDate, setTransferDate] = useState('')
   const [transferTime, setTransferTime] = useState('')
+  const [phoneDial, setPhoneDial] = useState('+39')
 
   useEffect(() => {
     if (open) {
@@ -224,6 +226,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
       setDirection('arrival')
       setTransferDate('')
       setTransferTime('')
+      setPhoneDial('+39')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -249,7 +252,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
         guest_first_name: String(form.get('guest_first_name')),
         guest_last_name: String(form.get('guest_last_name')),
         guest_email: String(form.get('guest_email') || '') || null,
-        guest_phone: String(form.get('guest_phone') || '') || null,
+        guest_phone: joinPhone(phoneDial, String(form.get('guest_phone_rest') || '')),
         room_number: String(form.get('room_number') || '') || null,
         booking_number: String(form.get('booking_number') || '') || null,
         pax: Number(form.get('pax')),
@@ -265,8 +268,8 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
         route_id: selectedRoute.id,
         arrival_mode: null,
         estimated_arrival_time: null,
-        flight_or_train_number: null,
-        flight_or_train_origin: null,
+        flight_or_train_number: String(form.get('flight_or_train_number') || '') || null,
+        flight_or_train_origin: String(form.get('flight_or_train_origin') || '') || null,
         notes: String(form.get('notes') || '') || null,
       }
       await createRequestStaff(supabase, hotelId, input)
@@ -297,7 +300,17 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
         <label className="form-field"><span>Camera</span><input name="room_number" maxLength={20} /></label>
         <label className="form-field"><span>N. prenotazione</span><input name="booking_number" maxLength={40} /></label>
         <label className="form-field"><span>Email</span><input name="guest_email" type="email" maxLength={200} /></label>
-        <label className="form-field"><span>Telefono</span><input name="guest_phone" maxLength={40} /></label>
+        <div className="form-field">
+          <span>Telefono</span>
+          <div className="phone-dial-row">
+            <Select id="request-phone-dial" name="guest_phone_dial" value={phoneDial} onChange={setPhoneDial}>
+              {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.name} ({d.dial})</option>)}
+            </Select>
+            <input name="guest_phone_rest" maxLength={30} />
+          </div>
+        </div>
+        <label className="form-field"><span>Numero volo / treno / crociera</span><input name="flight_or_train_number" maxLength={40} /></label>
+        <label className="form-field"><span>Origine (facoltativo)</span><input name="flight_or_train_origin" maxLength={120} /></label>
         <label className="form-field"><span>Direzione</span>
           <Select id="request-direction" name="direction" value={direction} onChange={(v) => setDirection(v as 'arrival' | 'departure')}>
             <option value="arrival">Arrivo</option>
