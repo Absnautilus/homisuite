@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, DatePicker, Modal, TimePicker } from '@homisuite/ui'
+import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Plus } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
@@ -9,6 +9,7 @@ import type { TransferRoute } from './types'
 import type { TransferRequest } from './types'
 import { TRANSFER_REQUEST_STATUS_LABELS } from './types'
 import { readableTransfersError } from './readableTransfersError'
+import { RequestDetailSlideOver } from './RequestDetailSlideOver'
 
 interface RequestsTabProps {
   hotelId: string
@@ -26,6 +27,7 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
   const [actingId, setActingId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<TransferRequest | null>(null)
   const [creating, setCreating] = useState(false)
+  const [detailId, setDetailId] = useRememberedState<string | null>('transfers.detailRequestId', null)
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +52,7 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
   // same ordering choice as Dining's own QUEUE_STATUSES split.
   const pending = requests.filter((r) => r.status === 'pending')
   const decided = requests.filter((r) => r.status !== 'pending')
+  const selectedRequest = requests.find((r) => r.id === detailId) ?? null
 
   async function accept(request: TransferRequest) {
     setActingId(request.id)
@@ -103,7 +106,11 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
               </thead>
               <tbody>
                 {[...pending, ...decided].map((request) => (
-                  <tr key={request.id}>
+                  <tr
+                    key={request.id}
+                    className={request.status === 'rejected' ? 'dining-row-cancelled' : undefined}
+                    onClick={() => setDetailId(request.id)}
+                  >
                     <td>{new Date(`${request.transfer_date}T00:00:00`).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })}</td>
                     <td>{request.transfer_time.slice(0, 5)}</td>
                     <td>{request.guest_first_name} {request.guest_last_name}</td>
@@ -111,7 +118,7 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
                     <td>{request.pax}</td>
                     <td>{request.route_from} → {request.route_to}</td>
                     <td><span className={`dining-pill status-${request.status}`}>{TRANSFER_REQUEST_STATUS_LABELS[request.status]}</span></td>
-                    <td>
+                    <td onClick={(event) => event.stopPropagation()}>
                       {canManage && request.status === 'pending' ? (
                         <div style={{ display: 'flex', gap: 6 }}>
                           <Button variant="secondary" size="sm" disabled={actingId === request.id} onClick={() => setRejecting(request)}>Rifiuta</Button>
@@ -142,6 +149,15 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
         routes={routes}
         onClose={() => setCreating(false)}
         onSaved={async () => { setCreating(false); await load() }}
+      />
+      <RequestDetailSlideOver
+        request={selectedRequest}
+        canManage={canManage}
+        acting={actingId === selectedRequest?.id}
+        onAccept={(request) => void accept(request)}
+        onReject={(request) => setRejecting(request)}
+        onClose={() => setDetailId(null)}
+        onChanged={load}
       />
     </>
   )

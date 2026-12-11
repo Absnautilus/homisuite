@@ -190,6 +190,40 @@ export async function rejectRequest(client: SupabaseClient, id: string, reviewed
   })
 }
 
+// Editable while a request is still pending -- the guest/contact and
+// transfer-logistics fields a staff member can fix up before deciding on
+// it (same scope CreateRequestModal itself collects). Status/review
+// fields go through accept/rejectRequest instead, never through here.
+export type RequestFieldsInput = Partial<Pick<TransferRequest,
+  'guest_first_name' | 'guest_last_name' | 'guest_email' | 'guest_phone' |
+  'room_number' | 'booking_number' | 'pax' | 'bags_standard' |
+  'transfer_date' | 'transfer_time' | 'notes'
+>>
+
+export async function updateRequestFields(client: SupabaseClient, id: string, changes: RequestFieldsInput): Promise<void> {
+  await mutateOneOrThrow(client, 'transfer_requests', 'id', id, 'update', changes)
+}
+
+// Plain delete+restore, same shape as Experiences' deleteReservation/
+// restoreReservation -- only ever called on a 'pending' or 'rejected'
+// request (RequestDetailSlideOver itself gates this): an 'accepted' one
+// has already spawned a transfers row referencing it (transfers.request_id,
+// no ON DELETE clause), so deleting it would just throw a FK violation.
+export async function deleteRequest(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'transfer_requests', 'id', id, 'delete')
+}
+
+// is_night_service is `generated always as ... stored` on this table --
+// Postgres rejects an explicit value for it, so it must be stripped from
+// the row before reinserting (unlike Experiences'/Specials' own restore
+// functions, which have no generated column to worry about).
+export async function restoreRequest(client: SupabaseClient, request: TransferRequest): Promise<void> {
+  const row: Partial<TransferRequest> = { ...request }
+  delete row.is_night_service
+  const { error } = await client.from('transfer_requests').insert(row)
+  if (error) throw error
+}
+
 // ---------------------------------------------------------------------------
 // transfers -- confirmed bookings (post-acceptance).
 // ---------------------------------------------------------------------------
