@@ -185,7 +185,7 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
               <span>Telefono</span>
               <div className="phone-dial-row">
                 <Select id="edit-request-phone-dial" name="guest_phone_dial" value={editPhoneDial} onChange={setEditPhoneDial}>
-                  {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.name} ({d.dial})</option>)}
+                  {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.flag} {d.name} ({d.dial})</option>)}
                 </Select>
                 <input value={editPhoneRest} onChange={(e) => setEditPhoneRest(e.target.value)} />
               </div>

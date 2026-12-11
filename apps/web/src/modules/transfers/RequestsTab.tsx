@@ -304,7 +304,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
           <span>Telefono</span>
           <div className="phone-dial-row">
             <Select id="request-phone-dial" name="guest_phone_dial" value={phoneDial} onChange={setPhoneDial}>
-              {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.name} ({d.dial})</option>)}
+              {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.flag} {d.name} ({d.dial})</option>)}
             </Select>
             <input name="guest_phone_rest" maxLength={30} />
           </div>
