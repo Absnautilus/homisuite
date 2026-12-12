@@ -203,3 +203,14 @@ jobs:
           path: apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Run apps/partner authenticated browser tests
+        working-directory: apps/partner
+        run: npm run test:e2e
+      - name: Upload apps/partner browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: partner-playwright-results
+          path: apps/partner/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

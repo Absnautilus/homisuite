@@ -1,4 +1,22 @@
-export type ReservationConfirmationStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled'
+// Mirrors restaurant_reservation_requests' own confirmation_status check
+// constraint (apps/web/src/modules/dining/types.ts's ConfirmationStatus) --
+// 'new'/'scheduled'/'in_progress'/'unavailable' are Dining staff's own
+// pre-confirmation workflow stages, added after this type was first
+// written (20261006100000_dining_concierge_workflow.sql also changed the
+// column's default from 'pending' to 'new'); 'pending' is now legacy-only.
+// A partner's own job is still just binary (confirm/decline), so none of
+// that staff-side granularity gets its own partner-facing label --
+// see TERMINAL_RESERVATION_STATUSES below.
+export type ReservationConfirmationStatus =
+  | 'pending' | 'new' | 'scheduled' | 'in_progress' | 'unavailable' | 'confirmed' | 'declined' | 'cancelled'
+
+// Every non-terminal status reads as "awaiting the partner's response" --
+// Dining's own internal distinction between them (just submitted vs.
+// staff-prescheduled vs. staff already chasing the restaurant) has no
+// partner-facing meaning: the partner's own action is identical regardless
+// of which one a reservation is still in.
+export const TERMINAL_RESERVATION_STATUSES: ReservationConfirmationStatus[] = ['confirmed', 'declined', 'cancelled']
+
 export type AttendanceStatus = 'pending' | 'arrived' | 'no_show'
 
 // service_partners.kind -- decides which panel(s) the dashboard shows,

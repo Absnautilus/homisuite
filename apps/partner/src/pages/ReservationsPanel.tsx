@@ -2,11 +2,18 @@ import { useState } from 'react'
 import { Button, useUndo } from '@homisuite/ui'
 import { CheckCircle2, XCircle } from 'lucide-react'
 import { respondToReservation, setAttendance } from '../api'
-import { ATTENDANCE_LABELS } from '../types'
+import { ATTENDANCE_LABELS, TERMINAL_RESERVATION_STATUSES } from '../types'
 import type { PartnerReservation } from '../types'
 
+// See TERMINAL_RESERVATION_STATUSES's own header: every non-terminal status
+// (the legacy 'pending' included) shows the same "awaiting your response"
+// label here.
 const STATUS_LABELS: Record<PartnerReservation['confirmation_status'], string> = {
   pending: 'Da confermare',
+  new: 'Da confermare',
+  scheduled: 'Da confermare',
+  in_progress: 'Da confermare',
+  unavailable: 'Da confermare',
   confirmed: 'Confermata',
   declined: 'Rifiutata',
   cancelled: 'Annullata',
@@ -27,9 +34,9 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
   const [error, setError] = useState<string | null>(null)
   const pushUndo = useUndo()
 
-  const pending = reservations.filter((r) => r.confirmation_status === 'pending')
+  const pending = reservations.filter((r) => !TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status))
   const history = reservations
-    .filter((r) => r.confirmation_status !== 'pending')
+    .filter((r) => TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status))
     .sort((a, b) => `${b.reservation_date}${b.reservation_time}`.localeCompare(`${a.reservation_date}${a.reservation_time}`))
   const visible = subTab === 'pending' ? pending : history
 

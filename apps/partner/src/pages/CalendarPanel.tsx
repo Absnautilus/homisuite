@@ -1,13 +1,19 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { TERMINAL_RESERVATION_STATUSES } from '../types'
 import type { PartnerReservation } from '../types'
 
 interface CalendarPanelProps {
   reservations: PartnerReservation[]
 }
 
+// See ReservationsPanel's own copy of this label set (TERMINAL_RESERVATION_STATUSES's header explains why every non-terminal status reads the same here).
 const STATUS_LABELS: Record<PartnerReservation['confirmation_status'], string> = {
   pending: 'Da confermare',
+  new: 'Da confermare',
+  scheduled: 'Da confermare',
+  in_progress: 'Da confermare',
+  unavailable: 'Da confermare',
   confirmed: 'Confermata',
   declined: 'Rifiutata',
   cancelled: 'Annullata',
@@ -71,7 +77,7 @@ export function CalendarPanel({ reservations }: CalendarPanelProps) {
         {cells.map((cell, i) => {
           if (!cell.date || !cell.key) return <div key={i} />
           const dayReservations = byDate.get(cell.key) ?? []
-          const hasPending = dayReservations.some((r) => r.confirmation_status === 'pending')
+          const hasPending = dayReservations.some((r) => !TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status))
           return (
             <button
               type="button"

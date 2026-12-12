@@ -16,6 +16,7 @@ if (!SERVICE_ROLE_KEY) {
 export const E2E_PASSWORD = 'e2e-smoke-test-password-only'
 export const E2E_ORG_ADMIN_EMAIL = 'e2e-org-admin@example.test'
 export const E2E_RECEPTIONIST_EMAIL = 'e2e-receptionist@example.test'
+export const E2E_PARTNER_EMAIL = 'e2e-partner@example.test'
 
 const ORGANIZATION_A_ID = 'a0000000-0000-0000-0000-000000000001'
 const PROPERTY_A1_ID = 'a1000000-0000-0000-0000-000000000001'
@@ -25,6 +26,18 @@ const RECEPTIONIST_JOB_TITLE_ID = 'e1100000-0000-0000-0000-000000000001'
 const HOTEL_ID = 'e2000000-0000-0000-0000-000000000001'
 const ROOM_ID = 'e2100000-0000-0000-0000-000000000001'
 const STAY_ID = 'e2200000-0000-0000-0000-000000000001'
+
+// apps/partner's own fixture: one 'restaurant'-kind partner, linked to one
+// restaurant at the same E2E_HOTEL, with one pending reservation request --
+// enough for its own Playwright suite to exercise login, the Prenotazioni
+// tab and respondToReservation without a second hotel or a taxi_company
+// variant (see apps/partner/e2e/smoke.spec.ts for why that split isn't
+// covered here too).
+const DINING_CATEGORY_ID = 'e3000000-0000-0000-0000-000000000001'
+const SERVICE_PARTNER_ID = 'e3100000-0000-0000-0000-000000000001'
+const RESTAURANT_ID = 'e3200000-0000-0000-0000-000000000001'
+const RESERVATION_ID = 'e3300000-0000-0000-0000-000000000001'
+const PARTNER_USER_ID = 'e3400000-0000-0000-0000-000000000001'
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -60,9 +73,10 @@ async function roleId(slug) {
 }
 
 async function main() {
-  const [orgAdminId, receptionistId, organizationAdminRoleId, receptionistRoleId] = await Promise.all([
+  const [orgAdminId, receptionistId, partnerUserId, organizationAdminRoleId, receptionistRoleId] = await Promise.all([
     ensureUser(E2E_ORG_ADMIN_EMAIL, 'E2E Org Admin'),
     ensureUser(E2E_RECEPTIONIST_EMAIL, 'E2E Receptionist'),
+    ensureUser(E2E_PARTNER_EMAIL, 'E2E Partner'),
     roleId('organization_admin'),
     roleId('receptionist'),
   ])
@@ -168,7 +182,44 @@ async function main() {
   )
   if (stayError) throw stayError
 
-  console.log('Local E2E fixtures ready: 2 users, 2 memberships, 1 job title, 1 mapped hotel, 1 active stay.')
+  const { error: diningCategoryError } = await admin
+    .from('dining_categories')
+    .upsert({ id: DINING_CATEGORY_ID, hotel_id: HOTEL_ID, name: 'E2E Dining Category' }, { onConflict: 'id' })
+  if (diningCategoryError) throw diningCategoryError
+
+  const { error: servicePartnerError } = await admin
+    .from('service_partners')
+    .upsert({ id: SERVICE_PARTNER_ID, kind: 'restaurant', name: 'E2E Partner Restaurant' }, { onConflict: 'id' })
+  if (servicePartnerError) throw servicePartnerError
+
+  const { error: restaurantError } = await admin.from('restaurants').upsert(
+    { id: RESTAURANT_ID, hotel_id: HOTEL_ID, category_id: DINING_CATEGORY_ID, name: 'E2E Partner Restaurant', partner_id: SERVICE_PARTNER_ID },
+    { onConflict: 'id' },
+  )
+  if (restaurantError) throw restaurantError
+
+  const reservationDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const { error: reservationError } = await admin.from('restaurant_reservation_requests').upsert(
+    {
+      id: RESERVATION_ID,
+      hotel_id: HOTEL_ID,
+      restaurant_id: RESTAURANT_ID,
+      guest_name: 'E2E Partner Guest',
+      party_size: 2,
+      reservation_date: reservationDate,
+      reservation_time: '20:00',
+    },
+    { onConflict: 'id' },
+  )
+  if (reservationError) throw reservationError
+
+  const { error: partnerUserError } = await admin.from('service_partner_users').upsert(
+    { id: PARTNER_USER_ID, auth_user_id: partnerUserId, service_partner_id: SERVICE_PARTNER_ID, full_name: 'E2E Partner', active: true },
+    { onConflict: 'id' },
+  )
+  if (partnerUserError) throw partnerUserError
+
+  console.log('Local E2E fixtures ready: 3 users, 2 memberships, 1 job title, 1 mapped hotel, 1 active stay, 1 restaurant partner with 1 pending reservation.')
 }
 
 main().catch((error) => {

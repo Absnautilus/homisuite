@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Tabs } from '@homisuite/ui'
 import { getMyPartner, listMyDrivers, listMyReservations, listMyTransfers, NoPartnerAccountError, subscribeToReservations, subscribeToTransfers } from '../api'
 import { supabase } from '../lib/supabase'
+import { TERMINAL_RESERVATION_STATUSES } from '../types'
 import type { PartnerCapacity, PartnerDriver, PartnerKind, PartnerReservation, PartnerTransfer } from '../types'
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
@@ -89,7 +90,7 @@ export function Dashboard() {
   const loaded = isTaxiCompany ? transfers !== null : reservations !== null
   const pendingCount = isTaxiCompany
     ? (transfers ?? []).filter((t) => t.status === 'awaiting_taxi').length
-    : (reservations ?? []).filter((r) => r.confirmation_status === 'pending').length
+    : (reservations ?? []).filter((r) => !TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status)).length
 
   const tabItems = isTaxiCompany
     ? [
