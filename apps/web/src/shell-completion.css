@@ -281,6 +281,7 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .phone-dial-row { display: flex; gap: 8px; }
 .phone-dial-row .select-root { flex: 0 0 150px; }
 .phone-dial-row input { flex: 1 1 auto; }
+.country-flag { width: 18px; height: 12px; flex: 0 0 auto; border-radius: 2px; vertical-align: middle; }
 .dining-hours-form input[type="time"] { min-height: 42px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
 
 .dining-empty-hint { margin: 0; padding: 0 20px 20px; }

@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import { deleteRequest, restoreRequest, updateRequestFields } from './api'
 import { DIAL_CODES, joinPhone, splitPhone } from './dialCodes'
+import { CountryFlag } from './CountryFlag'
 import { Select } from '../../components/Select'
 import type { TransferRequest } from './types'
 import { TRANSFER_ARRIVAL_MODE_LABELS, TRANSFER_REQUEST_STATUS_LABELS } from './types'
@@ -185,7 +186,11 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
               <span>Telefono</span>
               <div className="phone-dial-row">
                 <Select id="edit-request-phone-dial" name="guest_phone_dial" value={editPhoneDial} onChange={setEditPhoneDial}>
-                  {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.flag} {d.name} ({d.dial})</option>)}
+                  {DIAL_CODES.map((d) => (
+                    <option key={d.dial} value={d.dial}>
+                      <CountryFlag iso2={d.iso2} title={d.name} /> {d.name} ({d.dial})
+                    </option>
+                  ))}
                 </Select>
                 <input value={editPhoneRest} onChange={(e) => setEditPhoneRest(e.target.value)} />
               </div>

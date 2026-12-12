@@ -6,6 +6,7 @@ import { supabase } from '../../core/client'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { acceptRequest, createRequestStaff, listRequests, listRoutes, rejectRequest, subscribeToRequests, type StaffRequestInput } from './api'
 import { DIAL_CODES, joinPhone } from './dialCodes'
+import { CountryFlag } from './CountryFlag'
 import type { TransferRoute } from './types'
 import type { TransferRequest } from './types'
 import { TRANSFER_REQUEST_STATUS_LABELS } from './types'
@@ -304,7 +305,11 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
           <span>Telefono</span>
           <div className="phone-dial-row">
             <Select id="request-phone-dial" name="guest_phone_dial" value={phoneDial} onChange={setPhoneDial}>
-              {DIAL_CODES.map((d) => <option key={d.dial} value={d.dial}>{d.flag} {d.name} ({d.dial})</option>)}
+              {DIAL_CODES.map((d) => (
+                <option key={d.dial} value={d.dial}>
+                  <CountryFlag iso2={d.iso2} title={d.name} /> {d.name} ({d.dial})
+                </option>
+              ))}
             </Select>
             <input name="guest_phone_rest" maxLength={30} />
           </div>
