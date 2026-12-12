@@ -27,6 +27,7 @@ import { ExperiencesFlow } from '@/guest/experiences-flow'
 import { ExperiencesMyReservations } from '@/guest/experiences-my-reservations'
 import { SpecialsFlow } from '@/guest/specials-flow'
 import { SpecialsMyOrders } from '@/guest/specials-my-orders'
+import { ServicesRecap } from '@/guest/services-recap'
 
 type Tab = 'new' | 'status'
 type DiningTab = 'discover' | 'mine'
@@ -214,6 +215,20 @@ export function GuestApp() {
       <PublicHeader onLogout={onLogout} hotelName={stay?.hotel_name} logoUrl={stay && getHotelLogoUrl(stay)} brandColor={stay?.hotel_brand_color} />
       <div className="mx-auto max-w-xl space-y-3 px-4 pt-4">
         {stay && <BrandedInfoBand stay={stay} />}
+
+        {selectedModuleSlug === null && availableModules && availableModules.length > 0 && (
+          <ServicesRecap
+            token={token}
+            availableModuleSlugs={availableModules.map((m) => m.slug)}
+            onOpen={(slug) => {
+              setSelectedModuleSlug(slug)
+              if (slug === 'dining') setDiningTab('mine')
+              else if (slug === 'experiences') setExperiencesTab('mine')
+              else if (slug === 'specials') setSpecialsTab('mine')
+              else if (slug === 'guest_requests') setTab('status')
+            }}
+          />
+        )}
 
         <SectionCard title={t('directory.title')}>
           {selectedModuleSlug === 'guest_requests' ? (
