@@ -14,7 +14,11 @@
 // stored on pms_integrations) and adjust OHIP_RESERVATIONS_PATH /
 // mapReservation() below against the Postman collection in your OHIP
 // Developer Portal (Applications → your app → API Docs) if it 404s or the
-// response shape doesn't match.
+// response shape doesn't match. fetchArrivals() below pages through
+// `limit`/`offset`/`hasMore`/`totalResults` per Oracle's documented RSV
+// pagination contract (a single hotel's checked-in arrivals for one day
+// can exceed one page on a busy property) -- same caveat, confirm the
+// exact field names/limits against a real tenant before relying on it.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
@@ -229,24 +233,51 @@ async function getOhipToken(integration: PmsIntegration): Promise<string> {
   return data.access_token as string
 }
 
-// See the file-level NOTE above.
+// See the file-level NOTE above. Pages through the full result set instead
+// of trusting one request to return everything -- a hotel with more
+// check-ins today than fit on one page would otherwise silently lose every
+// arrival past the first page, with nothing in the response to say so.
+const OHIP_PAGE_SIZE = 200
+// Hard stop regardless of what the API reports, so a malformed/misbehaving
+// response (hasMore stuck true, offset not advancing) can't loop forever --
+// 50 pages at OHIP_PAGE_SIZE is 10,000 reservations, far beyond one hotel's
+// single-day arrivals in practice.
+const OHIP_MAX_PAGES = 50
+
 async function fetchArrivals(integration: PmsIntegration, token: string): Promise<unknown[]> {
   const today = new Date().toISOString().slice(0, 10)
-  const url =
-    `${integration.ohip_gateway_url}/rsv/v1/hotels/${integration.ohip_hotel_code}/reservations` +
-    `?arrivalDate=${today}&reservationStatus=CheckedIn`
+  const baseUrl = `${integration.ohip_gateway_url}/rsv/v1/hotels/${integration.ohip_hotel_code}/reservations`
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'x-app-key': integration.ohip_app_key ?? '',
+    'x-hotelId': integration.ohip_hotel_code ?? '',
+    ...(integration.ohip_enterprise_id ? { 'x-enterpriseId': integration.ohip_enterprise_id } : {}),
+  }
 
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'x-app-key': integration.ohip_app_key ?? '',
-      'x-hotelId': integration.ohip_hotel_code ?? '',
-      ...(integration.ohip_enterprise_id ? { 'x-enterpriseId': integration.ohip_enterprise_id } : {}),
-    },
-  })
-  if (!res.ok) throw new Error(`ohip_reservations_failed: ${res.status} ${await res.text()}`)
-  const data = await res.json()
-  return (data.reservations ?? data.reservationInfo ?? []) as unknown[]
+  const all: unknown[] = []
+  let offset = 0
+
+  for (let page = 0; page < OHIP_MAX_PAGES; page++) {
+    const url = `${baseUrl}?arrivalDate=${today}&reservationStatus=CheckedIn&limit=${OHIP_PAGE_SIZE}&offset=${offset}`
+    const res = await fetch(url, { headers })
+    if (!res.ok) throw new Error(`ohip_reservations_failed: ${res.status} ${await res.text()}`)
+    const data = await res.json()
+    const batch = (data.reservations ?? data.reservationInfo ?? []) as unknown[]
+    all.push(...batch)
+
+    // hasMore is the documented stop condition; totalResults is a defensive
+    // fallback for an OHIP version/response that omits it, and an empty or
+    // short-of-limit batch covers both being absent entirely rather than
+    // looping on a now-empty page forever.
+    const hasMore =
+      typeof data.hasMore === 'boolean' ? data.hasMore
+      : typeof data.totalResults === 'number' ? offset + batch.length < data.totalResults
+      : batch.length === OHIP_PAGE_SIZE
+    if (!hasMore || batch.length === 0) break
+    offset += batch.length
+  }
+
+  return all
 }
 
 interface MappedReservation {

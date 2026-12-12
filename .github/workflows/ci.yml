@@ -119,6 +119,7 @@ jobs:
           supabase/functions/maps-place-lookup/index.ts
           supabase/functions/platform-reset-team-member-password/index.ts
           supabase/functions/reset-team-member-password/index.ts
+          supabase/functions/sync-pms-stays/index.ts
 
   smart-inbox-functions:
     name: Edge Functions — Smart Inbox (Deno check + test)
