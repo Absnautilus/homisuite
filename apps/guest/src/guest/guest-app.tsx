@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, Boxes, Compass, Gift, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { PublicHeader } from '@/components/public-header'
 import { SectionCard } from '@/components/section-card'
@@ -217,8 +217,7 @@ export function GuestApp() {
 
         <SectionCard title={t('directory.title')}>
           {selectedModuleSlug === 'guest_requests' ? (
-            <>
-              <ModuleHeading slug="guest_requests" onBack={() => setSelectedModuleSlug(null)} />
+            <ModuleHeading slug="guest_requests" onBack={() => setSelectedModuleSlug(null)}>
               <div className="mb-5 flex gap-1 rounded-md bg-surface-2 p-1">
                 <TabButton active={tab === 'new'} onClick={() => setTab('new')}>
                   {t('tabs.new')}
@@ -240,10 +239,9 @@ export function GuestApp() {
               ) : (
                 <StatusList token={token} refreshKey={refreshKey} onSessionExpired={onSessionExpired} />
               )}
-            </>
+            </ModuleHeading>
           ) : selectedModuleSlug === 'dining' ? (
-            <>
-              <ModuleHeading slug="dining" onBack={() => setSelectedModuleSlug(null)} />
+            <ModuleHeading slug="dining" onBack={() => setSelectedModuleSlug(null)}>
               <div className="mb-5 flex gap-1 rounded-md bg-surface-2 p-1">
                 <TabButton active={diningTab === 'discover'} onClick={() => setDiningTab('discover')}>
                   {t('dining.tabDiscover')}
@@ -257,10 +255,9 @@ export function GuestApp() {
               ) : (
                 <DiningMyReservations token={token} onSessionExpired={onSessionExpired} />
               )}
-            </>
+            </ModuleHeading>
           ) : selectedModuleSlug === 'experiences' ? (
-            <>
-              <ModuleHeading slug="experiences" onBack={() => setSelectedModuleSlug(null)} />
+            <ModuleHeading slug="experiences" onBack={() => setSelectedModuleSlug(null)}>
               <div className="mb-5 flex gap-1 rounded-md bg-surface-2 p-1">
                 <TabButton active={experiencesTab === 'discover'} onClick={() => setExperiencesTab('discover')}>
                   {t('experiences.tabDiscover')}
@@ -274,10 +271,9 @@ export function GuestApp() {
               ) : (
                 <ExperiencesMyReservations token={token} onSessionExpired={onSessionExpired} />
               )}
-            </>
+            </ModuleHeading>
           ) : selectedModuleSlug === 'specials' ? (
-            <>
-              <ModuleHeading slug="specials" onBack={() => setSelectedModuleSlug(null)} />
+            <ModuleHeading slug="specials" onBack={() => setSelectedModuleSlug(null)}>
               <div className="mb-5 flex gap-1 rounded-md bg-surface-2 p-1">
                 <TabButton active={specialsTab === 'discover'} onClick={() => setSpecialsTab('discover')}>
                   {t('specials.tabDiscover')}
@@ -291,7 +287,7 @@ export function GuestApp() {
               ) : (
                 <SpecialsMyOrders token={token} onSessionExpired={onSessionExpired} />
               )}
-            </>
+            </ModuleHeading>
           ) : availableModules === null ? (
             <div className="flex justify-center py-4">
               <div className="h-6 w-6 animate-spin rounded-full border-3 border-line-strong border-t-accent" />
@@ -317,24 +313,35 @@ export function GuestApp() {
   )
 }
 
-// Shown above a module's own content. onBack returns to the directory --
-// the only way out of a module once inside it, now that selecting one is
-// never automatic (see the availableModules effect above).
-function ModuleHeading({ slug, onBack }: { slug: string; onBack: () => void }) {
+// Wraps a module's own content (tabs + its flow/list components), shown
+// below a back-to-home control. onBack returns to the directory -- the
+// only way out of a module once inside it, now that selecting one is never
+// automatic (see the availableModules effect above). The back button is
+// sticky, and a `position: sticky` element can only stay pinned within the
+// bounds of its own containing block -- so `children` has to render inside
+// this same wrapping div (not as further siblings back at the call site)
+// for the button to actually stay pinned once a module's own content
+// (RequestFlow/DiningFlow/etc.) is long enough to need scrolling. With the
+// heading row alone as that containing block (as this used to be split),
+// the button would start sticking, then run out of room to stick *within*
+// once that short row scrolled past, and scroll away with everything else
+// -- leaving no way back to the homepage short of scrolling all the way
+// back up.
+function ModuleHeading({ slug, onBack, children }: { slug: string; onBack: () => void; children: ReactNode }) {
   const { t } = useLocale()
   const Icon = MODULE_ICONS[slug] ?? Boxes
   const label = MODULE_LABELS[slug]
   const description = MODULE_DESCRIPTIONS[slug]
   return (
-    <div className="mb-4 space-y-2">
+    <div className="space-y-2">
       <button
         type="button"
         onClick={onBack}
-        className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-muted hover:text-foreground"
+        className="sticky top-2 z-10 -ml-2 flex cursor-pointer items-center gap-1.5 rounded-full bg-white py-1.5 pr-3 pl-2 text-xs font-semibold text-muted shadow-sm hover:text-foreground"
       >
         <ArrowLeft size={14} /> {t('directory.backToHome')}
       </button>
-      <div className="flex items-start gap-3">
+      <div className="mb-4 flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
           <Icon size={20} />
         </span>
@@ -343,6 +350,7 @@ function ModuleHeading({ slug, onBack }: { slug: string; onBack: () => void }) {
           {description && <p className="text-sm text-muted">{t(description)}</p>}
         </div>
       </div>
+      {children}
     </div>
   )
 }
