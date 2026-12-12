@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@homisuite/config": "*",
+    "@sentry/vite-plugin": "^11.27.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.12",

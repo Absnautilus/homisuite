@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 
 // One id per `vite build` invocation (and per `vite dev` process) -- not
 // derived from any single file's content, so a deploy that only changes a
@@ -36,7 +37,26 @@ function buildVersionEndpoint(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), buildVersionEndpoint()],
+  plugins: [
+    react(),
+    buildVersionEndpoint(),
+    // Uploads readable stack traces for minified production code, then
+    // deletes the maps so they're never served from the public dist/
+    // folder. No-ops (via `disable`) when SENTRY_AUTH_TOKEN isn't set, e.g.
+    // local builds and CI runs that don't carry the secret -- must stay
+    // last in this list, same as Sentry's own setup docs require.
+    sentryVitePlugin({
+      org: 'homisuite',
+      project: 'homisuite-web',
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      disable: !process.env.SENTRY_AUTH_TOKEN,
+      release: { name: buildId },
+      sourcemaps: { filesToDeleteAfterUpload: ['dist/**/*.js.map'] },
+    }),
+  ],
+  build: {
+    sourcemap: 'hidden',
+  },
   define: {
     'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId),
   },

@@ -24,6 +24,7 @@
   "devDependencies": {
     "@homisuite/config": "*",
     "@playwright/test": "^1.63.0",
+    "@sentry/vite-plugin": "^11.27.0",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.2",
