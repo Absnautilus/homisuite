@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import * as Sentry from '@sentry/react'
 import { PageState } from './PageState'
 
 const CHUNK_RELOAD_KEY = 'homisuite_chunk_reload_at'
@@ -26,9 +27,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return { error }
   }
 
-  componentDidCatch(error: Error) {
+  componentDidCatch(error: Error, info: { componentStack: string }) {
     if (!isChunkLoadError(error)) {
       console.error(error)
+      Sentry.captureException(error, { contexts: { react: { componentStack: info.componentStack } } })
       return
     }
     // Reload once, not on every render of this fallback -- a genuinely

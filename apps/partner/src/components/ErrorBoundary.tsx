@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import * as Sentry from '@sentry/react'
 import { Button } from '@homisuite/ui'
 
 const CHUNK_RELOAD_KEY = 'partner_chunk_reload_at'
@@ -21,9 +22,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return { error }
   }
 
-  override componentDidCatch(error: Error) {
+  override componentDidCatch(error: Error, info: { componentStack: string }) {
     if (!isChunkLoadError(error)) {
       console.error(error)
+      Sentry.captureException(error, { contexts: { react: { componentStack: info.componentStack } } })
       return
     }
     let lastReload = 0

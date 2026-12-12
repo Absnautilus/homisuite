@@ -17,6 +17,7 @@
     "@homisuite/housekeeping-module": "*",
     "@homisuite/shifts-module": "*",
     "@homisuite/ui": "*",
+    "@sentry/react": "^11.27.0",
     "@supabase/supabase-js": "^2.112.3",
     "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",

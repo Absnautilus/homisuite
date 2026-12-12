@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@homisuite/ui": "*",
+    "@sentry/react": "^11.27.0",
     "@supabase/supabase-js": "^2.112.3",
     "lucide-react": "^0.468.0",
     "react": "^19.1.1",
