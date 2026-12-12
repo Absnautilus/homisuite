@@ -169,6 +169,8 @@ export function RequestDetailSlideOver({ request, canManage, acting, onAccept, o
         </div>
       ) : request.status === 'rejected' && request.rejection_reason ? (
         <p className="dining-visibility-note" style={{ marginBottom: 14 }}>Motivo rifiuto: {request.rejection_reason}</p>
+      ) : request.status === 'accepted' ? (
+        <p className="dining-visibility-note" style={{ marginBottom: 14 }}>Richiesta accettata: per modificarne i dettagli, apri il transfer confermato nella tab "Transfer".</p>
       ) : null}
 
       <div className="section-heading split" style={{ marginBottom: 8 }}>

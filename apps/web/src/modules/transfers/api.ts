@@ -313,13 +313,24 @@ export function subscribeToTransfers(client: SupabaseClient, hotelId: string, on
   }
 }
 
-// Plain field edits (room/booking number, notes) -- the lifecycle fields
-// (status, driver_id, trip timestamps) are all owned by the taxi
-// company's own partner-side RPCs (partner_respond_to_transfer,
-// partner_assign_driver, partner_update_trip_status) and deliberately not
-// editable here; cancellation has no RPC yet either (see this step's own
-// scope notes) so it isn't exposed in this UI.
-export async function updateTransferFields(client: SupabaseClient, id: string, changes: Partial<Pick<Transfer, 'room_number' | 'booking_number' | 'notes'>>): Promise<void> {
+// Plain field edits -- guest/contact and transfer-logistics fields, same
+// scope RequestDetailSlideOver offers on the still-pending request this row
+// was created from (acceptance copies them in once; from then on this is
+// the live record, so this is the only place left to fix a typo'd flight
+// number or a room change). The lifecycle fields (status, driver_id, trip
+// timestamps) are all owned by the taxi company's own partner-side RPCs
+// (partner_respond_to_transfer, partner_assign_driver,
+// partner_update_trip_status) and deliberately not editable here;
+// cancellation has no RPC yet either (see this step's own scope notes) so
+// it isn't exposed in this UI.
+export type TransferFieldsInput = Partial<Pick<Transfer,
+  'guest_first_name' | 'guest_last_name' | 'guest_email' | 'guest_phone' |
+  'room_number' | 'booking_number' | 'pax' | 'bags_standard' |
+  'transfer_date' | 'transfer_time' | 'notes' |
+  'flight_or_train_number' | 'flight_or_train_origin'
+>>
+
+export async function updateTransferFields(client: SupabaseClient, id: string, changes: TransferFieldsInput): Promise<void> {
   await mutateOneOrThrow(client, 'transfers', 'id', id, 'update', changes)
 }
 

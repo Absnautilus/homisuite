@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, Modal, useUndo } from '@homisuite/ui'
+import { Button, DatePicker, Modal, TimePicker, useUndo } from '@homisuite/ui'
 import { Pencil, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { estimateCommission, listGenericTermsByTaxiCompany, listTransfers, subscribeToTransfers, updateTransferFields, type GenericCommissionTerms, type TransferRow } from './api'
+import { estimateCommission, listGenericTermsByTaxiCompany, listTransfers, subscribeToTransfers, updateTransferFields, type GenericCommissionTerms, type TransferFieldsInput, type TransferRow } from './api'
+import { DIAL_CODES, joinPhone, splitPhone } from './dialCodes'
+import { CountryFlag } from './CountryFlag'
 import { TRANSFER_STATUS_LABELS } from './types'
 import { readableTransfersError } from './readableTransfersError'
 
@@ -97,7 +99,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                   </td>
                   <td>
                     {canManage ? (
-                      <Button variant="secondary" size="sm" onClick={() => setEditing(transfer)}><Pencil size={13} /> Note</Button>
+                      <Button variant="secondary" size="sm" onClick={() => setEditing(transfer)}><Pencil size={13} /> Modifica</Button>
                     ) : null}
                   </td>
                 </tr>
@@ -112,6 +114,11 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   )
 }
 
+// Controlled (not FormData-based like the old Camera/N. prenotazione/Note-
+// only version) -- the phone field needs its dial code split out into the
+// Select below, same as RequestDetailSlideOver's own edit form, which this
+// mirrors field-for-field now that it covers more than a couple of plain
+// text inputs.
 function EditModal({ transfer, onClose, onSaved }: {
   transfer: TransferRow | null
   onClose: () => void
@@ -120,25 +127,83 @@ function EditModal({ transfer, onClose, onSaved }: {
   const pushUndo = useUndo()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phoneDial, setPhoneDial] = useState('+39')
+  const [phoneRest, setPhoneRest] = useState('')
+  const [roomNumber, setRoomNumber] = useState('')
+  const [bookingNumber, setBookingNumber] = useState('')
+  const [pax, setPax] = useState('')
+  const [bags, setBags] = useState('')
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('')
+  const [flightNumber, setFlightNumber] = useState('')
+  const [flightOrigin, setFlightOrigin] = useState('')
+  const [notes, setNotes] = useState('')
 
   useEffect(() => {
     setSaving(false)
     setError(null)
+    setFirstName(transfer?.guest_first_name ?? '')
+    setLastName(transfer?.guest_last_name ?? '')
+    setEmail(transfer?.guest_email ?? '')
+    const { dial, rest } = splitPhone(transfer?.guest_phone ?? null)
+    setPhoneDial(dial)
+    setPhoneRest(rest)
+    setRoomNumber(transfer?.room_number ?? '')
+    setBookingNumber(transfer?.booking_number ?? '')
+    setPax(transfer ? String(transfer.pax) : '')
+    setBags(transfer ? String(transfer.bags_standard) : '')
+    setDate(transfer?.transfer_date ?? '')
+    setTime(transfer?.transfer_time?.slice(0, 5) ?? '')
+    setFlightNumber(transfer?.flight_or_train_number ?? '')
+    setFlightOrigin(transfer?.flight_or_train_origin ?? '')
+    setNotes(transfer?.notes ?? '')
   }, [transfer])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!transfer) return
+    const paxNum = Number(pax)
+    const bagsNum = Number(bags)
+    if (!firstName.trim() || !lastName.trim() || !date || !time || !Number.isInteger(paxNum) || paxNum < 1) {
+      setError('Controlla i dati inseriti: nome, cognome, data, ora e numero persone sono obbligatori.')
+      return
+    }
     setSaving(true)
     setError(null)
+    const changes: TransferFieldsInput = {
+      guest_first_name: firstName.trim(),
+      guest_last_name: lastName.trim(),
+      guest_email: email.trim() || null,
+      guest_phone: joinPhone(phoneDial, phoneRest),
+      room_number: roomNumber.trim() || null,
+      booking_number: bookingNumber.trim() || null,
+      pax: paxNum,
+      bags_standard: Number.isInteger(bagsNum) && bagsNum >= 0 ? bagsNum : 0,
+      transfer_date: date,
+      transfer_time: time,
+      flight_or_train_number: flightNumber.trim() || null,
+      flight_or_train_origin: flightOrigin.trim() || null,
+      notes: notes.trim() || null,
+    }
+    const previous: TransferFieldsInput = {
+      guest_first_name: transfer.guest_first_name,
+      guest_last_name: transfer.guest_last_name,
+      guest_email: transfer.guest_email,
+      guest_phone: transfer.guest_phone,
+      room_number: transfer.room_number,
+      booking_number: transfer.booking_number,
+      pax: transfer.pax,
+      bags_standard: transfer.bags_standard,
+      transfer_date: transfer.transfer_date,
+      transfer_time: transfer.transfer_time,
+      flight_or_train_number: transfer.flight_or_train_number,
+      flight_or_train_origin: transfer.flight_or_train_origin,
+      notes: transfer.notes,
+    }
     try {
-      const form = new FormData(event.currentTarget)
-      const changes = {
-        room_number: String(form.get('room_number') || '') || null,
-        booking_number: String(form.get('booking_number') || '') || null,
-        notes: String(form.get('notes') || '') || null,
-      }
-      const previous = { room_number: transfer.room_number, booking_number: transfer.booking_number, notes: transfer.notes }
       await updateTransferFields(supabase, transfer.id, changes)
       await onSaved()
       pushUndo({
@@ -167,10 +232,32 @@ function EditModal({ transfer, onClose, onSaved }: {
         </>
       )}
     >
-      <form className="modal-form" id="transfer-edit-form" onSubmit={submit}>
-        <label className="form-field"><span>Camera</span><input name="room_number" maxLength={20} defaultValue={transfer?.room_number ?? ''} /></label>
-        <label className="form-field"><span>N. prenotazione</span><input name="booking_number" maxLength={40} defaultValue={transfer?.booking_number ?? ''} /></label>
-        <label className="form-field span2"><span>Note interne</span><textarea name="notes" rows={3} maxLength={1000} defaultValue={transfer?.notes ?? ''} /></label>
+      <form className="modal-form dining-field-grid" id="transfer-edit-form" onSubmit={submit}>
+        <label className="form-field"><span>Nome ospite</span><input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></label>
+        <label className="form-field"><span>Cognome ospite</span><input value={lastName} onChange={(e) => setLastName(e.target.value)} /></label>
+        <label className="form-field"><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <div className="form-field span2">
+          <span>Telefono</span>
+          <div className="phone-dial-row">
+            <Select id="transfer-edit-phone-dial" name="guest_phone_dial" value={phoneDial} onChange={setPhoneDial}>
+              {DIAL_CODES.map((d) => (
+                <option key={d.dial} value={d.dial}>
+                  <CountryFlag iso2={d.iso2} title={d.name} /> {d.name} ({d.dial})
+                </option>
+              ))}
+            </Select>
+            <input value={phoneRest} onChange={(e) => setPhoneRest(e.target.value)} />
+          </div>
+        </div>
+        <label className="form-field"><span>Camera</span><input maxLength={20} value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} /></label>
+        <label className="form-field"><span>N. prenotazione</span><input maxLength={40} value={bookingNumber} onChange={(e) => setBookingNumber(e.target.value)} /></label>
+        <label className="form-field"><span>Data</span><DatePicker value={date} onChange={setDate} ariaLabel="Data transfer" /></label>
+        <label className="form-field"><span>Ora</span><TimePicker value={time} onChange={setTime} ariaLabel="Ora transfer" /></label>
+        <label className="form-field"><span>Persone</span><input type="number" min={1} value={pax} onChange={(e) => setPax(e.target.value)} /></label>
+        <label className="form-field"><span>Bagagli</span><input type="number" min={0} value={bags} onChange={(e) => setBags(e.target.value)} /></label>
+        <label className="form-field"><span>Numero volo / treno / crociera</span><input value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} /></label>
+        <label className="form-field"><span>Origine</span><input value={flightOrigin} onChange={(e) => setFlightOrigin(e.target.value)} /></label>
+        <label className="form-field span2"><span>Note interne</span><textarea rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
     </Modal>

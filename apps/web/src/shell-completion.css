@@ -154,14 +154,24 @@ button.job-role-chip:hover { border-color: var(--accent); }
    Weight dropped from 800 to 700 to match .login-form label, the same
    field-label role elsewhere in the app -- 800 read as heavier than this
    role needs, especially once the color got brighter. */
-.form-field > span { color: var(--ink-2); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.form-field > span:first-child { color: var(--ink-2); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 /* Required fields get a marker purely from the native `required` attribute
    already on the input/select/textarea -- no per-field prop to remember to
    set, so it can never drift out of sync with what's actually validated.
    Housekeeping's own Label does the same thing explicitly (a `required`
    prop rendering its own asterisk); this is the plain-CSS modules' and
    Turni's equivalent. */
-.form-field > span:has(~ :required)::after { content: ' *'; color: var(--red-ink); }
+.form-field > span:first-child:has(~ :required)::after { content: ' *'; color: var(--red-ink); }
+/* Read-only detail view (Dining/Experiences/Specials/Transfer's own
+   BookingDetailSlideOver-style panels): <div class="form-field"><span>Label
+   </span><span>Value</span></div>, two plain spans with no distinguishing
+   class -- :first-child above only ever matched the label anyway, but
+   nothing styled this second one, so it inherited the surrounding text's
+   plain size/weight and read almost identically to the label above it.
+   :not([class]) excludes the one case where the second span is already its
+   own distinctly-styled thing (a <span class="dining-pill ..."> status
+   badge), so this never fights that component's own font-size/weight. */
+.form-field > span + span:not([class]) { color: var(--ink); font-size: 14px; font-weight: 500; }
 /* font-size overridden back up to 16px after `font: inherit` -- iOS Safari
    (including installed home-screen PWAs) force-zooms the page on focus for
    any editable text input under 16px, with no pinch gesture available to
