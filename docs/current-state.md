@@ -1,63 +1,59 @@
 # Homisuite — current state
 
-Last updated: 2026-09-05.
+Last updated: 2026-12-14.
 
-This file is the short authoritative snapshot of the platform after the first production cutover. Historical Fase 2 documents describe the migration as it evolved and can contain pre-cutover statements; when they conflict with this file, this file wins.
+This file is the short authoritative snapshot of the platform. Historical phase documents (Fase 2 and later) describe the migration as it evolved and can contain statements that are no longer true; when they conflict with this file, this file wins.
 
 ## Production
 
-Housekeeping / `guest_requests` for Palazzo Veneziano is running against the shared Homisuite Supabase backend. The Vercel production deployment was repointed from the legacy Supabase project to the shared project and validated after cutover. The legacy backend is frozen and retained only as a safety net.
+One shared Supabase project (`Homisuite`) is the operational backend for every module. Three apps are deployed on Vercel from this monorepo, plus the landing page from its own repository:
 
-The production migration moved the real hotel dataset and staff identities into the shared platform. Reconciliation completed without PK/FK anomalies; the migrated staff have Core profiles/memberships and the property has the module entitlement enabled.
+- `apps/web` (`homisuite-main`): the staff shell — auth, property switcher, Home, Team, Settings, Hotel Core pages, and the mount point for every staff module.
+- `apps/guest` (`homisuite-guest`): the guest app, one entry point for all guest-facing modules.
+- `apps/partner` (`homisuite-partner`): Partner Hub for external service partners (restaurants, taxi companies).
+
+Palazzo Veneziano runs on this backend in production. The legacy Housekeeping Supabase project is frozen and kept only as a safety net.
+
+## Modules
+
+All modules are registered in `modules` with lifecycle `testing` and are entitled per property through `property_modules`:
+
+| Module | Slug | Guest-facing | Staff UI | Notes |
+|---|---|---|---|---|
+| Housekeeping / requests | `guest_requests` | yes | `modules/housekeeping` | First module migrated (Fase 2). |
+| Turni | `shifts` | no | `modules/shifts` | Property-scoped schema, request/approval workflows. |
+| Ristorazione | `dining` | yes | `apps/web/src/modules/dining` | Partner restaurants respond through Partner Hub. |
+| Esperienze | `experiences` | yes | `apps/web/src/modules/experiences` | |
+| Specials | `specials` | yes | `apps/web/src/modules/specials` | Orders with schedule and booking. |
+| Transfer | `transfers` | yes | `apps/web/src/modules/transfers` | Fase 5 complete (see below). |
+| Smart Inbox | `smart_inbox` | yes | `apps/web/src/modules/smart-inbox` | Outlook, Gmail, WhatsApp; AI drafts. See `smart-inbox.md`. |
+
+### Transfer
+
+Transfer is fully integrated into the shared platform (Fase 5, steps 1–4): route catalog, guest request and hotel review; the taxi-company side through Partner Hub; driver assignment, trip status and guest tracking; the staff admin UI. Later additions: per-route baggage surcharge and commission, staff-created requests, request detail/edit/cancel, and full editing of confirmed transfers. All of its migrations are applied in production.
+
+The standalone Transfer app that predates the integration (its own Supabase project `Transfer` and Vercel project `transfer`, Prisma-based) is retired. It held only test data, and nothing in this repository depends on it.
+
+## Hotel Core: rooms and stays
+
+`rooms` and `stays` are Hotel Core resources (`hotel-core-rooms-stays.md`). Fase 1 is done: granular capabilities (`core.rooms.*`, `core.stays.*`), permission-aware Core pages that use the property timezone, Housekeeping redirects to the Core pages, and retirement of the interim RLS policies.
+
+**Not done yet: PMS/OHIP ownership.** `pms_integrations` is still keyed by the legacy `hotels.id`, and the configuration UI still lives in Housekeeping (`pms-integration-page.tsx`). `sync-pms-stays` is version-controlled and deployed. The target architecture was drafted in PR #235 (`docs/architecture/hotel-core-pms-ownership.md`), but that PR was closed without merging, so the plan is not on `main`.
+
+A PMS Light module, for properties with no PMS of their own, is in the backlog (#241) and depends on that ownership work.
 
 ## Authorization
 
-Database authorization for `guest_requests` is already Core-backed through the Fase 2 compatibility wrapper. `staff_profiles.role` is not the authoritative database authorization source. Legacy module helpers such as `current_staff_hotel()`, `current_staff_role()` and `current_staff_is_master()` are compatibility surfaces whose decisions are derived from Core memberships/roles/permissions while preserving transitional module semantics where documented.
+Core authorization is memberships → roles → role_permissions → permissions, with module entitlement checked separately through `property_modules` and per-member module access through `membership_module_access`. `staff_profiles.role` is not an authorization source. Legacy helpers (`current_staff_hotel()`, `current_staff_role()`, `current_staff_is_master()`) are compatibility surfaces derived from Core.
 
-The approved legacy bootstrap mapping is:
+The Platform Admin console (`/admin`) has read-only operational access to properties, "Visualizza come" impersonation with audit, and MFA-gated module lifecycle writes.
 
-- `admin` → `property_admin`
-- `operatore` → `receptionist`
-- `master` → `organization_admin`
-
-This mapping is a migration/compatibility decision, not a statement that legacy `master` and Core `organization_admin` are generally equivalent concepts.
-
-Staff management uses `core.staff.manage`; PMS management uses `guest_requests.pms.manage`. Operational Housekeeping tables remain intentionally constrained by the module's transitional single-hotel operational context.
-
-## PR0 security correction
-
-After cutover, the legacy `hotels_select_master` policy was found to retain a platform-wide visibility assumption from the old `master` model. PR #4 changed that policy so hotel visibility is scoped to the organization actually covered by the caller's Core authority, with a pgTAP cross-organization regression test.
-
-The repository change is merged to `main`. Applying a repository migration to the live Supabase project remains a separate explicit deployment action; a merge alone must never be interpreted as a production database deploy.
-
-## Remaining frontend migration
-
-Housekeeping still owns legacy frontend concerns that the App Shell work will progressively remove or centralize, including session/bootstrap presentation, global navigation/account UI, build-time hotel context, and several UI decisions based on legacy role labels.
-
-The target is capability-driven frontend behavior using the shared Core runtime context. Hidden UI is never the security boundary; database RLS remains enforcement.
-
-A key integration blocker is the current build-time `VITE_HOTEL_ID` assumption. Shell-integrated Housekeeping must receive property context at runtime and resolve the corresponding legacy hotel through the authoritative mapping while the compatibility model exists.
-
-## App Shell direction
-
-The next product phase is a unified Homisuite App Shell. The current preferred topology is a separate shell frontend rather than turning the Core SDK/database repository into a large monorepo. Existing modules remain independently owned while consuming shared identity, tenant, entitlement and authorization context.
-
-Initial shell responsibilities:
-
-- authenticated session and profile;
-- accessible properties and active property;
-- membership and permission context;
-- module entitlements;
-- global navigation and account UI;
-- explicit shared states such as no property, module unavailable, permission denied and recoverable network error;
-- deep-link restoration with property/entitlement/permission validation.
-
-The first module integration pilot is Housekeeping. `shifts` and `transfers` remain outside the first shell integration PR.
+Hidden UI is never the security boundary: database RLS remains the enforcement layer.
 
 ## Source-of-truth rules
 
-- Shared Supabase migration history: this repository (`hotsflow`).
+- Shared Supabase migration history: this repository's `supabase/migrations/`.
 - Housekeeping's old `supabase/migrations/`: frozen legacy history; do not add shared-production migrations there.
-- Core authorization: memberships → roles → role_permissions → permissions, with entitlement checked separately through `property_modules`.
-- Module-specific operational data/business logic remains owned by the module.
-- Production database mutations and deployment are explicit operations, separate from merging code.
+- Module-specific operational data and business logic stay owned by the module; rooms, stays and guest identity belong to Hotel Core.
+- Project rules for UI components, undo, realtime and save buttons: `CLAUDE.md`.
+- Production database mutations and deployments are explicit operations, separate from merging code. A merge alone is never a production deploy.
