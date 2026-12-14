@@ -71,7 +71,7 @@ select is(
 );
 
 select throws_ok(
-  $$select smart_inbox_resolve_stay(:'core_property_a'::uuid, 'Lukas Weber', '2026-01-10'::date, '2026-01-15'::date)$$,
+  format($f$select smart_inbox_resolve_stay(%L::uuid, 'Lukas Weber', '2026-01-10'::date, '2026-01-15'::date)$f$, :'core_property_a'),
   '42501', null,
   'the resolver is pipeline-only: staff cannot call it directly'
 );
@@ -79,7 +79,7 @@ select throws_ok(
 reset role;
 
 select is(
-  (select array_agg(id) from smart_inbox_resolve_stay(:'core_property_a'::uuid, 'Lukas Weber', '2026-01-10'::date, '2026-01-15'::date)),
+  (select array_agg(id) from smart_inbox_resolve_stay(:'core_property_a'::uuid, 'Lukas Weber', '2026-01-10'::date, '2026-01-15'::date) as r(id)),
   array['00000096-0000-0000-0000-00000000b001'::uuid],
   'full name + matching dates resolve to exactly the one overlapping stay, not the other stay of the same guest'
 );
@@ -96,7 +96,7 @@ select is(
   'no match when the guest name does not appear in any stay''s surname'
 );
 select is(
-  (select array_agg(id) from smart_inbox_resolve_stay(:'core_property_b'::uuid, 'Lukas Weber', '2026-01-10'::date, '2026-01-15'::date)),
+  (select array_agg(id) from smart_inbox_resolve_stay(:'core_property_b'::uuid, 'Lukas Weber', '2026-01-10'::date, '2026-01-15'::date) as r(id)),
   array['00000096-0000-0000-0000-00000000b003'::uuid],
   'resolution stays inside the conversation''s own property'
 );
