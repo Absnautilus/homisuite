@@ -297,6 +297,12 @@ export function RequestRow({
                     <AutoText text={categoryName} translations={categoryNameI18n} />
                   </>
                 )}
+                {request.assigned_department && (
+                  <>
+                    {' · '}
+                    {t(`department.${request.assigned_department}` as const)}
+                  </>
+                )}
               </p>
             </div>
           )}
