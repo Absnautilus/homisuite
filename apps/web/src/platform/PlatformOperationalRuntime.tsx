@@ -90,6 +90,7 @@ export function PlatformOperationalRuntimeProvider({ property, actingAsMembershi
     isPlatformOperationalView: true,
     platformActingAsMembershipId: actingAsMembershipId,
     platformActingAsFullName: actingAsFullName,
+    accessSuspended: false,
     refresh: async () => load(),
   }), [ready, session, profile, property, entitlements, hasPermission, load, actingAsMembershipId, actingAsFullName])
 

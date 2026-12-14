@@ -32,6 +32,14 @@ interface ModuleRuntimeValue {
   // Admin Master could never satisfy directly. Always null for real staff.
   platformActingAsMembershipId: string | null
   platformActingAsFullName: string | null
+  // Only meaningful when status is 'no-property': true when the person has
+  // no usable property because their membership was suspended (Team ›
+  // Sospendi), not because they were never linked to one. Both cases look
+  // the same to getAccessibleProperties(), but they deserve different
+  // messages -- a suspended person told "not linked yet" waits for an
+  // onboarding that is never coming. Always false under the Platform Admin
+  // operational view.
+  accessSuspended: boolean
   refresh: () => Promise<void>
 }
 
@@ -52,6 +60,7 @@ export function ModuleRuntimeProvider({ children }: PropsWithChildren) {
   const [property, setProperty] = useState<Property | null>(null)
   const [membership, setMembership] = useState<Membership | null>(null)
   const [entitlements, setEntitlements] = useState<ModuleEntitlement[]>([])
+  const [accessSuspended, setAccessSuspended] = useState(false)
   // Read inside the onAuthStateChange callback below, which otherwise only
   // ever sees `session` as it was at the moment that effect was set up
   // (stale closure) -- a ref is the one thing in that closure guaranteed to
@@ -88,9 +97,21 @@ export function ModuleRuntimeProvider({ children }: PropsWithChildren) {
         setProperty(null)
         setMembership(null)
         setEntitlements([])
+        // memberships_select lets a person read their own rows whatever
+        // their status, so a suspended membership is visible here even
+        // though it grants no property access. A failed lookup falls back
+        // to the generic "not linked" message rather than blocking sign-in.
+        const { data: suspended } = await supabase
+          .from('memberships')
+          .select('id')
+          .eq('profile_id', data.session.user.id)
+          .eq('status', 'suspended')
+          .limit(1)
+        setAccessSuspended((suspended?.length ?? 0) > 0)
         setStatus('no-property')
         return
       }
+      setAccessSuspended(false)
 
       const storedId = localStorage.getItem(PROPERTY_STORAGE_KEY)
       const selected = nextProperties.find((item) => item.id === storedId) ?? nextProperties[0]
@@ -176,8 +197,9 @@ export function ModuleRuntimeProvider({ children }: PropsWithChildren) {
     isPlatformOperationalView: false,
     platformActingAsMembershipId: null,
     platformActingAsFullName: null,
+    accessSuspended,
     refresh: load,
-  }), [status, error, session, profile, properties, property, membership, entitlements, selectProperty, hasPermission, load])
+  }), [status, error, session, profile, properties, property, membership, entitlements, accessSuspended, selectProperty, hasPermission, load])
 
   return <ModuleRuntimeContext.Provider value={value}>{children}</ModuleRuntimeContext.Provider>
 }

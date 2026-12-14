@@ -223,6 +223,9 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
     if (!hidePlatformNav && platformAdminSelf.isAdmin) {
       return <Navigate to="/admin" replace />
     }
+    if (runtime.accessSuspended) {
+      return <main><PageState kind="unavailable" title="Il tuo accesso è sospeso." description="Un amministratore della struttura ha sospeso il tuo account. Contattalo per riattivarlo." variant="fullscreen" /></main>
+    }
     return <main><PageState kind="unavailable" title="Nessuna struttura accessibile." description="Il tuo account non è ancora collegato a nessuna struttura Homisuite." variant="fullscreen" /></main>
   }
   if (runtime.status === 'error') {

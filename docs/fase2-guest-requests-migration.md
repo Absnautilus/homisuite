@@ -420,14 +420,18 @@ for the full root-cause writeups.
 ## Backlog (not fixed as part of Fase 2 — future App Shell / module
 ## lifecycle work)
 
-- **`property_modules.enabled = false` gives no explicit UI signal.**
-  The UI must eventually distinguish "this module isn't available for
-  your property" from "there's just no data yet" — currently both render
-  as an empty list. Deferred deliberately to the upcoming App Shell /
-  module lifecycle redesign, not fixed as a one-off patch here.
-- **A suspended staff member's login gives no explicit "account
-  disabled" message** — same root cause and same deferral as above (see
-  "The dual compatibility gate").
+- ~~**`property_modules.enabled = false` gives no explicit UI signal.**~~
+  Resolved by the App Shell: every module now has an access gate
+  (`HousekeepingModuleGate`, `DiningModuleGate`, `TransfersModuleGate`, …,
+  and Turni/Smart Inbox's own `not-entitled` state) that says "… non è
+  abilitato per questa struttura." instead of rendering an empty list.
+- ~~**A suspended staff member's login gives no explicit "account
+  disabled" message.**~~ Resolved in the shell: when a signed-in person has
+  no accessible property and one of their own memberships is `suspended`,
+  `ModuleRuntimeContext` sets `accessSuspended` and `ShellLayout` shows "Il
+  tuo accesso è sospeso." instead of the generic "Nessuna struttura
+  accessibile". The legacy standalone `staff-app.tsx` branch is not used by
+  the shell.
 
 ## Production status
 
