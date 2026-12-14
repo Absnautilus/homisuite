@@ -2,8 +2,10 @@
 
 Platform core condiviso per la suite hotel: identità staff, organizations/properties,
 membership, ruoli/permessi, entitlement dei moduli e sessioni guest. Nessuna business
-logic dei moduli vive qui — `shifts`, `transfers` e `guest_requests` restano
-applicazioni separate che si agganciano progressivamente a questo core.
+logic dei moduli vive nel core: ogni modulo (`guest_requests`, `shifts`, `dining`,
+`experiences`, `specials`, `transfers`, `smart_inbox`) possiede i propri dati e si
+aggancia al core per identità, tenant, permessi ed entitlement. Lo stato
+aggiornato della piattaforma è in `docs/current-state.md`.
 
 Vedi l'Architecture Proposal approvata per il contesto completo (diagrammi, audit dei
 tre moduli esistenti, decisioni architetturali).
@@ -54,8 +56,8 @@ Fase 1.1 — Security Hardening:
 - [x] audit log sulle mutazioni membership sensibili
 - [x] CI GitHub Actions per SDK e database
 
-`guest_requests` è il primo modulo esistente migrato al backend condiviso.
-`shifts` e `transfers` restano da integrare progressivamente.
+`guest_requests` è stato il primo modulo migrato al backend condiviso; oggi
+tutti i moduli usano lo stesso backend (vedi `docs/current-state.md`).
 
 ## Documentazione
 
