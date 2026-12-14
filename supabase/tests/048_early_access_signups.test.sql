@@ -70,9 +70,12 @@ select throws_ok(
 reset role;
 set local role anon;
 
-select ok(
-  (select count(*) = 0 from early_access_signups),
-  'anon cannot see any row (RLS, zero policies)'
+-- anon has no table grant at all (20261214170000, as in production), so a
+-- read is refused before RLS is even evaluated.
+select throws_ok(
+  $$select count(*) from early_access_signups$$,
+  '42501', null,
+  'anon cannot read any row: no table grant, refused before RLS'
 );
 
 select throws_ok(
