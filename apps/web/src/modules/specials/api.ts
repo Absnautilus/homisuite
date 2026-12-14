@@ -154,7 +154,7 @@ export async function createOrder(client: SupabaseClient, hotelId: string, input
 // Plain field edits (quantity, note, staff_notes, guest name/room) --
 // anything except `status`, which always goes through the three guarded
 // transitions below.
-export async function updateOrderFields(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialOrder, 'guest_name' | 'room_number' | 'booking_number' | 'quantity' | 'note' | 'staff_notes' | 'requested_date' | 'requested_time'>>): Promise<void> {
+export async function updateOrderFields(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialOrder, 'guest_name' | 'room_number' | 'booking_number' | 'quantity' | 'note' | 'staff_notes' | 'requested_date' | 'requested_time' | 'assigned_department'>>): Promise<void> {
   await mutateOneOrThrow(client, 'special_orders', 'id', id, 'update', changes)
 }
 

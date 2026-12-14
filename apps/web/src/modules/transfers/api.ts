@@ -198,7 +198,7 @@ export type RequestFieldsInput = Partial<Pick<TransferRequest,
   'guest_first_name' | 'guest_last_name' | 'guest_email' | 'guest_phone' |
   'room_number' | 'booking_number' | 'pax' | 'bags_standard' |
   'transfer_date' | 'transfer_time' | 'notes' |
-  'flight_or_train_number' | 'flight_or_train_origin'
+  'flight_or_train_number' | 'flight_or_train_origin' | 'assigned_department'
 >>
 
 export async function updateRequestFields(client: SupabaseClient, id: string, changes: RequestFieldsInput): Promise<void> {

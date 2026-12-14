@@ -48,6 +48,19 @@ export const EXPERIENCE_CONFIRMATION_STATUS_LABELS: Record<ExperienceConfirmatio
   cancelled: 'Annullata',
 }
 
+// Same 4 internal teams as Housekeeping's own guest_requests.
+// assigned_department (see 20261212180000's own header) -- reused by name,
+// not by a shared type import, matching this codebase's module
+// self-containment elsewhere.
+export type AssignedDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+
+export const ASSIGNED_DEPARTMENT_LABELS: Record<AssignedDepartment, string> = {
+  reception: 'Reception',
+  housekeeping: 'Housekeeping',
+  maintenance: 'Maintenance',
+  porter: 'Portineria',
+}
+
 export interface ExperienceReservationRequest {
   id: string
   hotel_id: string
@@ -62,6 +75,7 @@ export interface ExperienceReservationRequest {
   confirmation_status: ExperienceConfirmationStatus
   confirmation_note: string | null
   special_requests: string | null
+  assigned_department: AssignedDepartment | null
   staff_notes: string | null
   source: 'staff' | 'guest'
   created_by: string | null

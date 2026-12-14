@@ -67,6 +67,19 @@ export const TRANSFER_REQUEST_STATUS_LABELS: Record<TransferRequestStatus, strin
   rejected: 'Rifiutata',
 }
 
+// Same 4 internal teams as Housekeeping's own guest_requests.
+// assigned_department (see 20261212180000's own header) -- reused by name,
+// not by a shared type import, matching this codebase's module
+// self-containment elsewhere.
+export type AssignedDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+
+export const ASSIGNED_DEPARTMENT_LABELS: Record<AssignedDepartment, string> = {
+  reception: 'Reception',
+  housekeeping: 'Housekeeping',
+  maintenance: 'Maintenance',
+  porter: 'Portineria',
+}
+
 export interface TransferRequest {
   id: string
   hotel_id: string
@@ -98,6 +111,7 @@ export interface TransferRequest {
   flight_or_train_number: string | null
   flight_or_train_origin: string | null
   notes: string | null
+  assigned_department: AssignedDepartment | null
   locale: string
   source: 'staff' | 'guest'
   created_by: string | null

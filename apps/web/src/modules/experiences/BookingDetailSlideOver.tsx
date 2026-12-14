@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button, DatePicker, TimePicker, useUndo } from '@homisuite/ui'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Boxes, CalendarDays, Clock, Hash, Pencil, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import { confirmExperienceReservation, deleteReservation, restoreReservation, setReservationStatusDirect, updateReservationFields } from './api'
-import type { Experience, ExperienceConfirmationStatus, ExperienceReservationRequest } from './types'
-import { EXPERIENCE_CONFIRMATION_STATUS_LABELS } from './types'
+import type { AssignedDepartment, Experience, ExperienceConfirmationStatus, ExperienceReservationRequest } from './types'
+import { ASSIGNED_DEPARTMENT_LABELS, EXPERIENCE_CONFIRMATION_STATUS_LABELS } from './types'
 import { readableExperiencesError } from './readableExperiencesError'
 import { SlideOver } from '../dining/SlideOver'
 
@@ -109,6 +109,27 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
     }
   }
 
+  // Same immediate-save-on-pick shape as setStatus -- an operational
+  // routing decision, not free text, so it doesn't belong behind the
+  // "Salva nota" button below.
+  async function setDepartment(department: AssignedDepartment | '') {
+    if (!reservation) return
+    const previous = reservation.assigned_department
+    try {
+      await updateReservationFields(supabase, reservation.id, { assigned_department: department || null })
+      await onChanged()
+      pushUndo({
+        message: 'Reparto assegnato aggiornato.',
+        undo: async () => {
+          await updateReservationFields(supabase, reservation.id, { assigned_department: previous })
+          await onChanged()
+        },
+      })
+    } catch (cause) {
+      setError(readableExperiencesError(cause))
+    }
+  }
+
   async function saveStaffNotes() {
     if (!reservation) return
     const trimmed = editStaffNotes.trim()
@@ -181,94 +202,117 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
       onClose={onClose}
       title={reservation.guest_name}
       description={`${experienceName} · ${formatDate(reservation.reservation_date)} alle ${reservation.reservation_time.slice(0, 5)}`}
-      footer={canManage ? (
-        <>
-          <Button variant="danger" className="push-left" onClick={() => void onDelete()}><Trash2 size={14} /> Elimina</Button>
-          <Button variant="secondary" onClick={onClose}>Chiudi</Button>
-        </>
-      ) : (
-        <Button variant="secondary" onClick={onClose}>Chiudi</Button>
-      )}
     >
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
-      <div className="dining-field-grid" style={{ marginBottom: 14 }}>
-        <div className="form-field">
-          <span>Stato</span>
-          {canManage ? (
-            <Select
-              id="reservation-status"
-              name="status"
-              value={reservation.confirmation_status}
-              onChange={(value) => void setStatus(value as ExperienceConfirmationStatus)}
-              disabled={statusSaving}
-              triggerClassName={`dining-pill-select status-${reservation.confirmation_status}`}
-            >
-              {EDITABLE_RESERVATION_STATUSES.map((status) => (
-                <option key={status} value={status}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[status]}</option>
-              ))}
-            </Select>
-          ) : (
-            <span className={`dining-pill status-${reservation.confirmation_status}`}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span>
-          )}
+      <div>
+        <p className="detail-hero-name">{reservation.guest_name}</p>
+        <p className="detail-hero-item">{experienceName}</p>
+        <div className="detail-hero-meta">
+          <div className="m"><span className="m-icon"><Boxes size={14} /></span><span className="m-text"><span className="k">Camera</span><span className="v">{reservation.room_number ?? '—'}</span></span></div>
+          <div className="m"><span className="m-icon"><Hash size={14} /></span><span className="m-text"><span className="k">Prenotazione</span><span className="v">{reservation.booking_reference ?? '—'}</span></span></div>
+          <div className="m"><span className="m-icon"><CalendarDays size={14} /></span><span className="m-text"><span className="k">Data</span><span className="v">{formatDate(reservation.reservation_date)}</span></span></div>
+          <div className="m"><span className="m-icon"><Clock size={14} /></span><span className="m-text"><span className="k">Ora</span><span className="v">{reservation.reservation_time.slice(0, 5)}</span></span></div>
         </div>
-        <div className="form-field"><span>Origine</span><span>{reservation.source === 'guest' ? 'Richiesta ospite' : 'Inserita dallo staff'}</span></div>
       </div>
 
       {canManage && reservation.confirmation_status === 'pending' ? (
-        <div className="dining-field-grid" style={{ marginBottom: 14 }}>
-          <label className="form-field span2"><span>Nota (facoltativa)</span>
+        <div className="detail-card">
+          <div className="detail-card-head"><span className="txt">Decisione</span></div>
+          <label className="form-field"><span>Nota (facoltativa)</span>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="es. tavolo riservato, orario confermato alle 10:30…" />
           </label>
-          <div className="form-field span2" style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
             <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('declined')}>Rifiuta</Button>
             <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('confirmed')}>Conferma</Button>
           </div>
         </div>
-      ) : reservation.confirmation_note ? (
-        <p className="dining-visibility-note" style={{ marginBottom: 14 }}>Nota: {reservation.confirmation_note}</p>
       ) : null}
 
-      <div className="section-heading split" style={{ marginBottom: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 14 }}>Dettagli</h3>
-        {canManage && !editing ? <button type="button" className="dining-activity-btn" onClick={() => setEditing(true)} aria-label="Modifica dettagli"><Pencil size={14} /></button> : null}
+      <div className="detail-card">
+        <div className="detail-card-head">
+          <span className="txt">Altri dettagli</span>
+          {canManage && !editing ? <button type="button" className="dining-activity-btn" onClick={() => setEditing(true)} aria-label="Modifica dettagli"><Pencil size={14} /></button> : null}
+        </div>
+        {editing ? (
+          <>
+            <div className="dining-field-grid">
+              <label className="form-field"><span>Nome ospite</span><input value={editGuestName} onChange={(e) => setEditGuestName(e.target.value)} /></label>
+              <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
+              <label className="form-field"><span>Data</span><DatePicker value={editDate} onChange={setEditDate} ariaLabel="Data prenotazione" /></label>
+              <label className="form-field"><span>Ora</span><TimePicker value={editTime} onChange={setEditTime} ariaLabel="Ora prenotazione" /></label>
+              <label className="form-field"><span>Numero persone</span><input type="number" min={1} value={editPartySize} onChange={(e) => setEditPartySize(e.target.value)} /></label>
+              <label className="form-field"><span>N. prenotazione</span><input value={editBookingReference} onChange={(e) => setEditBookingReference(e.target.value)} /></label>
+              <label className="form-field span2"><span>Richieste particolari</span><textarea rows={2} value={editSpecialRequests} onChange={(e) => setEditSpecialRequests(e.target.value)} /></label>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
+              <Button variant="secondary" onClick={() => setEditing(false)}>Annulla</Button>
+              <Button variant="primary" onClick={() => void saveEdits()} disabled={saving}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
+            </div>
+          </>
+        ) : (
+          <div className="dining-field-grid">
+            <div className="form-field"><span>Origine</span><span>{reservation.source === 'guest' ? 'Richiesta ospite' : 'Inserita dallo staff'}</span></div>
+            <div className="form-field span2"><span>Richieste particolari</span><span>{reservation.special_requests ?? '—'}</span></div>
+            {reservation.confirmation_note ? <div className="form-field span2"><span>Nota decisione</span><span>{reservation.confirmation_note}</span></div> : null}
+          </div>
+        )}
       </div>
 
-      {editing ? (
-        <>
-          <div className="dining-field-grid">
-            <label className="form-field"><span>Nome ospite</span><input value={editGuestName} onChange={(e) => setEditGuestName(e.target.value)} /></label>
-            <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
-            <label className="form-field"><span>Data</span><DatePicker value={editDate} onChange={setEditDate} ariaLabel="Data prenotazione" /></label>
-            <label className="form-field"><span>Ora</span><TimePicker value={editTime} onChange={setEditTime} ariaLabel="Ora prenotazione" /></label>
-            <label className="form-field"><span>Numero persone</span><input type="number" min={1} value={editPartySize} onChange={(e) => setEditPartySize(e.target.value)} /></label>
-            <label className="form-field"><span>N. prenotazione</span><input value={editBookingReference} onChange={(e) => setEditBookingReference(e.target.value)} /></label>
-            <label className="form-field span2"><span>Richieste particolari</span><textarea rows={2} value={editSpecialRequests} onChange={(e) => setEditSpecialRequests(e.target.value)} /></label>
+      <div className="detail-card">
+        <div className="detail-card-head"><span className="txt">Note interne</span></div>
+        <label className="form-field">
+          <textarea rows={2} value={editStaffNotes} onChange={(e) => setEditStaffNotes(e.target.value)} disabled={!canManage} />
+        </label>
+        {canManage ? (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+            <Button variant="secondary" size="sm" onClick={() => void saveStaffNotes()}>Salva nota</Button>
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <Button variant="secondary" onClick={() => setEditing(false)}>Annulla</Button>
-            <Button variant="primary" onClick={() => void saveEdits()} disabled={saving}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
-          </div>
-        </>
-      ) : (
-        <div className="dining-field-grid">
-          <div className="form-field"><span>Camera</span><span>{reservation.room_number ?? '—'}</span></div>
-          <div className="form-field"><span>Numero persone</span><span>{reservation.party_size}</span></div>
-          <div className="form-field"><span>N. prenotazione</span><span>{reservation.booking_reference ?? '—'}</span></div>
-          <div className="form-field span2"><span>Richieste particolari</span><span>{reservation.special_requests ?? '—'}</span></div>
-        </div>
-      )}
+        ) : null}
+      </div>
 
-      <label className="form-field" style={{ marginTop: 14 }}>
-        <span>Note interne</span>
-        <textarea
-          rows={2}
-          value={editStaffNotes}
-          onChange={(e) => setEditStaffNotes(e.target.value)}
-          onBlur={() => void saveStaffNotes()}
-          disabled={!canManage}
-        />
-      </label>
+      <div className="detail-card is-status">
+        <div className="detail-card-head"><span className="txt">Stato e azioni</span></div>
+        <div className="dining-field-grid" style={{ marginBottom: 12 }}>
+          <div className="form-field">
+            <span>Stato</span>
+            {canManage ? (
+              <Select
+                id="reservation-status"
+                name="status"
+                value={reservation.confirmation_status}
+                onChange={(value) => void setStatus(value as ExperienceConfirmationStatus)}
+                disabled={statusSaving}
+                triggerClassName={`dining-pill-select status-${reservation.confirmation_status}`}
+              >
+                {EDITABLE_RESERVATION_STATUSES.map((status) => (
+                  <option key={status} value={status}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[status]}</option>
+                ))}
+              </Select>
+            ) : (
+              <span className={`dining-pill status-${reservation.confirmation_status}`}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span>
+            )}
+          </div>
+          <div className="form-field">
+            <span>Reparto assegnato</span>
+            {canManage ? (
+              <Select id="reservation-department" name="assigned_department" value={reservation.assigned_department ?? ''} onChange={(value) => void setDepartment(value as AssignedDepartment | '')}>
+                <option value="">Da assegnare</option>
+                {(Object.entries(ASSIGNED_DEPARTMENT_LABELS) as [AssignedDepartment, string][]).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </Select>
+            ) : (
+              <span>{reservation.assigned_department ? ASSIGNED_DEPARTMENT_LABELS[reservation.assigned_department] : 'Da assegnare'}</span>
+            )}
+          </div>
+        </div>
+        {canManage ? (
+          <div className="detail-card-actions">
+            <button type="button" className="detail-icon-btn danger" style={{ marginRight: 'auto' }} onClick={() => void onDelete()} aria-label="Elimina" title="Elimina"><Trash2 size={17} /></button>
+          </div>
+        ) : null}
+      </div>
 
       {confirmDialog}
     </SlideOver>

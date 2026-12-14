@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button, DatePicker, TimePicker, useUndo } from '@homisuite/ui'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Boxes, CalendarDays, Clock, Hash, Pencil, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import { deleteOrder, restoreOrder, setOrderStatus, updateOrderFields } from './api'
-import type { Special, SpecialOrder, SpecialOrderStatus } from './types'
-import { SPECIAL_ORDER_STATUS_LABELS, formatRequestedWhen } from './types'
+import type { AssignedDepartment, Special, SpecialOrder, SpecialOrderStatus } from './types'
+import { ASSIGNED_DEPARTMENT_LABELS, SPECIAL_ORDER_STATUS_LABELS, formatRequestedWhen } from './types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { SlideOver } from '../dining/SlideOver'
 
@@ -91,6 +91,27 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
     }
   }
 
+  // Same immediate-save-on-pick shape as setStatus -- an operational
+  // routing decision, not free text, so it doesn't belong behind the
+  // "Salva nota" button below.
+  async function setDepartment(department: AssignedDepartment | '') {
+    if (!order) return
+    const previous = order.assigned_department
+    try {
+      await updateOrderFields(supabase, order.id, { assigned_department: department || null })
+      await onChanged()
+      pushUndo({
+        message: 'Reparto assegnato aggiornato.',
+        undo: async () => {
+          await updateOrderFields(supabase, order.id, { assigned_department: previous })
+          await onChanged()
+        },
+      })
+    } catch (cause) {
+      setError(readableSpecialsError(cause))
+    }
+  }
+
   async function saveStaffNotes() {
     if (!order) return
     const trimmed = editStaffNotes.trim()
@@ -162,98 +183,115 @@ export function OrderDetailSlideOver({ order, specials, canManage, profileId, on
       onClose={onClose}
       title={order.guest_name}
       description={specialName}
-      footer={canManage ? (
-        <>
-          <Button variant="danger" className="push-left" onClick={() => void onDelete()}><Trash2 size={14} /> Elimina</Button>
-          <Button variant="secondary" onClick={onClose}>Chiudi</Button>
-        </>
-      ) : (
-        <Button variant="secondary" onClick={onClose}>Chiudi</Button>
-      )}
     >
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
-      <div className="dining-field-grid" style={{ marginBottom: 14 }}>
-        <div className="form-field">
-          <span>Stato</span>
-          {canManage ? (
-            <Select
-              id="order-status"
-              name="status"
-              value={order.status}
-              onChange={(value) => void setStatus(value as SpecialOrderStatus)}
-              disabled={statusSaving}
-              triggerClassName={`dining-pill-select status-${order.status}`}
-            >
-              {EDITABLE_ORDER_STATUSES.map((status) => (
-                <option key={status} value={status}>{SPECIAL_ORDER_STATUS_LABELS[status]}</option>
-              ))}
-            </Select>
-          ) : (
-            <span className={`dining-pill status-${order.status}`}>{SPECIAL_ORDER_STATUS_LABELS[order.status]}</span>
-          )}
+      <div>
+        <p className="detail-hero-name">{order.guest_name}</p>
+        <p className="detail-hero-item">{order.quantity ? `${order.quantity} × ` : ''}{specialName}</p>
+        <div className="detail-hero-meta">
+          <div className="m"><span className="m-icon"><Boxes size={14} /></span><span className="m-text"><span className="k">Camera</span><span className="v">{order.room_number ?? '—'}</span></span></div>
+          <div className="m"><span className="m-icon"><Hash size={14} /></span><span className="m-text"><span className="k">Prenotazione</span><span className="v">{order.booking_number ?? '—'}</span></span></div>
+          <div className="m"><span className="m-icon"><CalendarDays size={14} /></span><span className="m-text"><span className="k">Data</span><span className="v">{order.requested_date ? formatRequestedWhen(order.requested_date, null) : 'Appena possibile'}</span></span></div>
+          <div className="m"><span className="m-icon"><Clock size={14} /></span><span className="m-text"><span className="k">Ora</span><span className="v">{order.requested_time ? order.requested_time.slice(0, 5) : '—'}</span></span></div>
         </div>
-        <div className="form-field"><span>Origine</span><span>{order.source === 'guest' ? 'Richiesta ospite' : 'Inserito dallo staff'}</span></div>
       </div>
 
-      {canManage ? (
-        <div className="form-field span2" style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-          {order.status === 'requested' ? (
-            <>
-              <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('cancelled')}>Annulla ordine</Button>
-              <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('in_progress')}>Prendi in carico</Button>
-            </>
-          ) : null}
-          {order.status === 'in_progress' ? (
-            <>
-              <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('cancelled')}>Annulla ordine</Button>
-              <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('completed')}>Segna come completato</Button>
-            </>
-          ) : null}
+      <div className="detail-card">
+        <div className="detail-card-head">
+          <span className="txt">Altri dettagli</span>
+          {canManage && !editing ? <button type="button" className="dining-activity-btn" onClick={() => setEditing(true)} aria-label="Modifica dettagli"><Pencil size={14} /></button> : null}
         </div>
-      ) : null}
-
-      <div className="section-heading split" style={{ marginBottom: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 14 }}>Dettagli</h3>
-        {canManage && !editing ? <button type="button" className="dining-activity-btn" onClick={() => setEditing(true)} aria-label="Modifica dettagli"><Pencil size={14} /></button> : null}
-      </div>
-
-      {editing ? (
-        <>
+        {editing ? (
+          <>
+            <div className="dining-field-grid">
+              <label className="form-field"><span>Nome ospite</span><input value={editGuestName} onChange={(e) => setEditGuestName(e.target.value)} /></label>
+              <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
+              <label className="form-field"><span>Prenotazione</span><input value={editBookingNumber} onChange={(e) => setEditBookingNumber(e.target.value)} /></label>
+              <label className="form-field"><span>Quantità</span><input type="number" min={1} value={editQuantity} onChange={(e) => setEditQuantity(e.target.value)} /></label>
+              <label className="form-field"><span>Data richiesta</span><DatePicker id="order-edit-requested-date" value={editRequestedDate} onChange={setEditRequestedDate} ariaLabel="Data richiesta" /></label>
+              <label className="form-field"><span>Orario richiesto</span><TimePicker id="order-edit-requested-time" value={editRequestedTime} onChange={setEditRequestedTime} ariaLabel="Orario richiesto" /></label>
+              <label className="form-field span2"><span>Note</span><textarea rows={2} value={editNote} onChange={(e) => setEditNote(e.target.value)} /></label>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
+              <Button variant="secondary" onClick={() => setEditing(false)}>Annulla</Button>
+              <Button variant="primary" onClick={() => void saveEdits()} disabled={saving}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
+            </div>
+          </>
+        ) : (
           <div className="dining-field-grid">
-            <label className="form-field"><span>Nome ospite</span><input value={editGuestName} onChange={(e) => setEditGuestName(e.target.value)} /></label>
-            <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
-            <label className="form-field"><span>Prenotazione</span><input value={editBookingNumber} onChange={(e) => setEditBookingNumber(e.target.value)} /></label>
-            <label className="form-field"><span>Quantità</span><input type="number" min={1} value={editQuantity} onChange={(e) => setEditQuantity(e.target.value)} /></label>
-            <label className="form-field"><span>Data richiesta</span><DatePicker id="order-edit-requested-date" value={editRequestedDate} onChange={setEditRequestedDate} ariaLabel="Data richiesta" /></label>
-            <label className="form-field"><span>Orario richiesto</span><TimePicker id="order-edit-requested-time" value={editRequestedTime} onChange={setEditRequestedTime} ariaLabel="Orario richiesto" /></label>
-            <label className="form-field span2"><span>Note</span><textarea rows={2} value={editNote} onChange={(e) => setEditNote(e.target.value)} /></label>
+            <div className="form-field"><span>Origine</span><span>{order.source === 'guest' ? 'Richiesta ospite' : 'Inserito dallo staff'}</span></div>
+            <div className="form-field span2"><span>Note</span><span>{order.note ?? '—'}</span></div>
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <Button variant="secondary" onClick={() => setEditing(false)}>Annulla</Button>
-            <Button variant="primary" onClick={() => void saveEdits()} disabled={saving}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
-          </div>
-        </>
-      ) : (
-        <div className="dining-field-grid">
-          <div className="form-field"><span>Camera</span><span>{order.room_number ?? '—'}</span></div>
-          <div className="form-field"><span>Prenotazione</span><span>{order.booking_number ?? '—'}</span></div>
-          <div className="form-field"><span>Quantità</span><span>{order.quantity ?? '—'}</span></div>
-          <div className="form-field"><span>Richiesto per</span><span>{order.requested_date ? formatRequestedWhen(order.requested_date, order.requested_time) : 'Appena possibile'}</span></div>
-          <div className="form-field span2"><span>Note</span><span>{order.note ?? '—'}</span></div>
-        </div>
-      )}
+        )}
+      </div>
 
-      <label className="form-field" style={{ marginTop: 14 }}>
-        <span>Note interne</span>
-        <textarea
-          rows={2}
-          value={editStaffNotes}
-          onChange={(e) => setEditStaffNotes(e.target.value)}
-          onBlur={() => void saveStaffNotes()}
-          disabled={!canManage}
-        />
-      </label>
+      <div className="detail-card">
+        <div className="detail-card-head"><span className="txt">Note interne</span></div>
+        <label className="form-field">
+          <textarea rows={2} value={editStaffNotes} onChange={(e) => setEditStaffNotes(e.target.value)} disabled={!canManage} />
+        </label>
+        {canManage ? (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+            <Button variant="secondary" size="sm" onClick={() => void saveStaffNotes()}>Salva nota</Button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="detail-card is-status">
+        <div className="detail-card-head"><span className="txt">Stato e azioni</span></div>
+        <div className="dining-field-grid" style={{ marginBottom: 12 }}>
+          <div className="form-field">
+            <span>Stato</span>
+            {canManage ? (
+              <Select
+                id="order-status"
+                name="status"
+                value={order.status}
+                onChange={(value) => void setStatus(value as SpecialOrderStatus)}
+                disabled={statusSaving}
+                triggerClassName={`dining-pill-select status-${order.status}`}
+              >
+                {EDITABLE_ORDER_STATUSES.map((status) => (
+                  <option key={status} value={status}>{SPECIAL_ORDER_STATUS_LABELS[status]}</option>
+                ))}
+              </Select>
+            ) : (
+              <span className={`dining-pill status-${order.status}`}>{SPECIAL_ORDER_STATUS_LABELS[order.status]}</span>
+            )}
+          </div>
+          <div className="form-field">
+            <span>Reparto assegnato</span>
+            {canManage ? (
+              <Select id="order-department" name="assigned_department" value={order.assigned_department ?? ''} onChange={(value) => void setDepartment(value as AssignedDepartment | '')}>
+                <option value="">Da assegnare</option>
+                {(Object.entries(ASSIGNED_DEPARTMENT_LABELS) as [AssignedDepartment, string][]).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </Select>
+            ) : (
+              <span>{order.assigned_department ? ASSIGNED_DEPARTMENT_LABELS[order.assigned_department] : 'Da assegnare'}</span>
+            )}
+          </div>
+        </div>
+        {canManage ? (
+          <div className="detail-card-actions">
+            <button type="button" className="detail-icon-btn danger" style={{ marginRight: 'auto' }} onClick={() => void onDelete()} aria-label="Elimina" title="Elimina"><Trash2 size={17} /></button>
+            {order.status === 'requested' ? (
+              <>
+                <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('cancelled')}>Annulla ordine</Button>
+                <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('in_progress')}>Prendi in carico</Button>
+              </>
+            ) : null}
+            {order.status === 'in_progress' ? (
+              <>
+                <Button variant="secondary" disabled={statusSaving} onClick={() => void setStatus('cancelled')}>Annulla ordine</Button>
+                <Button variant="primary" disabled={statusSaving} onClick={() => void setStatus('completed')}>Segna come completato</Button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       {confirmDialog}
     </SlideOver>

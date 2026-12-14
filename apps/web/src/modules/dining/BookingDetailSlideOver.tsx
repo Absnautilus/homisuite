@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, DatePicker, TimePicker, useUndo } from '@homisuite/ui'
-import { CheckCircle2, Pencil, Star, Trash2, XCircle } from 'lucide-react'
+import { Boxes, CalendarDays, CheckCircle2, Clock, Pencil, Star, Trash2, Users, XCircle } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -316,35 +316,23 @@ export function BookingDetailSlideOver({ reservation, restaurants, canManage, on
       onClose={onClose}
       title={restaurantName(reservation)}
       description={`${formatDate(reservation.reservation_date)} · ${reservation.reservation_time.slice(0, 5)} · ${reservation.party_size} persone`}
-      footer={canManage ? (
-        <>
-          {(reservation.confirmation_status === 'new' || reservation.confirmation_status === 'pending') && (
-            <Button variant="primary" onClick={() => void setStatus('in_progress')} disabled={saving}>Prendi in carico</Button>
-          )}
-          {(reservation.confirmation_status === 'in_progress' || reservation.confirmation_status === 'scheduled') && (
-            <>
-              <Button variant="primary" onClick={() => void setStatus('confirmed')} disabled={saving}>Segna come confermata</Button>
-              <Button variant="danger" onClick={() => void setStatus('unavailable')} disabled={saving}>Non disponibile</Button>
-            </>
-          )}
-          {reservation.confirmation_status === 'unavailable' && (
-            <Button variant="secondary" onClick={() => void setStatus('in_progress')} disabled={saving}>Riprova stesso orario</Button>
-          )}
-          {reservation.confirmation_status !== 'cancelled' && reservation.confirmation_status !== 'confirmed' && (
-            <Button variant="secondary" onClick={() => void setStatus('cancelled')} disabled={saving}>Annulla</Button>
-          )}
-          {reservation.confirmation_status === 'confirmed' && (
-            <Button variant="secondary" onClick={() => void setStatus('cancelled')} disabled={saving}>Annulla prenotazione</Button>
-          )}
-          <Button variant="danger" onClick={() => void onDelete()} disabled={saving}><Trash2 size={14} /> Elimina</Button>
-        </>
-      ) : null}
     >
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
-      <div className="dining-dp-section">
-        <div className="dining-dp-heading">
-          <h3>Ospite</h3>
+      <div>
+        <p className="detail-hero-name">{reservation.guest_name}</p>
+        <p className="detail-hero-item">{restaurantName(reservation)}</p>
+        <div className="detail-hero-meta">
+          <div className="m"><span className="m-icon"><Boxes size={14} /></span><span className="m-text"><span className="k">Camera</span><span className="v">{reservation.room_number ?? 'Ospite esterno'}</span></span></div>
+          <div className="m"><span className="m-icon"><Users size={14} /></span><span className="m-text"><span className="k">Persone</span><span className="v">{reservation.party_size}</span></span></div>
+          <div className="m"><span className="m-icon"><CalendarDays size={14} /></span><span className="m-text"><span className="k">Data</span><span className="v">{formatDate(reservation.reservation_date)}</span></span></div>
+          <div className="m"><span className="m-icon"><Clock size={14} /></span><span className="m-text"><span className="k">Ora</span><span className="v">{reservation.reservation_time.slice(0, 5)}</span></span></div>
+        </div>
+      </div>
+
+      <div className="detail-card">
+        <div className="detail-card-head">
+          <span className="txt">Altri dettagli</span>
           {canManage && !editing ? (
             <button type="button" className="dining-dp-edit-btn" aria-label="Modifica prenotazione" onClick={() => setEditing(true)}><Pencil size={14} /></button>
           ) : null}
@@ -364,36 +352,35 @@ export function BookingDetailSlideOver({ reservation, restaurants, canManage, on
             </div>
           </form>
         ) : (
-          <div className="dining-dp-kv">
-            <span className="v">{reservation.guest_name}</span>
-            <span className="k">{reservation.room_number ? `Camera ${reservation.room_number}` : 'Nessuna camera (ospite esterno)'}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="dining-dp-section">
-        <h3>Stato</h3>
-        {canManage ? (
-          <Select
-            id="reservation-status"
-            name="status"
-            value={reservation.confirmation_status}
-            onChange={(value) => void setStatus(value as ConfirmationStatus)}
-            disabled={saving}
-            triggerClassName={`dining-pill-select status-${reservation.confirmation_status}`}
-          >
-            {(EDITABLE_STATUSES.includes(reservation.confirmation_status) ? EDITABLE_STATUSES : [reservation.confirmation_status, ...EDITABLE_STATUSES]).map((status) => (
-              <option key={status} value={status}>{CONFIRMATION_STATUS_LABELS[status]}</option>
-            ))}
-          </Select>
-        ) : (
-          <span className={`dining-pill status-${reservation.confirmation_status}`}>{CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span>
+          <>
+            {reservation.guest_preference_tags.length > 0 || reservation.special_requests ? (
+              <div style={{ marginBottom: feedback ? 12 : 0 }}>
+                <div className="dining-tag-row">
+                  {reservation.guest_preference_tags.map((tag) => <span key={tag}>{tag}</span>)}
+                </div>
+                {reservation.special_requests ? <p style={{ margin: '8px 0 0', fontSize: 13 }}>{reservation.special_requests}</p> : null}
+              </div>
+            ) : null}
+            {feedback ? (
+              <div>
+                <div className="dining-feedback-stars" aria-label={`${feedback.rating} su 5`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star key={n} size={15} className={n <= feedback.rating ? 'dining-feedback-star is-filled' : 'dining-feedback-star'} />
+                  ))}
+                </div>
+                {feedback.comment ? <p style={{ margin: '8px 0 0', fontSize: 13 }}>{feedback.comment}</p> : null}
+              </div>
+            ) : null}
+            {reservation.guest_preference_tags.length === 0 && !reservation.special_requests && !feedback ? (
+              <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Nessun'altra informazione.</p>
+            ) : null}
+          </>
         )}
       </div>
 
       {reservation.confirmation_status === 'confirmed' ? (
-        <div className="dining-dp-section">
-          <h3>Presenza</h3>
+        <div className="detail-card">
+          <div className="detail-card-head"><span className="txt">Presenza</span></div>
           {canManage ? (
             <div className="dining-attendance-actions">
               <Button variant="chip" size="sm" pressed={reservation.attendance_status === 'arrived'} disabled={saving} onClick={() => void setAttendance('arrived')}>
@@ -409,30 +396,8 @@ export function BookingDetailSlideOver({ reservation, restaurants, canManage, on
         </div>
       ) : null}
 
-      {feedback ? (
-        <div className="dining-dp-section">
-          <h3>Feedback ospite</h3>
-          <div className="dining-feedback-stars" aria-label={`${feedback.rating} su 5`}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <Star key={n} size={15} className={n <= feedback.rating ? 'dining-feedback-star is-filled' : 'dining-feedback-star'} />
-            ))}
-          </div>
-          {feedback.comment ? <p style={{ margin: '8px 0 0', fontSize: 13 }}>{feedback.comment}</p> : null}
-        </div>
-      ) : null}
-
-      {reservation.guest_preference_tags.length > 0 || reservation.special_requests ? (
-        <div className="dining-dp-section">
-          <h3>Richieste</h3>
-          <div className="dining-tag-row">
-            {reservation.guest_preference_tags.map((tag) => <span key={tag}>{tag}</span>)}
-          </div>
-          {reservation.special_requests ? <p style={{ margin: '8px 0 0', fontSize: 13 }}>{reservation.special_requests}</p> : null}
-        </div>
-      ) : null}
-
-      <div className="dining-dp-section">
-        <h3>Alternative autorizzate</h3>
+      <div className="detail-card">
+        <div className="detail-card-head"><span className="txt">Alternative autorizzate</span></div>
         {alternatives.length > 0 ? (
           <ol className="dining-alt-list">
             {alternatives.map((alt) => (
@@ -455,16 +420,19 @@ export function BookingDetailSlideOver({ reservation, restaurants, canManage, on
       </div>
 
       {canManage ? (
-        <div className="dining-dp-section">
-          <h3>Nota di conferma</h3>
+        <div className="detail-card">
+          <div className="detail-card-head"><span className="txt">Nota di conferma</span></div>
           <label className="form-field">
-            <textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} onBlur={() => void saveNote()} placeholder="es. confermato per le 20:30, tavolo vicino alla finestra" />
+            <textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="es. confermato per le 20:30, tavolo vicino alla finestra" />
           </label>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+            <Button variant="secondary" size="sm" onClick={() => void saveNote()}>Salva nota</Button>
+          </div>
         </div>
       ) : null}
 
-      <div className="dining-dp-section">
-        <h3>Attività</h3>
+      <div className="detail-card">
+        <div className="detail-card-head"><span className="txt">Attività</span></div>
         {activity.length > 0 ? (
           <ul className="dining-activity-list">
             {activity.map((entry) => (
@@ -478,6 +446,51 @@ export function BookingDetailSlideOver({ reservation, restaurants, canManage, on
             ))}
           </ul>
         ) : <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Nessuna attività registrata.</p>}
+      </div>
+
+      <div className="detail-card is-status">
+        <div className="detail-card-head"><span className="txt">Stato e azioni</span></div>
+        <div style={{ marginBottom: 12 }}>
+          {canManage ? (
+            <Select
+              id="reservation-status"
+              name="status"
+              value={reservation.confirmation_status}
+              onChange={(value) => void setStatus(value as ConfirmationStatus)}
+              disabled={saving}
+              triggerClassName={`dining-pill-select status-${reservation.confirmation_status}`}
+            >
+              {(EDITABLE_STATUSES.includes(reservation.confirmation_status) ? EDITABLE_STATUSES : [reservation.confirmation_status, ...EDITABLE_STATUSES]).map((status) => (
+                <option key={status} value={status}>{CONFIRMATION_STATUS_LABELS[status]}</option>
+              ))}
+            </Select>
+          ) : (
+            <span className={`dining-pill status-${reservation.confirmation_status}`}>{CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span>
+          )}
+        </div>
+        {canManage ? (
+          <div className="detail-card-actions" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="detail-icon-btn danger" style={{ marginRight: 'auto' }} onClick={() => void onDelete()} disabled={saving} aria-label="Elimina" title="Elimina"><Trash2 size={17} /></button>
+            {(reservation.confirmation_status === 'new' || reservation.confirmation_status === 'pending') && (
+              <Button variant="primary" onClick={() => void setStatus('in_progress')} disabled={saving}>Prendi in carico</Button>
+            )}
+            {(reservation.confirmation_status === 'in_progress' || reservation.confirmation_status === 'scheduled') && (
+              <>
+                <Button variant="danger" onClick={() => void setStatus('unavailable')} disabled={saving}>Non disponibile</Button>
+                <Button variant="primary" onClick={() => void setStatus('confirmed')} disabled={saving}>Segna come confermata</Button>
+              </>
+            )}
+            {reservation.confirmation_status === 'unavailable' && (
+              <Button variant="secondary" onClick={() => void setStatus('in_progress')} disabled={saving}>Riprova stesso orario</Button>
+            )}
+            {reservation.confirmation_status !== 'cancelled' && reservation.confirmation_status !== 'confirmed' && (
+              <Button variant="secondary" onClick={() => void setStatus('cancelled')} disabled={saving}>Annulla</Button>
+            )}
+            {reservation.confirmation_status === 'confirmed' && (
+              <Button variant="secondary" onClick={() => void setStatus('cancelled')} disabled={saving}>Annulla prenotazione</Button>
+            )}
+          </div>
+        ) : null}
       </div>
     </SlideOver>
     </>

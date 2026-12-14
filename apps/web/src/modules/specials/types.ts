@@ -43,6 +43,19 @@ export const SPECIAL_ORDER_STATUS_LABELS: Record<SpecialOrderStatus, string> = {
   cancelled: 'Annullato',
 }
 
+// Same 4 internal teams as Housekeeping's own guest_requests.
+// assigned_department (see 20261212180000's own header) -- reused by name,
+// not by a shared type import, matching this codebase's module
+// self-containment elsewhere.
+export type AssignedDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+
+export const ASSIGNED_DEPARTMENT_LABELS: Record<AssignedDepartment, string> = {
+  reception: 'Reception',
+  housekeeping: 'Housekeeping',
+  maintenance: 'Maintenance',
+  porter: 'Portineria',
+}
+
 // null in either half means "as soon as possible" -- every order placed
 // before this pair of columns existed, and most phone-in orders today.
 export function formatRequestedWhen(date: string | null, time: string | null): string {
@@ -62,6 +75,7 @@ export interface SpecialOrder {
   quantity: number | null
   note: string | null
   status: SpecialOrderStatus
+  assigned_department: AssignedDepartment | null
   staff_notes: string | null
   accepted_by: string | null
   accepted_at: string | null

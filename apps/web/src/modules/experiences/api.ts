@@ -173,7 +173,7 @@ export async function createReservation(client: SupabaseClient, hotelId: string,
 export async function updateReservationFields(
   client: SupabaseClient,
   id: string,
-  changes: Partial<Omit<CreateReservationInput, 'experience_id'>>,
+  changes: Partial<Omit<CreateReservationInput, 'experience_id'>> & Partial<Pick<ExperienceReservationRequest, 'assigned_department'>>,
 ): Promise<void> {
   await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'update', changes)
 }
