@@ -77,7 +77,7 @@ Deno.serve(async (request: Request) => {
         console.error('notify-request-event: recipient lookup failed', recipientError)
         return json({ error: 'recipient_lookup_failed' }, 500)
       }
-      profileIds = [...new Set((recipients ?? []).map((row: { profile_id: string }) => row.profile_id))]
+      profileIds = [...new Set<string>((recipients ?? []).map((row: { profile_id: string }) => row.profile_id))]
     }
     if (profileIds.length === 0) return json({ ok: true, sent: 0, reason: 'no_recipients' }, 200)
 
