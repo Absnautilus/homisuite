@@ -230,7 +230,7 @@ export function SettingsTab({ hotelId, canManage }: SettingsTabProps) {
 
           <section className="shell-card">
             <div className="section-heading" style={{ padding: '16px 20px 0' }}>
-              <h2>Account operatori</h2>
+              <h2>Account partner</h2>
               <p>Gli account con cui lo staff della compagnia taxi accede a Homisuite Partner per gestire i transfer.</p>
             </div>
             <div style={{ padding: '16px 20px 20px', display: 'grid', gap: 12 }}>

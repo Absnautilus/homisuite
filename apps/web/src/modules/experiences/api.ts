@@ -224,30 +224,33 @@ export async function setReservationStatusDirect(client: SupabaseClient, id: str
 }
 
 // Experiences' own equivalent of Dining's listServicePartnersForHotel --
-// restaurants there is hardcoded to the `restaurants` table, so this joins
-// through `experiences` instead rather than forcing reuse of a function
-// whose SQL is table-specific. Every other partner-account helper
-// (listServicePartners, createServicePartner, setServicePartnerUserActive,
+// every 'experience_operator'-kind service_partner globally (not just ones
+// this hotel's own experiences already link to -- a partner org has to
+// exist here BEFORE anyone can link it from an experience's own "Gestisci"
+// panel, same reasoning as Transfer's listTaxiCompanies and Dining's own
+// now-widened version of this same function), each annotated with which of
+// THIS hotel's experiences (if any) link to it. restaurants there is
+// hardcoded to the `restaurants` table, so this joins through
+// `experiences` instead rather than forcing reuse of a function whose SQL
+// is table-specific. Every other partner-account helper (listServicePartners,
+// createServicePartner, setServicePartnerUserActive,
 // createServicePartnerUserCredentials, inviteServicePartnerUser) is already
 // generic across service_partners.kind and is imported straight from
 // Dining's own api.ts rather than duplicated here.
 export async function listServicePartnersForHotel(client: SupabaseClient, hotelId: string): Promise<ServicePartnerWithContext[]> {
-  const { data: experienceRows, error: experienceError } = await client
-    .from('experiences')
-    .select('name, partner_id, service_partners(id, kind, name, notes)')
-    .eq('hotel_id', hotelId)
-    .not('partner_id', 'is', null)
+  const [{ data: partnerRows, error: partnerError }, { data: experienceRows, error: experienceError }] = await Promise.all([
+    client.from('service_partners').select('id, kind, name, notes').eq('kind', 'experience_operator').order('name'),
+    client.from('experiences').select('name, partner_id').eq('hotel_id', hotelId).not('partner_id', 'is', null),
+  ])
+  if (partnerError) throw partnerError
   if (experienceError) throw experienceError
 
   const byPartnerId = new Map<string, ServicePartnerWithContext>()
-  for (const row of (experienceRows ?? []) as unknown as { name: string; partner_id: string; service_partners: { id: string; kind: string; name: string; notes: string | null } | null }[]) {
-    if (!row.service_partners) continue
-    const existing = byPartnerId.get(row.partner_id)
-    if (existing) {
-      existing.restaurantNames.push(row.name)
-    } else {
-      byPartnerId.set(row.partner_id, { ...row.service_partners, restaurantNames: [row.name], users: [] } as ServicePartnerWithContext)
-    }
+  for (const partner of (partnerRows ?? []) as { id: string; kind: string; name: string; notes: string | null }[]) {
+    byPartnerId.set(partner.id, { ...partner, restaurantNames: [], users: [] } as ServicePartnerWithContext)
+  }
+  for (const row of (experienceRows ?? []) as unknown as { name: string; partner_id: string }[]) {
+    byPartnerId.get(row.partner_id)?.restaurantNames.push(row.name)
   }
   if (byPartnerId.size === 0) return []
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, useUndo } from '@homisuite/ui'
 import { supabase } from '../../core/client'
-import { createServicePartnerUserCredentials, listServicePartnersForHotel, setServicePartnerUserActive } from './api'
+import { createServicePartner, createServicePartnerUserCredentials, listServicePartnersForHotel, setServicePartnerUserActive } from './api'
 import type { ServicePartnerUser, ServicePartnerWithContext } from './types'
 import { readableDiningError } from './readableDiningError'
 
@@ -25,6 +25,9 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
   const [form, setForm] = useState(EMPTY_FORM)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [newPartnerName, setNewPartnerName] = useState('')
+  const [creatingPartner, setCreatingPartner] = useState(false)
+  const [partnerError, setPartnerError] = useState<string | null>(null)
   const pushUndo = useUndo()
 
   const load = useCallback(async () => {
@@ -59,6 +62,31 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
     }
   }
 
+  // Creates the partner org itself -- the step that was missing entirely:
+  // every partner-account helper below this one only ever adds a login to
+  // a service_partners row that already exists, which until now could only
+  // come from a restaurant's own "Gestisci" panel. A freshly created
+  // partner has no login yet, so this opens that same create-account form
+  // immediately rather than leaving the person to find the new row in the
+  // list and click again.
+  async function submitNewPartner(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = newPartnerName.trim()
+    if (!name) return
+    setCreatingPartner(true)
+    setPartnerError(null)
+    try {
+      const created = await createServicePartner(supabase, 'restaurant', name)
+      setNewPartnerName('')
+      await load()
+      openCreateForm(created.id)
+    } catch (cause) {
+      setPartnerError(readableDiningError(cause))
+    } finally {
+      setCreatingPartner(false)
+    }
+  }
+
   async function toggleActive(user: ServicePartnerUser) {
     const was = user.active
     setError(null)
@@ -86,16 +114,26 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
       <div style={{ padding: '16px 20px 20px', display: 'grid', gap: 16 }}>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
 
+        {canManage ? (
+          <form onSubmit={submitNewPartner} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <label className="form-field" style={{ flex: 1, margin: 0 }}><span>Nuovo ristorante partner</span>
+              <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Nome del ristorante partner" maxLength={120} />
+            </label>
+            <Button type="submit" variant="secondary" disabled={creatingPartner || !newPartnerName.trim()}>{creatingPartner ? 'Creazione…' : 'Crea'}</Button>
+          </form>
+        ) : null}
+        {partnerError ? <p className="form-error" role="alert">{partnerError}</p> : null}
+
         {partners === null ? (
           <p className="muted">Caricamento…</p>
         ) : partners.length === 0 ? (
-          <p className="muted">Nessun ristorante di questo hotel è collegato a un partner condiviso. Collega un partner dalla scheda "Gestisci" di un ristorante, nel tab Operativo.</p>
+          <p className="muted">Nessun ristorante partner creato finora.</p>
         ) : (
           partners.map((partner) => (
             <div key={partner.id} style={{ border: '1px solid var(--line, #e3e5f3)', borderRadius: 12, padding: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                 <strong>{partner.name}</strong>
-                <span className="muted" style={{ fontSize: 12 }}>{partner.restaurantNames.join(', ')}</span>
+                <span className="muted" style={{ fontSize: 12 }}>{partner.restaurantNames.length > 0 ? partner.restaurantNames.join(', ') : 'Non ancora collegato a nessun ristorante'}</span>
               </div>
 
               <ul style={{ listStyle: 'none', padding: 0, margin: '10px 0 0', display: 'grid', gap: 6 }}>

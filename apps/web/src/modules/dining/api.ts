@@ -172,29 +172,31 @@ export async function createServicePartner(client: SupabaseClient, kind: Service
 }
 
 // Dining's own Impostazioni tab (SettingsTab/PartnerAccountsSection) --
-// every service_partner this ONE hotel's restaurants link to, each with
-// the account(s) already created for it. Two round trips (restaurants+
-// service_partners, then service_partner_users for those partner ids)
-// rather than one deep nested select: PostgREST embedding a many-to-many
-// through restaurants would repeat each partner once per linked
-// restaurant at this hotel, which this grouping has to undo anyway.
+// every 'restaurant'-kind service_partner globally (not just ones this
+// hotel's own restaurants already link to -- a partner org has to exist
+// here BEFORE anyone can link it from a restaurant's own "Gestisci" panel,
+// same reasoning as Transfer's listTaxiCompanies, which this now mirrors),
+// each annotated with which of THIS hotel's restaurants (if any) link to
+// it and the account(s) already created for it. Three round trips
+// (every restaurant-kind partner, then this hotel's own restaurant links,
+// then service_partner_users for every partner) rather than one deep
+// nested select: PostgREST embedding a many-to-many through restaurants
+// would only ever return partners this hotel already links to, which is
+// exactly the gap this function exists to close.
 export async function listServicePartnersForHotel(client: SupabaseClient, hotelId: string): Promise<ServicePartnerWithContext[]> {
-  const { data: restaurantRows, error: restaurantError } = await client
-    .from('restaurants')
-    .select('name, partner_id, service_partners(id, kind, name, notes)')
-    .eq('hotel_id', hotelId)
-    .not('partner_id', 'is', null)
+  const [{ data: partnerRows, error: partnerError }, { data: restaurantRows, error: restaurantError }] = await Promise.all([
+    client.from('service_partners').select('id, kind, name, notes').eq('kind', 'restaurant').order('name'),
+    client.from('restaurants').select('name, partner_id').eq('hotel_id', hotelId).not('partner_id', 'is', null),
+  ])
+  if (partnerError) throw partnerError
   if (restaurantError) throw restaurantError
 
   const byPartnerId = new Map<string, ServicePartnerWithContext>()
-  for (const row of (restaurantRows ?? []) as unknown as { name: string; partner_id: string; service_partners: ServicePartner | null }[]) {
-    if (!row.service_partners) continue
-    const existing = byPartnerId.get(row.partner_id)
-    if (existing) {
-      existing.restaurantNames.push(row.name)
-    } else {
-      byPartnerId.set(row.partner_id, { ...row.service_partners, restaurantNames: [row.name], users: [] })
-    }
+  for (const partner of (partnerRows ?? []) as ServicePartner[]) {
+    byPartnerId.set(partner.id, { ...partner, restaurantNames: [], users: [] })
+  }
+  for (const row of (restaurantRows ?? []) as unknown as { name: string; partner_id: string }[]) {
+    byPartnerId.get(row.partner_id)?.restaurantNames.push(row.name)
   }
   if (byPartnerId.size === 0) return []
 
