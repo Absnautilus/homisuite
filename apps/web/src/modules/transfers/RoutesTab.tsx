@@ -5,7 +5,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { Switch } from '../../components/Switch'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { createRoute, deleteRoute, EMPTY_PRICE_TIERS, listRoutes, restoreRoute, subscribeToRoutes, updateRoute, type RouteInput } from './api'
+import { createRoute, deleteRoute, EMPTY_PRICE_TIERS, listActiveTaxiCompaniesForHotel, listRoutes, restoreRoute, subscribeToRoutes, updateRoute, type ActiveTaxiCompany, type RouteInput } from './api'
 import { TRANSFER_PAX_BANDS, TRANSFER_POINT_CATEGORY_LABELS } from './types'
 import type { TransferCommissionBasis, TransferCommissionType, TransferPriceTiers, TransferRoute } from './types'
 import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS } from '../dining/types'
@@ -18,6 +18,7 @@ interface RoutesTabProps {
 
 export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
   const [routes, setRoutes] = useState<TransferRoute[]>([])
+  const [activeCompanies, setActiveCompanies] = useState<ActiveTaxiCompany[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<TransferRoute | 'new' | null>(null)
@@ -27,7 +28,12 @@ export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
   const load = useCallback(async () => {
     try {
       setError(null)
-      setRoutes(await listRoutes(supabase, hotelId))
+      const [nextRoutes, nextActiveCompanies] = await Promise.all([
+        listRoutes(supabase, hotelId),
+        listActiveTaxiCompaniesForHotel(supabase, hotelId),
+      ])
+      setRoutes(nextRoutes)
+      setActiveCompanies(nextActiveCompanies)
     } catch (cause) {
       setError(readableTransfersError(cause))
     } finally {
@@ -110,6 +116,7 @@ export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
         onRefresh={load}
         onDelete={onDelete}
         hotelId={hotelId}
+        activeCompanies={activeCompanies}
       />
       {confirmDialog}
     </section>
@@ -161,13 +168,14 @@ function PriceGrid({ tiers, onChange }: { tiers: TransferPriceTiers; onChange: (
   )
 }
 
-function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
+function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, activeCompanies }: {
   route: TransferRoute | 'new' | null
   hotelId: string
   onClose: () => void
   onSaved: () => Promise<void>
   onRefresh: () => Promise<void>
   onDelete: (route: TransferRoute) => Promise<void>
+  activeCompanies: ActiveTaxiCompany[]
 }) {
   const pushUndo = useUndo()
   const [saving, setSaving] = useState(false)
@@ -179,6 +187,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
   const [commissionType, setCommissionType] = useState<TransferCommissionType | ''>('')
   const [commissionBasis, setCommissionBasis] = useState<TransferCommissionBasis>('total')
   const [commissionRate, setCommissionRate] = useState('')
+  const [defaultTaxiCompanyId, setDefaultTaxiCompanyId] = useState('')
   const existing = route && route !== 'new' ? route : null
 
   useEffect(() => {
@@ -192,6 +201,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
     setCommissionType(existing?.commission_type ?? '')
     setCommissionBasis(existing?.commission_basis ?? 'total')
     setCommissionRate(existing?.commission_rate != null ? String(existing.commission_rate) : '')
+    setDefaultTaxiCompanyId(existing?.default_taxi_company_id ?? '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route])
 
@@ -214,6 +224,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
         commission_type: commissionType || null,
         commission_basis: commissionType ? commissionBasis : null,
         commission_rate: commissionType && commissionRate !== '' ? Number(commissionRate) : null,
+        default_taxi_company_id: defaultTaxiCompanyId || null,
       }
       if (existing) {
         await updateRoute(supabase, existing.id, base)
@@ -233,6 +244,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
               commission_type: existing.commission_type,
               commission_basis: existing.commission_basis,
               commission_rate: existing.commission_rate,
+              default_taxi_company_id: existing.default_taxi_company_id,
             })
             await onRefresh()
           },
@@ -277,6 +289,14 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete }: {
         </label>
         <label className="form-field"><span>Costo per bagaglio extra (€)</span>
           <input type="number" min={0} step="0.01" value={extraBagPrice} onChange={(e) => setExtraBagPrice(e.target.value)} placeholder="Es. 10" />
+        </label>
+
+        <label className="form-field span2"><span>Compagnia taxi predefinita (facoltativa)</span>
+          <Select id="route-default-taxi-company" name="default_taxi_company_id" value={defaultTaxiCompanyId} onChange={setDefaultTaxiCompanyId}>
+            <option value="">— Nessuna: assegnazione manuale all'accettazione —</option>
+            {activeCompanies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+          </Select>
+          <small>Se impostata, ogni richiesta su questa tratta viene assegnata automaticamente a questa compagnia quando viene accettata.</small>
         </label>
 
         <div className="form-field span2">

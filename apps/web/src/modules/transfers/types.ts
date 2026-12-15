@@ -43,6 +43,12 @@ export interface TransferRoute {
   commission_type: TransferCommissionType | null
   commission_basis: TransferCommissionBasis | null
   commission_rate: number | null
+  // A request on this route is auto-assigned to this company on acceptance
+  // (if it's still one of the hotel's active companies) instead of staying
+  // unassigned for staff to pick manually -- see TransfersTab's own picker
+  // for the fallback. Null means no default, same manual-pick behavior as
+  // before this field existed.
+  default_taxi_company_id: string | null
   active: boolean
   sort_order: number
   created_at: string
