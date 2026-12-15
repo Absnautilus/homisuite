@@ -49,7 +49,7 @@ export function MinimalTopBar({ profile, simpleModeToggle = false }: { profile: 
           before. Homisuite's own accent, not a day-to-day control, so it
           reads as identity rather than another button to tap. */}
       <div className="flex h-14 shrink-0 items-center gap-2.5 bg-accent px-4 sm:px-5">
-        <LogoMark className="h-5 w-5 shrink-0 text-white" mouthColor="var(--accent)" />
+        <LogoMark className="h-5 w-5 shrink-0 text-white" />
         <span className="truncate text-[15px] font-bold text-white">{hotelName}</span>
       </div>
       <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">

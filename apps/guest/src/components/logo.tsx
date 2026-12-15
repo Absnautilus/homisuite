@@ -1,9 +1,8 @@
-export function LogoMark({ className, mouthColor = '#1e1b2e' }: { className?: string; mouthColor?: string }) {
+export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
-      <path d="M24 10c-7.2 0-13 5.8-13 13v6l-3 4h32l-3-4v-6c0-7.2-5.8-13-13-13Z" fill="currentColor" />
-      <circle cx="24" cy="8" r="2.4" fill="currentColor" />
-      <path d="M19 36a5 5 0 0 0 10 0" stroke={mouthColor} strokeWidth="3" strokeLinecap="round" />
+    <svg viewBox="41 14 106 126" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
+      <path fill="currentColor" d="M41 14H75V61C88 53 102 52 114 57C134 64 147 82 147 100V110H107V77.68C85.009 81.48 69 100.739 69 124V140H41Z"/>
+      <path fill="#d9b3f2" d="M107 78C124 74 142 84 147 100V140H107Z"/>
     </svg>
   )
 }
