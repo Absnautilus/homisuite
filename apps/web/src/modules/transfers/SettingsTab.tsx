@@ -6,8 +6,8 @@ import { createServicePartnerUserCredentials, setServicePartnerUserActive } from
 import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS } from '../dining/types'
 import type { CommissionBasis, CommissionType, ServicePartnerUser } from '../dining/types'
 import {
-  createTaxiCompany, getPrimaryTaxiCompanyId, getTaxiCompanyTerms, listTaxiCompanies,
-  saveTaxiCompanyTerms, setPrimaryTaxiCompany, type TaxiCompanyOption, type TaxiCompanyTerms,
+  createTaxiCompany, listActiveTaxiCompaniesForHotel, listTaxiCompanies, saveTaxiCompanyTerms,
+  setTaxiCompanyLinkActive, type ActiveTaxiCompany, type TaxiCompanyOption, type TaxiCompanyTerms,
 } from './api'
 import { readableTransfersError } from './readableTransfersError'
 
@@ -16,24 +16,23 @@ interface SettingsTabProps {
   canManage: boolean
 }
 
-const EMPTY_TERMS: TaxiCompanyTerms = { commission_rate: null, commission_type: 'percentage', commission_basis: 'per_guest', booking_notes: null }
 const EMPTY_USER_FORM = { fullName: '', email: '', password: '' }
 
-// Unlike Dining's/Experiences' PartnerAccountsSection (one hotel can link
-// to several partners, one per listing), a hotel has exactly ONE taxi
-// company -- hotels.primary_taxi_company_id. So this tab is a single
-// picker + a single terms form + a single account list, not a `.map()`
-// over several partners.
+// A hotel can have several taxi companies active at once now (the old
+// "exactly one" model via hotels.primary_taxi_company_id was a deliberate
+// stopgap -- see the migration that replaced it) -- same per-partner
+// `.map()` shape Dining's/Experiences' own PartnerAccountsSection already
+// use, just with the commercial-terms form folded into each company's own
+// block instead of living separately.
 export function SettingsTab({ hotelId, canManage }: SettingsTabProps) {
-  const [companies, setCompanies] = useState<TaxiCompanyOption[] | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [terms, setTerms] = useState<TaxiCompanyTerms>(EMPTY_TERMS)
-  const [users, setUsers] = useState<ServicePartnerUser[]>([])
+  const [active, setActive] = useState<ActiveTaxiCompany[] | null>(null)
+  const [allCompanies, setAllCompanies] = useState<TaxiCompanyOption[]>([])
+  const [usersByCompany, setUsersByCompany] = useState<Record<string, ServicePartnerUser[]>>({})
   const [error, setError] = useState<string | null>(null)
-  const [savingTerms, setSavingTerms] = useState(false)
   const [newCompanyName, setNewCompanyName] = useState('')
-  const [creatingCompany, setCreatingCompany] = useState(false)
-  const [creatingUser, setCreatingUser] = useState(false)
+  const [addingExistingId, setAddingExistingId] = useState('')
+  const [addingCompany, setAddingCompany] = useState(false)
+  const [creatingUserFor, setCreatingUserFor] = useState<string | null>(null)
   const [userForm, setUserForm] = useState(EMPTY_USER_FORM)
   const [userCreating, setUserCreating] = useState(false)
   const [userError, setUserError] = useState<string | null>(null)
@@ -42,23 +41,27 @@ export function SettingsTab({ hotelId, canManage }: SettingsTabProps) {
   const load = useCallback(async () => {
     try {
       setError(null)
-      const [companyList, primaryId] = await Promise.all([
+      const [activeList, companyList] = await Promise.all([
+        listActiveTaxiCompaniesForHotel(supabase, hotelId),
         listTaxiCompanies(supabase),
-        getPrimaryTaxiCompanyId(supabase, hotelId),
       ])
-      setCompanies(companyList)
-      setSelectedId(primaryId)
-      if (primaryId) {
-        const [termsRow, { data: userRows, error: usersError }] = await Promise.all([
-          getTaxiCompanyTerms(supabase, primaryId, hotelId),
-          supabase.from('service_partner_users').select('id, full_name, active, created_at').eq('service_partner_id', primaryId).order('created_at'),
-        ])
+      setActive(activeList)
+      setAllCompanies(companyList)
+      if (activeList.length > 0) {
+        const { data: userRows, error: usersError } = await supabase
+          .from('service_partner_users')
+          .select('id, full_name, active, created_at, service_partner_id')
+          .in('service_partner_id', activeList.map((c) => c.id))
+          .order('created_at')
         if (usersError) throw usersError
-        setTerms(termsRow ?? EMPTY_TERMS)
-        setUsers((userRows ?? []) as ServicePartnerUser[])
+        const grouped: Record<string, ServicePartnerUser[]> = {}
+        for (const row of (userRows ?? []) as Array<ServicePartnerUser & { service_partner_id: string }>) {
+          grouped[row.service_partner_id] ??= []
+          grouped[row.service_partner_id].push(row)
+        }
+        setUsersByCompany(grouped)
       } else {
-        setTerms(EMPTY_TERMS)
-        setUsers([])
+        setUsersByCompany({})
       }
     } catch (cause) {
       setError(readableTransfersError(cause))
@@ -67,73 +70,85 @@ export function SettingsTab({ hotelId, canManage }: SettingsTabProps) {
 
   useEffect(() => { void load() }, [load])
 
-  async function pickCompany(id: string) {
-    const previous = selectedId
+  const unlinkedCompanies = allCompanies.filter((c) => !active?.some((a) => a.id === c.id))
+
+  async function addExisting(id: string) {
+    if (!id) return
     try {
       setError(null)
-      await setPrimaryTaxiCompany(supabase, hotelId, id || null)
+      await setTaxiCompanyLinkActive(supabase, hotelId, id, true)
+      setAddingExistingId('')
       await load()
-      pushUndo({
-        message: 'Compagnia taxi aggiornata.',
-        undo: async () => {
-          await setPrimaryTaxiCompany(supabase, hotelId, previous)
-          await load()
-        },
-      })
     } catch (cause) {
       setError(readableTransfersError(cause))
     }
   }
 
-  async function createAndPick(event: FormEvent<HTMLFormElement>) {
+  async function createAndAdd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const name = newCompanyName.trim()
     if (!name) return
-    setCreatingCompany(true)
+    setAddingCompany(true)
     setError(null)
     try {
       const created = await createTaxiCompany(supabase, name)
-      await setPrimaryTaxiCompany(supabase, hotelId, created.id)
+      await setTaxiCompanyLinkActive(supabase, hotelId, created.id, true)
       setNewCompanyName('')
       await load()
     } catch (cause) {
       setError(readableTransfersError(cause))
     } finally {
-      setCreatingCompany(false)
+      setAddingCompany(false)
     }
   }
 
-  async function submitTerms(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!selectedId) return
-    const previous = terms
-    setSavingTerms(true)
-    setError(null)
+  async function removeCompany(company: ActiveTaxiCompany) {
     try {
-      await saveTaxiCompanyTerms(supabase, selectedId, hotelId, terms)
+      setError(null)
+      await setTaxiCompanyLinkActive(supabase, hotelId, company.id, false)
       await load()
       pushUndo({
-        message: 'Accordo commerciale aggiornato.',
+        message: `${company.name} rimossa.`,
         undo: async () => {
-          await saveTaxiCompanyTerms(supabase, selectedId, hotelId, previous)
+          await setTaxiCompanyLinkActive(supabase, hotelId, company.id, true)
           await load()
         },
       })
     } catch (cause) {
       setError(readableTransfersError(cause))
-    } finally {
-      setSavingTerms(false)
     }
   }
 
-  async function submitNewUser(event: FormEvent<HTMLFormElement>) {
+  async function submitTerms(event: FormEvent<HTMLFormElement>, company: ActiveTaxiCompany) {
     event.preventDefault()
-    if (!selectedId) return
+    const previous = company.terms
+    setError(null)
+    try {
+      await saveTaxiCompanyTerms(supabase, company.id, hotelId, company.terms)
+      await load()
+      pushUndo({
+        message: `Accordo commerciale di ${company.name} aggiornato.`,
+        undo: async () => {
+          await saveTaxiCompanyTerms(supabase, company.id, hotelId, previous)
+          await load()
+        },
+      })
+    } catch (cause) {
+      setError(readableTransfersError(cause))
+    }
+  }
+
+  function updateTermsDraft(companyId: string, patch: Partial<TaxiCompanyTerms>) {
+    setActive((prev) => prev?.map((c) => (c.id === companyId ? { ...c, terms: { ...c.terms, ...patch } } : c)) ?? null)
+  }
+
+  async function submitNewUser(event: FormEvent<HTMLFormElement>, companyId: string) {
+    event.preventDefault()
     setUserCreating(true)
     setUserError(null)
     try {
-      await createServicePartnerUserCredentials(supabase, selectedId, userForm.fullName.trim(), userForm.email.trim(), userForm.password)
-      setCreatingUser(false)
+      await createServicePartnerUserCredentials(supabase, companyId, userForm.fullName.trim(), userForm.email.trim(), userForm.password)
+      setCreatingUserFor(null)
       setUserForm(EMPTY_USER_FORM)
       await load()
     } catch (cause) {
@@ -167,110 +182,112 @@ export function SettingsTab({ hotelId, canManage }: SettingsTabProps) {
 
       <section className="shell-card">
         <div className="section-heading" style={{ padding: '16px 20px 0' }}>
-          <h2>Compagnia taxi</h2>
-          <p>La compagnia che riceve e gestisce le richieste di transfer di questa struttura.</p>
+          <h2>Compagnie taxi</h2>
+          <p>Le compagnie attive contemporaneamente per questa struttura, tra cui scegliere a chi assegnare ogni transfer.</p>
         </div>
         <div style={{ padding: '16px 20px 20px', display: 'grid', gap: 16 }}>
-          {companies === null ? (
+          {active === null ? (
             <p className="muted">Caricamento…</p>
-          ) : (
-            <label className="form-field"><span>Compagnia attuale</span>
-              <Select id="taxi-company-picker" name="taxi_company" value={selectedId ?? ''} onChange={(v) => void pickCompany(v)} disabled={!canManage}>
-                <option value="">— Nessuna —</option>
-                {companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
-              </Select>
-            </label>
-          )}
+          ) : active.length === 0 ? (
+            <p className="muted">Nessuna compagnia attiva. Aggiungine una qui sotto.</p>
+          ) : null}
+
           {canManage ? (
-            <form onSubmit={createAndPick} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-              <label className="form-field" style={{ flex: 1, margin: 0 }}><span>Nuova compagnia</span>
-                <input value={newCompanyName} onChange={(e) => setNewCompanyName(e.target.value)} placeholder="Nome compagnia taxi" maxLength={120} />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+              <label className="form-field" style={{ flex: '1 1 220px', margin: 0 }}><span>Aggiungi compagnia esistente</span>
+                <Select id="taxi-company-add-existing" name="taxi_company_add" value={addingExistingId} onChange={(v) => void addExisting(v)} disabled={unlinkedCompanies.length === 0}>
+                  <option value="">{unlinkedCompanies.length === 0 ? '— Nessun\'altra compagnia —' : '— Scegli —'}</option>
+                  {unlinkedCompanies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+                </Select>
               </label>
-              <Button type="submit" variant="secondary" disabled={creatingCompany || !newCompanyName.trim()}>{creatingCompany ? 'Creazione…' : 'Crea e seleziona'}</Button>
-            </form>
+              <form onSubmit={createAndAdd} style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flex: '1 1 260px' }}>
+                <label className="form-field" style={{ flex: 1, margin: 0 }}><span>Nuova compagnia</span>
+                  <input value={newCompanyName} onChange={(e) => setNewCompanyName(e.target.value)} placeholder="Nome compagnia taxi" maxLength={120} />
+                </label>
+                <Button type="submit" variant="secondary" disabled={addingCompany || !newCompanyName.trim()}>{addingCompany ? 'Creazione…' : 'Crea e aggiungi'}</Button>
+              </form>
+            </div>
           ) : null}
         </div>
       </section>
 
-      {selectedId ? (
-        <>
-          <section className="shell-card">
-            <div className="section-heading" style={{ padding: '16px 20px 0' }}>
-              <h2>Accordo commerciale</h2>
-              <p>La provvigione concordata con questa compagnia taxi.</p>
-            </div>
-            <form onSubmit={submitTerms} style={{ padding: '16px 20px 20px', display: 'grid', gap: 16 }}>
-              <div className="dining-field-grid">
-                <label className="form-field"><span>Tipo provvigione</span>
-                  <Select id="transfer-commission-type" name="commission_type" value={terms.commission_type} onChange={(v) => setTerms((t) => ({ ...t, commission_type: v as CommissionType }))} disabled={!canManage}>
-                    {Object.entries(COMMISSION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </Select>
-                </label>
-                <label className="form-field"><span>Calcolata</span>
-                  <Select id="transfer-commission-basis" name="commission_basis" value={terms.commission_basis} onChange={(v) => setTerms((t) => ({ ...t, commission_basis: v as CommissionBasis }))} disabled={!canManage}>
-                    {Object.entries(COMMISSION_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </Select>
-                </label>
-                <label className="form-field">
-                  <span>Provvigione {terms.commission_type === 'percentage' ? '(%)' : '(€)'}</span>
-                  <input
-                    type="number" min={0} max={terms.commission_type === 'percentage' ? 100 : undefined} step="0.01"
-                    value={terms.commission_rate ?? ''}
-                    onChange={(e) => setTerms((t) => ({ ...t, commission_rate: e.target.value ? Number(e.target.value) : null }))}
-                    disabled={!canManage}
-                  />
-                </label>
-                <label className="form-field span2"><span>Note</span>
-                  <textarea rows={2} maxLength={500} value={terms.booking_notes ?? ''} onChange={(e) => setTerms((t) => ({ ...t, booking_notes: e.target.value || null }))} disabled={!canManage} />
-                </label>
-              </div>
-              {canManage ? <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button type="submit" variant="primary" disabled={savingTerms}>{savingTerms ? 'Salvataggio…' : 'Salva'}</Button></div> : null}
-            </form>
-          </section>
+      {(active ?? []).map((company) => (
+        <section className="shell-card" key={company.id}>
+          <div className="section-heading" style={{ padding: '16px 20px 0' }}>
+            <h2>{company.name}</h2>
+            {canManage ? (
+              <Button variant="ghost" size="sm" onClick={() => void removeCompany(company)}>Rimuovi</Button>
+            ) : null}
+          </div>
 
-          <section className="shell-card">
-            <div className="section-heading" style={{ padding: '16px 20px 0' }}>
-              <h2>Account partner</h2>
-              <p>Gli account con cui lo staff della compagnia taxi accede a Homisuite Partner per gestire i transfer.</p>
+          <form onSubmit={(e) => void submitTerms(e, company)} style={{ padding: '16px 20px 20px', display: 'grid', gap: 16 }}>
+            <div className="dining-field-grid">
+              <label className="form-field"><span>Tipo provvigione</span>
+                <Select id={`transfer-commission-type-${company.id}`} name="commission_type" value={company.terms.commission_type} onChange={(v) => updateTermsDraft(company.id, { commission_type: v as CommissionType })} disabled={!canManage}>
+                  {Object.entries(COMMISSION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </Select>
+              </label>
+              <label className="form-field"><span>Calcolata</span>
+                <Select id={`transfer-commission-basis-${company.id}`} name="commission_basis" value={company.terms.commission_basis} onChange={(v) => updateTermsDraft(company.id, { commission_basis: v as CommissionBasis })} disabled={!canManage}>
+                  {Object.entries(COMMISSION_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </Select>
+              </label>
+              <label className="form-field">
+                <span>Provvigione {company.terms.commission_type === 'percentage' ? '(%)' : '(€)'}</span>
+                <input
+                  type="number" min={0} max={company.terms.commission_type === 'percentage' ? 100 : undefined} step="0.01"
+                  value={company.terms.commission_rate ?? ''}
+                  onChange={(e) => updateTermsDraft(company.id, { commission_rate: e.target.value ? Number(e.target.value) : null })}
+                  disabled={!canManage}
+                />
+              </label>
+              <label className="form-field span2"><span>Note</span>
+                <textarea rows={2} maxLength={500} value={company.terms.booking_notes ?? ''} onChange={(e) => updateTermsDraft(company.id, { booking_notes: e.target.value || null })} disabled={!canManage} />
+              </label>
             </div>
-            <div style={{ padding: '16px 20px 20px', display: 'grid', gap: 12 }}>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
-                {users.length === 0 ? (
-                  <li className="muted">Nessun account creato.</li>
-                ) : (
-                  users.map((user) => (
-                    <li key={user.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <span>{user.full_name}{!user.active ? ' · disattivato' : ''}</span>
-                      {canManage ? (
-                        <Button variant="secondary" size="sm" onClick={() => void toggleUserActive(user)}>
-                          {user.active ? 'Disattiva' : 'Riattiva'}
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))
-                )}
-              </ul>
+            {canManage ? <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Button type="submit" variant="primary">Salva</Button></div> : null}
+          </form>
 
-              {canManage ? (
-                creatingUser ? (
-                  <form onSubmit={submitNewUser} style={{ display: 'grid', gap: 8 }}>
-                    <input required placeholder="Nome e cognome" value={userForm.fullName} onChange={(e) => setUserForm((f) => ({ ...f, fullName: e.target.value }))} />
-                    <input required type="email" placeholder="Email" value={userForm.email} onChange={(e) => setUserForm((f) => ({ ...f, email: e.target.value }))} />
-                    <input required type="password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={userForm.password} onChange={(e) => setUserForm((f) => ({ ...f, password: e.target.value }))} />
-                    {userError ? <p className="form-error" role="alert">{userError}</p> : null}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Button type="submit" disabled={userCreating}>{userCreating ? 'Creazione…' : 'Crea account'}</Button>
-                      <Button type="button" variant="ghost" onClick={() => setCreatingUser(false)}>Annulla</Button>
-                    </div>
-                  </form>
-                ) : (
-                  <Button variant="secondary" onClick={() => { setCreatingUser(true); setUserError(null) }}>+ Crea account</Button>
-                )
-              ) : null}
-            </div>
-          </section>
-        </>
-      ) : null}
+          <div className="section-heading" style={{ padding: '0 20px' }}>
+            <h3 style={{ fontSize: 14 }}>Account partner</h3>
+          </div>
+          <div style={{ padding: '10px 20px 20px', display: 'grid', gap: 12 }}>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+              {(usersByCompany[company.id] ?? []).length === 0 ? (
+                <li className="muted">Nessun account creato.</li>
+              ) : (
+                usersByCompany[company.id].map((user) => (
+                  <li key={user.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span>{user.full_name}{!user.active ? ' · disattivato' : ''}</span>
+                    {canManage ? (
+                      <Button variant="secondary" size="sm" onClick={() => void toggleUserActive(user)}>
+                        {user.active ? 'Disattiva' : 'Riattiva'}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))
+              )}
+            </ul>
+
+            {canManage ? (
+              creatingUserFor === company.id ? (
+                <form onSubmit={(e) => void submitNewUser(e, company.id)} style={{ display: 'grid', gap: 8 }}>
+                  <input required autoComplete="off" placeholder="Nome e cognome" value={userForm.fullName} onChange={(e) => setUserForm((f) => ({ ...f, fullName: e.target.value }))} />
+                  <input required type="email" autoComplete="off" placeholder="Email" value={userForm.email} onChange={(e) => setUserForm((f) => ({ ...f, email: e.target.value }))} />
+                  <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={userForm.password} onChange={(e) => setUserForm((f) => ({ ...f, password: e.target.value }))} />
+                  {userError ? <p className="form-error" role="alert">{userError}</p> : null}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button type="submit" disabled={userCreating}>{userCreating ? 'Creazione…' : 'Crea account'}</Button>
+                    <Button type="button" variant="ghost" onClick={() => setCreatingUserFor(null)}>Annulla</Button>
+                  </div>
+                </form>
+              ) : (
+                <Button variant="secondary" onClick={() => { setCreatingUserFor(company.id); setUserForm(EMPTY_USER_FORM); setUserError(null) }}>+ Crea account</Button>
+              )
+            ) : null}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }

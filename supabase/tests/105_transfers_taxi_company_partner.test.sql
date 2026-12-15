@@ -9,15 +9,18 @@
 -- now accepting experiences.manage/transfers.manage, not just
 -- dining.manage (with a regression check that dining.manage alone still
 -- works); set_primary_taxi_company's own permission/kind guards;
--- accept_transfer_request auto-stamping transfers.taxi_company_id from a
--- hotel's primary_taxi_company_id (and leaving it null when the hotel has
--- none, preserving step 1's behavior); partner_respond_to_transfer's
+-- accept_transfer_request leaving transfers.taxi_company_id unassigned
+-- regardless of the hotel's primary_taxi_company_id (20261214203500
+-- retired that auto-stamp in favor of several simultaneously-active
+-- companies -- see that migration's own header) and
+-- assign_transfer_taxi_company picking one manually afterward;
+-- partner_respond_to_transfer's
 -- guarded status transition (invalid status, cross-partner isolation,
 -- already-decided); and the new transfers_partner_read/hotels_partner_read
 -- read-side isolation between two unrelated taxi companies.
 begin;
 create extension if not exists pgtap;
-select plan(27);
+select plan(30);
 
 insert into hotels (id, name, timezone, active) values
   ('00000105-0000-0000-0000-00000000ff01', 'Hotel Transfer QA Uno', 'Europe/Rome', true),
@@ -87,6 +90,13 @@ insert into auth.users (id) values
 insert into service_partner_users (id, auth_user_id, service_partner_id, full_name, active) values
   ('00000105-0000-0000-0000-00000000f001', '00000105-0000-0000-0000-00000000a010', '00000105-0000-0000-0000-00000000bb01', 'Partner Uno', true),
   ('00000105-0000-0000-0000-00000000f002', '00000105-0000-0000-0000-00000000a011', '00000105-0000-0000-0000-00000000bb02', 'Partner Due', true);
+
+-- TC1 is an active company for H1 (20261214203500's replacement for a
+-- single primary_taxi_company_id) -- needed for assign_transfer_taxi_company
+-- to accept it below; TC2 is deliberately NOT linked to H1, used later to
+-- confirm assignment rejects a company the hotel doesn't currently use.
+insert into service_partner_terms (service_partner_id, hotel_id, active) values
+  ('00000105-0000-0000-0000-00000000bb01', '00000105-0000-0000-0000-00000000ff01', true);
 
 create temp table test_ids (label text, id uuid);
 grant select, insert on test_ids to authenticated, anon;
@@ -191,13 +201,31 @@ insert into test_ids select 'xfer_h2', id from transfers where request_id = (sel
 
 select is(
   (select taxi_company_id from transfers where id = (select id from test_ids where label = 'xfer_h1')),
-  '00000105-0000-0000-0000-00000000bb01'::uuid,
-  'the H1 transfer was auto-stamped with the hotel''s primary taxi company'
+  null::uuid,
+  'the H1 transfer starts unassigned too -- accept_transfer_request no longer reads primary_taxi_company_id'
 );
 select is(
   (select taxi_company_id from transfers where id = (select id from test_ids where label = 'xfer_h2')),
   null::uuid,
-  'the H2 transfer stays unassigned (no primary taxi company set) -- step 1 behavior preserved'
+  'the H2 transfer stays unassigned (no active taxi company linked) -- step 1 behavior preserved'
+);
+
+-- assign_transfer_taxi_company: the manual "step 4" pick this migration adds.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000105-0000-0000-0000-000000000a05';
+select throws_ok(
+  $$ select assign_transfer_taxi_company((select id from test_ids where label = 'xfer_h1'), '00000105-0000-0000-0000-00000000bb02') $$,
+  '22023', null, 'TC2 is rejected -- it has no active service_partner_terms row for H1'
+);
+select lives_ok(
+  $$ select assign_transfer_taxi_company((select id from test_ids where label = 'xfer_h1'), '00000105-0000-0000-0000-00000000bb01') $$,
+  'TC1 is accepted -- it does have an active row for H1'
+);
+reset role;
+select is(
+  (select taxi_company_id from transfers where id = (select id from test_ids where label = 'xfer_h1')),
+  '00000105-0000-0000-0000-00000000bb01'::uuid,
+  'the H1 transfer now carries TC1 after the manual assignment'
 );
 
 -- partner_respond_to_transfer + partner-side read, keyed off TC1/PU1 vs

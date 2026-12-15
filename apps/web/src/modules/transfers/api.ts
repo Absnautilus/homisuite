@@ -363,6 +363,9 @@ export async function createTaxiCompany(client: SupabaseClient, name: string): P
   return data as TaxiCompanyOption
 }
 
+// Superseded by listActiveTaxiCompaniesForHotel/assignTaxiCompany below (a
+// hotel can have several active companies now, not one) -- left unused
+// rather than removed, see the migration's own header for why.
 export async function getPrimaryTaxiCompanyId(client: SupabaseClient, hotelId: string): Promise<string | null> {
   const { data, error } = await client.rpc('get_primary_taxi_company', { p_hotel_id: hotelId })
   if (error) throw error
@@ -381,6 +384,43 @@ export interface TaxiCompanyTerms {
   booking_notes: string | null
 }
 
+export interface ActiveTaxiCompany extends TaxiCompanyOption {
+  terms: TaxiCompanyTerms
+}
+
+// Every taxi company this hotel currently has an active commercial
+// relationship with -- "active" per service_partner_terms.active, not just
+// "has ever had terms saved" (a hotel that stopped using one keeps its
+// terms row, toggled off, instead of losing the history).
+export async function listActiveTaxiCompaniesForHotel(client: SupabaseClient, hotelId: string): Promise<ActiveTaxiCompany[]> {
+  const { data, error } = await client
+    .from('service_partner_terms')
+    .select('service_partner_id, commission_rate, commission_type, commission_basis, booking_notes, service_partners!inner(id, name, kind)')
+    .eq('hotel_id', hotelId)
+    .eq('active', true)
+    .eq('service_partners.kind', 'taxi_company')
+  if (error) throw error
+  return (data as unknown as Array<{
+    service_partner_id: string
+    commission_rate: number | null
+    commission_type: 'percentage' | 'fixed_amount'
+    commission_basis: 'per_guest' | 'total'
+    booking_notes: string | null
+    service_partners: { id: string; name: string; kind: string }
+  }>)
+    .map((row) => ({
+      id: row.service_partner_id,
+      name: row.service_partners.name,
+      terms: {
+        commission_rate: row.commission_rate,
+        commission_type: row.commission_type,
+        commission_basis: row.commission_basis,
+        booking_notes: row.booking_notes,
+      },
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export async function getTaxiCompanyTerms(client: SupabaseClient, taxiCompanyId: string, hotelId: string): Promise<TaxiCompanyTerms | null> {
   const { data, error } = await client
     .from('service_partner_terms')
@@ -396,5 +436,29 @@ export async function saveTaxiCompanyTerms(client: SupabaseClient, taxiCompanyId
   const { error } = await client
     .from('service_partner_terms')
     .upsert({ service_partner_id: taxiCompanyId, hotel_id: hotelId, ...terms }, { onConflict: 'service_partner_id,hotel_id' })
+  if (error) throw error
+}
+
+// Links (active: true) or unlinks (active: false) a taxi company from this
+// hotel. Upserts rather than a plain update because linking a brand-new
+// company has no existing service_partner_terms row to update yet -- the
+// commission fields default to "none configured" (null/percentage/total),
+// left for staff to fill in from the terms form same as before.
+export async function setTaxiCompanyLinkActive(client: SupabaseClient, hotelId: string, taxiCompanyId: string, active: boolean): Promise<void> {
+  const { error } = await client
+    .from('service_partner_terms')
+    .upsert(
+      { service_partner_id: taxiCompanyId, hotel_id: hotelId, active },
+      { onConflict: 'service_partner_id,hotel_id', ignoreDuplicates: false },
+    )
+  if (error) throw error
+}
+
+// Assigns, reassigns, or (with null) unassigns which of the hotel's active
+// companies handles a transfer -- assign_transfer_taxi_company itself
+// re-checks the company is actually active for this hotel server-side, so
+// a stale client-side list can't route a transfer to a dropped company.
+export async function assignTaxiCompany(client: SupabaseClient, transferId: string, taxiCompanyId: string | null): Promise<void> {
+  const { error } = await client.rpc('assign_transfer_taxi_company', { p_transfer_id: transferId, p_taxi_company_id: taxiCompanyId })
   if (error) throw error
 }

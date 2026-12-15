@@ -3,7 +3,11 @@ import { Button, DatePicker, Modal, TimePicker, useUndo } from '@homisuite/ui'
 import { Pencil, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { estimateCommission, listGenericTermsByTaxiCompany, listTransfers, subscribeToTransfers, updateTransferFields, type GenericCommissionTerms, type TransferFieldsInput, type TransferRow } from './api'
+import {
+  assignTaxiCompany, estimateCommission, listActiveTaxiCompaniesForHotel, listGenericTermsByTaxiCompany,
+  listTransfers, subscribeToTransfers, updateTransferFields,
+  type ActiveTaxiCompany, type GenericCommissionTerms, type TransferFieldsInput, type TransferRow,
+} from './api'
 import { DIAL_CODES, joinPhone, splitPhone } from './dialCodes'
 import { CountryFlag } from './CountryFlag'
 import { TRANSFER_STATUS_LABELS } from './types'
@@ -17,17 +21,23 @@ interface TransfersTabProps {
 export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   const [transfers, setTransfers] = useState<TransferRow[]>([])
   const [genericTerms, setGenericTerms] = useState<Map<string, GenericCommissionTerms>>(new Map())
+  const [activeCompanies, setActiveCompanies] = useState<ActiveTaxiCompany[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [editing, setEditing] = useState<TransferRow | null>(null)
+  const [assigning, setAssigning] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
       setError(null)
-      const nextTransfers = await listTransfers(supabase, hotelId)
+      const [nextTransfers, nextActiveCompanies] = await Promise.all([
+        listTransfers(supabase, hotelId),
+        listActiveTaxiCompaniesForHotel(supabase, hotelId),
+      ])
       setTransfers(nextTransfers)
+      setActiveCompanies(nextActiveCompanies)
       const taxiCompanyIds = nextTransfers.map((t) => t.taxi_company_id).filter((id): id is string => Boolean(id))
       setGenericTerms(await listGenericTermsByTaxiCompany(supabase, hotelId, taxiCompanyIds))
     } catch (cause) {
@@ -38,6 +48,23 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   }, [hotelId])
 
   useEffect(() => { void load() }, [load])
+
+  // Reassignment allowed from any non-terminal status, not just when
+  // unassigned -- assign_transfer_taxi_company itself rejects a
+  // completed/cancelled transfer, this just avoids showing a picker that
+  // would only error on use.
+  async function onAssign(transfer: TransferRow, taxiCompanyId: string) {
+    setAssigning(transfer.id)
+    setError(null)
+    try {
+      await assignTaxiCompany(supabase, transfer.id, taxiCompanyId || null)
+      await load()
+    } catch (cause) {
+      setError(readableTransfersError(cause))
+    } finally {
+      setAssigning(null)
+    }
+  }
 
   useEffect(() => {
     return subscribeToTransfers(supabase, hotelId, () => void load())
@@ -88,7 +115,25 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                   <td>{transfer.guest_first_name} {transfer.guest_last_name}</td>
                   <td>{transfer.room_number ?? '—'}</td>
                   <td>{transfer.route_from} → {transfer.route_to}</td>
-                  <td>{transfer.taxi_company_name ?? '—'}</td>
+                  <td>
+                    {canManage && transfer.status !== 'completed' && transfer.status !== 'cancelled' ? (
+                      <Select
+                        id={`transfer-taxi-company-${transfer.id}`}
+                        name="taxi_company"
+                        value={transfer.taxi_company_id ?? ''}
+                        onChange={(v) => void onAssign(transfer, v)}
+                        disabled={assigning === transfer.id}
+                      >
+                        <option value="">— Da assegnare —</option>
+                        {transfer.taxi_company_id && !activeCompanies.some((c) => c.id === transfer.taxi_company_id) ? (
+                          <option value={transfer.taxi_company_id}>{transfer.taxi_company_name} (non più attiva)</option>
+                        ) : null}
+                        {activeCompanies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+                      </Select>
+                    ) : (
+                      transfer.taxi_company_name ?? '—'
+                    )}
+                  </td>
                   <td>{transfer.driver?.name ?? '—'}</td>
                   <td><span className={`dining-pill status-${transfer.status}`}>{TRANSFER_STATUS_LABELS[transfer.status]}</span></td>
                   <td>
