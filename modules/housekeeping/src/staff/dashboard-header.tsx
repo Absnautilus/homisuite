@@ -37,7 +37,7 @@ export function DashboardHeader({ profile, basePath = '/staff' }: DashboardHeade
     <div className="bg-background px-3 pt-3 sm:px-6 sm:pt-4">
       <div className="mx-auto flex max-w-5xl items-center gap-1 rounded-full bg-accent py-1.5 pr-2 pl-3 text-white shadow-md">
         <Link to="/staff" className="flex shrink-0 items-center gap-2 rounded-full py-1.5 pr-2 hover:opacity-80">
-          <LogoMark className="h-5 w-5 text-white" mouthColor="var(--accent)" />
+          <LogoMark className="h-5 w-5 text-white" />
           <span className="hidden font-head text-sm font-extrabold sm:inline">RoomCall</span>
         </Link>
         <div className="mx-1 hidden h-5 w-px shrink-0 bg-white/15 sm:block" />

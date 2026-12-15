@@ -43,7 +43,7 @@ export function StaffLogin() {
       <div className="w-full max-w-sm">
         <div className="rounded-lg border border-line bg-surface p-9 shadow-md">
           <div className="mx-auto mb-4 flex h-[50px] w-[50px] items-center justify-center rounded-md bg-accent text-accent-ink shadow-[0_8px_20px_-6px_var(--accent)]">
-            <LogoMark className="h-6 w-6" mouthColor="#fff" />
+            <LogoMark className="h-6 w-6" />
           </div>
           <div className="text-center text-[0.625rem] font-extrabold uppercase tracking-wider text-accent">{t('staff.login.badge')}</div>
           <h1 className="text-center font-head text-[1.1875rem] font-extrabold text-foreground">{t('staff.login.title')}</h1>
