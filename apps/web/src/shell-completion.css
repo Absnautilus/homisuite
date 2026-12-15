@@ -222,18 +222,18 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .password-field button { position: absolute; top: 50%; right: 7px; transform: translateY(-50%); width: 30px; height: 30px; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .login-help { margin: 14px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
 .login-help span { color: var(--ink-2); }
-.login-help-toggle { background: none; border: 0; padding: 0; color: var(--muted); font-size: 11px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.login-help-toggle { min-height: 44px; background: none; border: 0; padding: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .login-help-toggle:hover { color: var(--ink-2); }
 .login-help-panel { margin: 0; display: grid; gap: 8px; justify-items: center; }
-.login-help-panel p { margin: 0; color: var(--ink-2); font-size: 11px; line-height: 1.5; }
-.login-help-panel > button { background: none; border: 0; padding: 2px; color: var(--accent-text); font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.login-help-panel p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.login-help-panel > button { background: none; border: 0; padding: 2px; color: var(--accent-text); min-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .login-help-panel > button:hover { text-decoration: underline; }
 .login-help-panel > button:disabled { opacity: 0.6; cursor: wait; }
 .login-help-back { color: var(--muted) !important; font-weight: 400 !important; }
-.login-help-panel label { display: grid; gap: 4px; width: 100%; color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; text-align: left; }
+.login-help-panel label { display: grid; gap: 4px; width: 100%; color: var(--muted); font-size: 14px; font-weight: 600; text-align: left; }
 /* 16px, not 13px -- same iOS force-zoom-on-focus reasoning as .login-form
    input above. */
-.login-help-panel label input { width: 100%; height: 38px; padding: 0 10px; border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 400; text-transform: none; letter-spacing: normal; }
+.login-help-panel label input { width: 100%; height: 48px; padding: 0 10px; border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 400; text-transform: none; letter-spacing: normal; }
 .login-help-panel label input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); outline: none; }
 .drawer-account { margin-top: auto; padding-top: 16px; }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { LoginBrand } from '../components/LoginBrand'
 import { supabase } from '../core/client'
 import { PasswordField } from '../components/PasswordField'
 
@@ -45,7 +46,7 @@ export function ResetPasswordPage() {
   return (
     <main className="login-screen">
       <section className="login-card" aria-labelledby="reset-title">
-        <div className="login-brand"><img className="mark" src="/icon-192.png" alt="" width={28} height={28} /><span>Homisuite</span></div>
+        <LoginBrand />
 
         {ready === 'checking' && (
           <div className="login-copy"><p>Verifica del link in corso…</p></div>
