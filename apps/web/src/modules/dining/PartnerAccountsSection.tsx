@@ -156,9 +156,9 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
               {canManage ? (
                 creatingFor === partner.id ? (
                   <form onSubmit={(event) => void submitCreate(event, partner.id)} style={{ marginTop: 12, display: 'grid', gap: 8 }}>
-                    <input required placeholder="Nome e cognome" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
-                    <input required type="email" placeholder="Email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
-                    <input required type="password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+                    <input required autoComplete="off" placeholder="Nome e cognome" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
+                    <input required type="email" autoComplete="off" placeholder="Email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+                    <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
                     {createError ? <p className="form-error" role="alert">{createError}</p> : null}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <Button type="submit" disabled={creating}>{creating ? 'Creazione…' : 'Crea account'}</Button>
