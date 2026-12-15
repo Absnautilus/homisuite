@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import { LoginBrand } from '../components/LoginBrand'
 import { supabase } from '../core/client'
 
 type HelpView = 'closed' | 'menu' | 'email-form' | 'email-sent' | 'contact-admin'
@@ -77,16 +78,15 @@ export function LoginScreen() {
   return (
     <main className="login-screen">
       <section className="login-card" aria-labelledby="login-title">
-        <div className="login-brand"><img className="mark" src="/icon-192.png" alt="" width={28} height={28} /><span>Homisuite</span></div>
+        <LoginBrand />
         <div className="login-copy">
-          <p className="eyebrow">Workspace hotel</p>
           <h1 id="login-title">Bentornato</h1>
-          <p>Accedi al tuo spazio di lavoro Homisuite.</p>
+          <p>Accedi all’area staff del tuo hotel.</p>
         </div>
         <form className="login-form" onSubmit={handleSubmit}>
           <label>
             <span>Email o identificativo</span>
-            <input type="text" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus />
+            <input type="text" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </label>
           <label>
             <span>Password</span>

@@ -237,24 +237,55 @@ a { color: inherit; text-decoration: none; }
 .btn-secondary:hover { background: var(--surface-2); }
 
 /* auth card */
-.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(1100px 420px at 15% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 55%), var(--bg); }
-.login-card { width: min(100%, 380px); padding: 34px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-md); }
-.login-brand { margin-bottom: 30px; display: flex; align-items: center; gap: 9px; font-family: var(--f-head); font-size: 1.15rem; font-weight: 800; }
-.login-brand .mark { width: 28px; height: 28px; border-radius: 8px; display: block; flex-shrink: 0; }
-.login-copy { margin-bottom: 22px; }
-.login-copy .eyebrow { margin: 0 0 6px; color: var(--accent-text); font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.login-copy h1 { font-size: 1.7rem; letter-spacing: -0.03em; }
-.login-copy > p:last-child { margin: 8px 0 0; color: var(--muted); line-height: 1.5; font-size: 13px; }
-.login-form { display: grid; gap: 15px; }
-.login-form label { display: grid; gap: 6px; color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+@font-face {
+  font-family: Inter;
+  src: url('/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+.login-screen {
+  --login-violet: #7734ce;
+  --f-head: Inter, sans-serif;
+  font-family: var(--f-head);
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: clamp(32px, 8svh, 84px) clamp(22px, 7vw, 40px) 32px;
+  background: radial-gradient(ellipse 95% 48% at 100% 0, #d9b3f259, transparent), linear-gradient(var(--bg), var(--surface) 44%);
+}
+.login-card { width: min(100%, 380px); }
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: clamp(40px, 10svh, 100px);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -.055em;
+}
+.login-copy { margin-bottom: 32px; }
+.login-copy h1 { font-size: clamp(32px, 10vw, 42px); line-height: 1.12; letter-spacing: -.055em; font-weight: 680; }
+#login-title::after { content: '.'; color: #8f43ef; }
+.login-copy > p:last-child { margin: 10px 0 0; color: var(--ink-2); line-height: 1.5; font-size: 16px; }
+.login-form { display: grid; gap: 20px; }
+.login-form label { display: grid; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.login-form .password-field button { width: 44px; height: 44px; right: 3px; }
+.login-form .password-field input { padding-right: 48px; }
+@media (min-width: 600px) {
+  .login-screen { align-content: center; padding: 48px 24px; background: radial-gradient(ellipse at 80% 0%, #d9b3f244, transparent 60%), var(--bg); }
+  .login-card { width: min(100%, 466px); padding: 48px; border-radius: 28px; background: var(--surface); box-shadow: var(--shadow-md); }
+  .login-brand { margin-bottom: 48px; }
+}
 /* font-size stays at 16px, not the app's usual 14-14.5px body copy -- iOS
    Safari (including installed home-screen PWAs, where there's no pinch
    gesture to zoom back out afterward) force-zooms the page on focus for any
    text input under 16px. */
-.login-form input { width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); outline: none; background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 400; text-transform: none; letter-spacing: normal; transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
+.login-form input { width: 100%; height: 52px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--ink) 48%, var(--surface)); border-radius: 13px; outline: none; background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 400; text-transform: none; letter-spacing: normal; transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
 .login-form input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
 .login-error { margin: -2px 0 0; color: var(--red-ink); font-size: 0.82rem; line-height: 1.4; }
-.login-submit { height: 42px; margin-top: 4px; border: 0; border-radius: var(--r-sm); background: var(--accent); color: var(--accent-ink); font-weight: 750; cursor: pointer; }
+.login-submit { min-height: 52px; margin-top: 6px; border: 0; border-radius: 13px; background: var(--login-violet); color: white; font-weight: 700; font-size: 16px; cursor: pointer; }
 .login-submit:hover:not(:disabled) { filter: brightness(1.07); }
 .login-submit:disabled { opacity: 0.65; cursor: wait; }
 
@@ -451,9 +482,6 @@ a.module-card:hover .module-card-arrow, a.module-card:focus-visible .module-card
 
 /* mobile — sidebar becomes topbar + global drawer */
 @media (max-width: 920px) {
-  .login-screen { padding: 16px; }
-  .login-card { padding: 26px 20px; border-radius: var(--r-lg); }
-  .login-brand { margin-bottom: 26px; }
   .sidebar { display: none; }
   .shell-content { padding-left: 0; }
   .mobile-header { position: sticky; z-index: 41; top: 0; min-height: 58px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; background: var(--navbar-bg); color: var(--navbar-text); }
