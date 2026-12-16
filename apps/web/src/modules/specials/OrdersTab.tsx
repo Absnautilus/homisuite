@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
-import { Plus, Search } from 'lucide-react'
+import { Check, Plus, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { claimOrder, createOrder, listOrders, listSpecials, subscribeToOrders, type CreateOrderInput } from './api'
+import { claimOrder, createOrder, listOrders, listSpecials, setOrderCompleted, subscribeToOrders, updateOrderPricing, type CreateOrderInput } from './api'
 import type { Special, SpecialOrder } from './types'
 import { SPECIAL_ORDER_STATUS_LABELS, formatRequestedWhen } from './types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { OrderDetailSlideOver } from './OrderDetailSlideOver'
+
+function formatEuro(value: number): string {
+  return `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function orderTotal(order: Pick<SpecialOrder, 'unit_price' | 'discount_amount' | 'surcharge_amount'>): number | null {
+  if (order.unit_price == null) return null
+  return order.unit_price - order.discount_amount + order.surcharge_amount
+}
 
 interface OrdersTabProps {
   hotelId: string
@@ -26,6 +35,8 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [claimingId, setClaimingId] = useState<string | null>(null)
+  const [completingId, setCompletingId] = useState<string | null>(null)
+  const [priceEditorIds, setPriceEditorIds] = useState<Set<string>>(new Set())
 
   // Honors Home's "apri nel modulo" deep link (?open=<id>) -- a brand new
   // tab/session, so it can't reuse the in-memory remembered-state store a
@@ -90,6 +101,38 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
     }
   }
 
+  async function toggleCompleted(order: SpecialOrder) {
+    setCompletingId(order.id)
+    setRowError(null)
+    try {
+      await setOrderCompleted(supabase, order.id, order.status !== 'completed', order.status, order.accepted_by ?? profileId)
+      await load()
+    } catch (cause) {
+      setRowError(readableSpecialsError(cause))
+      await load()
+    } finally {
+      setCompletingId(null)
+    }
+  }
+
+  function togglePriceEditor(orderId: string) {
+    setPriceEditorIds((current) => {
+      const next = new Set(current)
+      if (next.has(orderId)) next.delete(orderId)
+      else next.add(orderId)
+      return next
+    })
+  }
+
+  async function savePricing(order: SpecialOrder, changes: Partial<Pick<SpecialOrder, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>) {
+    try {
+      await updateOrderPricing(supabase, order.id, changes)
+      await load()
+    } catch (cause) {
+      setRowError(readableSpecialsError(cause))
+    }
+  }
+
   return (
     <>
       <div className="section-heading split" style={{ marginBottom: 14 }}>
@@ -119,13 +162,16 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
             <table className="dining-dense">
               <thead>
                 <tr>
-                  <th>Creato</th><th>Richiesto per</th><th>Camera</th><th>Prenotazione</th><th>Ospite</th><th>Prodotto</th><th>Quantità</th><th>Stato</th><th>Note</th><th></th>
+                  <th>Creato</th><th>Richiesto per</th><th>Camera</th><th>Prenotazione</th><th>Ospite</th><th>Prodotto</th><th>Quantità</th><th>Stato</th><th>Prezzo</th><th>Completato</th><th>Note</th><th></th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map((order) => (
+                {visible.map((order) => {
+                  const total = orderTotal(order)
+                  const priceEditorOpen = priceEditorIds.has(order.id)
+                  return (
+                  <Fragment key={order.id}>
                   <tr
-                    key={order.id}
                     className={order.status === 'cancelled' ? 'dining-row-cancelled' : undefined}
                     onClick={() => setDetailId(order.id)}
                   >
@@ -137,6 +183,25 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
                     <td>{specialName(order.special_id)}</td>
                     <td>{order.quantity ?? '—'}</td>
                     <td><span className={`dining-pill status-${order.status}`}>{SPECIAL_ORDER_STATUS_LABELS[order.status]}</span></td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canManage ? (
+                        <button type="button" className={`price-pill${total != null ? ' is-set' : ''}`} onClick={() => togglePriceEditor(order.id)}>
+                          {total != null ? formatEuro(total) : '€ Aggiungi prezzo'}
+                        </button>
+                      ) : total != null ? formatEuro(total) : '—'}
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      <button
+                        type="button"
+                        className={`flag-checkbox${order.status === 'completed' ? ' is-checked' : ''}`}
+                        aria-pressed={order.status === 'completed'}
+                        aria-label={order.status === 'completed' ? 'Segnato come completato' : 'Segna come completato'}
+                        disabled={!canManage || order.status === 'cancelled' || completingId === order.id}
+                        onClick={() => void toggleCompleted(order)}
+                      >
+                        {order.status === 'completed' ? <Check size={13} /> : null}
+                      </button>
+                    </td>
                     <td>{order.note ?? '—'}</td>
                     <td onClick={(event) => event.stopPropagation()}>
                       {canManage && order.status === 'requested' ? (
@@ -146,7 +211,18 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
                       ) : null}
                     </td>
                   </tr>
-                ))}
+                  {priceEditorOpen ? (
+                    <PriceEditorRow
+                      colSpan={12}
+                      unitPrice={order.unit_price}
+                      discount={order.discount_amount}
+                      surcharge={order.surcharge_amount}
+                      onSave={(changes) => savePricing(order, changes)}
+                    />
+                  ) : null}
+                  </Fragment>
+                  )
+                })}
               </tbody>
             </table>
             {visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessun ordine trovato.</p> : null}
@@ -259,5 +335,75 @@ function CreateOrderModal({ open, specials, hotelId, onClose, onSaved }: {
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
     </Modal>
+  )
+}
+
+// Inline price editor, shown as its own table row directly under the order
+// it belongs to -- not a modal, so it stays in view next to the rest of the
+// row's data while editing. Each field saves independently on blur (no
+// separate "save" button), matching how the Taxi/Stato Selects elsewhere in
+// these tables already commit on change. Local state mirrors the order's
+// own values but is edited freely while typing, so the total updates live
+// even before a field has actually saved.
+function PriceEditorRow({ unitPrice, discount, surcharge, colSpan, onSave }: {
+  unitPrice: number | null
+  discount: number
+  surcharge: number
+  colSpan: number
+  onSave: (changes: Partial<Pick<SpecialOrder, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>) => Promise<void>
+}) {
+  const [price, setPrice] = useState(unitPrice != null ? String(unitPrice) : '')
+  const [disc, setDisc] = useState(String(discount))
+  const [sur, setSur] = useState(String(surcharge))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setPrice(unitPrice != null ? String(unitPrice) : '')
+    setDisc(String(discount))
+    setSur(String(surcharge))
+  }, [unitPrice, discount, surcharge])
+
+  const total = price.trim() === '' ? null : Number(price || 0) - Number(disc || 0) + Number(sur || 0)
+
+  async function commit(field: 'unit_price' | 'discount_amount' | 'surcharge_amount', raw: string) {
+    if (field === 'unit_price') {
+      const num = raw.trim() === '' ? null : Number(raw)
+      if (num != null && (Number.isNaN(num) || num < 0)) return
+      if (num === unitPrice) return
+      setSaving(true)
+      try { await onSave({ unit_price: num }) } finally { setSaving(false) }
+      return
+    }
+    const num = Number(raw || 0)
+    if (Number.isNaN(num) || num < 0) return
+    const current = field === 'discount_amount' ? discount : surcharge
+    if (num === current) return
+    setSaving(true)
+    try { await onSave({ [field]: num }) } finally { setSaving(false) }
+  }
+
+  return (
+    <tr className="price-editor-row" onClick={(event) => event.stopPropagation()}>
+      <td colSpan={colSpan}>
+        <div className="price-editor-grid">
+          <label className="form-field">
+            <span>Prezzo unitario</span>
+            <input type="number" min={0} step={0.5} value={price} disabled={saving} onChange={(e) => setPrice(e.target.value)} onBlur={(e) => void commit('unit_price', e.target.value)} />
+          </label>
+          <label className="form-field">
+            <span>Sconto (€)</span>
+            <input type="number" min={0} step={0.5} value={disc} disabled={saving} onChange={(e) => setDisc(e.target.value)} onBlur={(e) => void commit('discount_amount', e.target.value)} />
+          </label>
+          <label className="form-field">
+            <span>Maggiorazione (€)</span>
+            <input type="number" min={0} step={0.5} value={sur} disabled={saving} onChange={(e) => setSur(e.target.value)} onBlur={(e) => void commit('surcharge_amount', e.target.value)} />
+          </label>
+          <div className="price-editor-total">
+            <span>Totale</span>
+            <b>{total != null ? formatEuro(total) : '—'}</b>
+          </div>
+        </div>
+      </td>
+    </tr>
   )
 }

@@ -558,3 +558,22 @@ table.dining-dense th.sortable.is-sorted .arrow { opacity: 1; color: var(--accen
 .dining-tag-chip button:hover { background: var(--red-bg); color: var(--red-ink); }
 .dining-tag-add-form { display: flex; gap: 8px; padding: 0 20px 18px; }
 .dining-tag-add-form input { flex: 1 1 220px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+
+/* ---------- Transfer / Specials / Esperienze dense tables: the
+   "Completato" flag column, and (Specials/Esperienze only) the inline
+   prezzo/sconto/maggiorazione editor ---------- */
+.flag-checkbox { width: 22px; height: 22px; padding: 0; border: 1.5px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: transparent; display: grid; place-items: center; cursor: pointer; }
+.flag-checkbox:hover:not(:disabled) { border-color: var(--accent); }
+.flag-checkbox:disabled { cursor: not-allowed; opacity: .4; }
+.flag-checkbox.is-checked { background: var(--green-ink); border-color: var(--green-ink); color: var(--surface); }
+
+.price-pill { border: 0; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); cursor: pointer; white-space: nowrap; }
+.price-pill.is-set { color: var(--green-ink); background: var(--green-bg); }
+
+.price-editor-row td { background: var(--surface-2); white-space: normal; cursor: default; }
+.price-editor-grid { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; padding: 4px; }
+.price-editor-grid .form-field { gap: 4px; width: 120px; }
+.price-editor-grid .form-field input { width: 100%; min-height: 36px; }
+.price-editor-total { display: flex; flex-direction: column; gap: 3px; padding-left: 16px; border-left: 1px solid var(--line); }
+.price-editor-total span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+.price-editor-total b { font-size: 17px; font-weight: 800; }

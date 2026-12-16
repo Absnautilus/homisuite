@@ -81,4 +81,14 @@ export interface ExperienceReservationRequest {
   created_by: string | null
   created_at: string
   updated_at: string
+  // Independent of confirmation_status -- a reservation sits confirmed
+  // until the experience actually takes place, then gets marked done. Can
+  // only be set while confirmation_status is 'confirmed' (enforced by a DB
+  // check constraint, not just the UI).
+  completed_at: string | null
+  // Entered by staff as they handle the reservation -- same null-means-
+  // not-recorded-yet shape as Specials' own SpecialOrder pricing.
+  unit_price: number | null
+  discount_amount: number
+  surcharge_amount: number
 }

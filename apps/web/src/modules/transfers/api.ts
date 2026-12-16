@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Transfer, TransferCommissionBasis, TransferCommissionType, TransferDriverSummary, TransferPriceTiers, TransferRequest, TransferRoute } from './types'
+import type { Transfer, TransferCommissionBasis, TransferCommissionType, TransferDriverSummary, TransferPriceTiers, TransferRequest, TransferRoute, TransferStatus } from './types'
 
 // Untyped SupabaseClient, same escape hatch Dining's/Experiences'/Specials'
 // own api.ts use: the shared Database type (core-sdk) doesn't know about
@@ -8,13 +8,17 @@ import type { Transfer, TransferCommissionBasis, TransferCommissionType, Transfe
 // Same guard as every other module's own mutateOneOrThrow: a Supabase
 // .update()/.delete() with no matching row (RLS silently filtered it out,
 // or the id is simply wrong) returns `error: null` and an empty result,
-// not an error.
-async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}): Promise<void> {
-  const query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+// not an error. The optional guard mirrors Specials'/Experiences' own
+// mutateOneOrThrow: an extra .eq() on top of the id, so a concurrent
+// change to the same row surfaces as a conflict rather than silently
+// overwriting it.
+async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}, guard?: { column: string; expected: unknown; conflictMessage: string }): Promise<void> {
+  let query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+  if (guard) query = query.eq(guard.column, guard.expected)
   const { data, error } = await query.select(idColumn)
   if (error) throw error
   if (!data || data.length === 0) {
-    throw new Error(`${op} on ${table} affected no rows -- not found, or not permitted`)
+    throw new Error(guard ? guard.conflictMessage : `${op} on ${table} affected no rows -- not found, or not permitted`)
   }
 }
 
@@ -332,6 +336,29 @@ export type TransferFieldsInput = Partial<Pick<Transfer,
 
 export async function updateTransferFields(client: SupabaseClient, id: string, changes: TransferFieldsInput): Promise<void> {
   await mutateOneOrThrow(client, 'transfers', 'id', id, 'update', changes)
+}
+
+// TransfersTab's own "Completato" flag -- a staff-side override on top of
+// the partner-owned lifecycle (partner_respond_to_transfer,
+// partner_assign_driver, partner_update_trip_status): those RPCs are the
+// normal path from the taxi company's own side, but staff need a way to
+// mark a transfer done (or undo that) directly, e.g. when the driver app
+// was never used for this particular trip. Mirrors
+// partner_update_trip_status's own trip_completed_at bookkeeping rather
+// than just flipping the status column, so a force-completed transfer
+// looks the same to estimateCommission and anything else that reads trip
+// timestamps. Unchecking falls back to 'in_progress' (the trip did start),
+// not all the way back to 'assigned'.
+export async function setTransferCompleted(client: SupabaseClient, id: string, completed: boolean, previousStatus: TransferStatus): Promise<void> {
+  if (completed) {
+    await mutateOneOrThrow(client, 'transfers', 'id', id, 'update', { status: 'completed', trip_completed_at: new Date().toISOString() }, {
+      column: 'status', expected: previousStatus, conflictMessage: 'transfer_status_conflict',
+    })
+  } else {
+    await mutateOneOrThrow(client, 'transfers', 'id', id, 'update', { status: 'in_progress', trip_completed_at: null }, {
+      column: 'status', expected: 'completed', conflictMessage: 'transfer_status_conflict',
+    })
+  }
 }
 
 // ---------------------------------------------------------------------------

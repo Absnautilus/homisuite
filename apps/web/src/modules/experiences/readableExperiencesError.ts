@@ -22,6 +22,7 @@ export function readableExperiencesError(cause: unknown): string {
   if (/already_decided/i.test(message)) return 'Questa prenotazione è già stata gestita (da te o da qualcun altro). Ricarica la pagina per vedere lo stato aggiornato.'
   if (/capacity_exceeded/i.test(message)) return 'Non c’è più posto per questo orario: confermarla supererebbe la capienza massima impostata per questa esperienza.'
   if (/reservation_not_found/i.test(message)) return 'Prenotazione non trovata. Potrebbe essere stata eliminata.'
+  if (/reservation_not_confirmed/i.test(message)) return 'Puoi segnare come completata solo una prenotazione già confermata.'
   if (/invalid_status/i.test(message)) return 'Stato non valido.'
   if (/insufficient_privilege|permission|forbidden|42501/i.test(message)) {
     return 'Non hai i permessi necessari per questa operazione. Se pensi di doverli avere, chiedi a un amministratore di verificare il tuo ruolo in Team.'

@@ -223,6 +223,31 @@ export async function setReservationStatusDirect(client: SupabaseClient, id: str
   })
 }
 
+// ReservationsTab's own "Completato" flag. Deliberately independent of
+// confirmation_status -- a reservation can sit confirmed for days before
+// the experience actually happens, so "completed" is its own timestamp,
+// not a 5th confirmation_status value. Turning it on requires the
+// reservation to currently be 'confirmed' (same DB check constraint that
+// backstops this at the schema level); turning it off just clears the
+// timestamp, no status guard needed since confirmation_status never
+// changes here.
+export async function setReservationCompleted(client: SupabaseClient, id: string, completed: boolean): Promise<void> {
+  if (completed) {
+    await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'update', { completed_at: new Date().toISOString() }, {
+      column: 'confirmation_status', expected: 'confirmed', conflictMessage: 'reservation_not_confirmed',
+    })
+  } else {
+    await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'update', { completed_at: null })
+  }
+}
+
+// The three pricing fields ReservationsTab's own inline editor fills in one
+// at a time (each input saves independently on blur), same shape as
+// Specials' own updateOrderPricing.
+export async function updateReservationPricing(client: SupabaseClient, id: string, changes: Partial<Pick<ExperienceReservationRequest, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'experience_reservation_requests', 'id', id, 'update', changes)
+}
+
 // Experiences' own equivalent of Dining's listServicePartnersForHotel --
 // every 'experience_operator'-kind service_partner globally (not just ones
 // this hotel's own experiences already link to -- a partner org has to

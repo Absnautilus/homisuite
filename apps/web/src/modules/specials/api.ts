@@ -213,6 +213,23 @@ export async function cancelOrder(client: SupabaseClient, id: string): Promise<v
   await guardedStatusTransition(client, id, ['requested', 'in_progress'], { status: 'cancelled' })
 }
 
+// OrdersTab's own "Completato" flag -- a direct toggle independent of the
+// claim/complete/cancel funnel above, since staff should be able to mark an
+// order done (or undo that) without first stepping it through
+// "in lavorazione". Unchecking falls back to 'in_progress' rather than all
+// the way to 'requested', since the order was in fact handled.
+export async function setOrderCompleted(client: SupabaseClient, id: string, completed: boolean, previousStatus: SpecialOrderStatus, acceptedBy: string | null): Promise<void> {
+  await setOrderStatus(client, id, completed ? 'completed' : 'in_progress', previousStatus, acceptedBy)
+}
+
+// The three pricing fields OrdersTab's own inline editor fills in one at a
+// time (each input saves independently on blur) -- kept separate from
+// updateOrderFields above since price isn't a "plain field edit" in the
+// same sense (it has a dedicated UI, not the create/edit form).
+export async function updateOrderPricing(client: SupabaseClient, id: string, changes: Partial<Pick<SpecialOrder, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'special_orders', 'id', id, 'update', changes)
+}
+
 // OrderDetailSlideOver's own "Stato" dropdown -- direct, any-to-any status
 // selection, same as Dining's own reservation-status Select (which has no
 // server-side transition guard either, just the permission check every

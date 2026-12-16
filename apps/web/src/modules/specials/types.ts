@@ -80,6 +80,13 @@ export interface SpecialOrder {
   accepted_by: string | null
   accepted_at: string | null
   completed_at: string | null
+  // Entered by staff as they handle the order -- null unit_price means no
+  // price has been recorded yet (most orders, and every one placed before
+  // this trio of columns existed). discount/surcharge default to 0 rather
+  // than null so the total is always a plain sum, no branching required.
+  unit_price: number | null
+  discount_amount: number
+  surcharge_amount: number
   // When the guest wants it, not when the order was placed (created_at) --
   // null means "as soon as possible", which is also every order placed
   // before this pair of columns existed.

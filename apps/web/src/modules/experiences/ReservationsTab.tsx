@@ -1,13 +1,27 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
-import { Plus, Search } from 'lucide-react'
+import { Check, Plus, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { confirmExperienceReservation, createReservation, listExperiences, listReservations, subscribeToReservations, type CreateReservationInput } from './api'
+import {
+  confirmExperienceReservation, createReservation, listExperiences, listReservations, setReservationCompleted,
+  subscribeToReservations, updateReservationPricing, type CreateReservationInput,
+} from './api'
 import type { Experience, ExperienceReservationRequest } from './types'
 import { EXPERIENCE_CONFIRMATION_STATUS_LABELS } from './types'
 import { readableExperiencesError } from './readableExperiencesError'
 import { BookingDetailSlideOver } from './BookingDetailSlideOver'
+
+function formatEuro(value: number): string {
+  return `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+// Unit price is per guest -- the total a reservation actually bills for is
+// the price × party_size, same reasoning as the mockup's own "×2 pax" note.
+function reservationTotal(reservation: Pick<ExperienceReservationRequest, 'unit_price' | 'discount_amount' | 'surcharge_amount' | 'party_size'>): number | null {
+  if (reservation.unit_price == null) return null
+  return reservation.unit_price * reservation.party_size - reservation.discount_amount + reservation.surcharge_amount
+}
 
 interface ReservationsTabProps {
   hotelId: string
@@ -25,6 +39,8 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [respondingId, setRespondingId] = useState<string | null>(null)
+  const [completingId, setCompletingId] = useState<string | null>(null)
+  const [priceEditorIds, setPriceEditorIds] = useState<Set<string>>(new Set())
 
   // Honors Home's "apri nel modulo" deep link (?open=<id>) -- a brand new
   // tab/session, so it can't reuse the in-memory remembered-state store a
@@ -88,6 +104,37 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
     }
   }
 
+  async function toggleCompleted(reservation: ExperienceReservationRequest) {
+    setCompletingId(reservation.id)
+    setRowError(null)
+    try {
+      await setReservationCompleted(supabase, reservation.id, !reservation.completed_at)
+      await load()
+    } catch (cause) {
+      setRowError(readableExperiencesError(cause))
+    } finally {
+      setCompletingId(null)
+    }
+  }
+
+  function togglePriceEditor(reservationId: string) {
+    setPriceEditorIds((current) => {
+      const next = new Set(current)
+      if (next.has(reservationId)) next.delete(reservationId)
+      else next.add(reservationId)
+      return next
+    })
+  }
+
+  async function savePricing(reservation: ExperienceReservationRequest, changes: Partial<Pick<ExperienceReservationRequest, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>) {
+    try {
+      await updateReservationPricing(supabase, reservation.id, changes)
+      await load()
+    } catch (cause) {
+      setRowError(readableExperiencesError(cause))
+    }
+  }
+
   return (
     <>
       <div className="section-heading split" style={{ marginBottom: 14 }}>
@@ -117,13 +164,17 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
             <table className="dining-dense">
               <thead>
                 <tr>
-                  <th>Data</th><th>Ora</th><th>Camera</th><th>Ospite</th><th>Esperienza</th><th>Pax</th><th>Stato</th><th>Richieste</th><th></th>
+                  <th>Data</th><th>Ora</th><th>Camera</th><th>Ospite</th><th>Esperienza</th><th>Pax</th><th>Stato</th><th>Prezzo</th><th>Completato</th><th>Richieste</th><th></th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map((reservation) => (
+                {visible.map((reservation) => {
+                  const total = reservationTotal(reservation)
+                  const priceEditorOpen = priceEditorIds.has(reservation.id)
+                  const canComplete = reservation.confirmation_status === 'confirmed' || Boolean(reservation.completed_at)
+                  return (
+                  <Fragment key={reservation.id}>
                   <tr
-                    key={reservation.id}
                     className={reservation.confirmation_status === 'cancelled' ? 'dining-row-cancelled' : undefined}
                     onClick={() => setDetailId(reservation.id)}
                   >
@@ -134,6 +185,26 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
                     <td>{experienceName(reservation.experience_id)}</td>
                     <td>{reservation.party_size}</td>
                     <td><span className={`dining-pill status-${reservation.confirmation_status}`}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span></td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canManage ? (
+                        <button type="button" className={`price-pill${total != null ? ' is-set' : ''}`} onClick={() => togglePriceEditor(reservation.id)}>
+                          {total != null ? formatEuro(total) : '€ Aggiungi prezzo'}
+                        </button>
+                      ) : total != null ? formatEuro(total) : '—'}
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      <button
+                        type="button"
+                        className={`flag-checkbox${reservation.completed_at ? ' is-checked' : ''}`}
+                        aria-pressed={Boolean(reservation.completed_at)}
+                        aria-label={reservation.completed_at ? 'Segnato come completato' : 'Segna come completato'}
+                        disabled={!canManage || !canComplete || completingId === reservation.id}
+                        title={!canComplete ? 'Puoi segnare come completata solo una prenotazione confermata.' : undefined}
+                        onClick={() => void toggleCompleted(reservation)}
+                      >
+                        {reservation.completed_at ? <Check size={13} /> : null}
+                      </button>
+                    </td>
                     <td>{reservation.special_requests ?? '—'}</td>
                     <td onClick={(event) => event.stopPropagation()}>
                       {canManage && reservation.confirmation_status === 'pending' ? (
@@ -146,7 +217,19 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
                       ) : null}
                     </td>
                   </tr>
-                ))}
+                  {priceEditorOpen ? (
+                    <PriceEditorRow
+                      colSpan={11}
+                      unitPrice={reservation.unit_price}
+                      discount={reservation.discount_amount}
+                      surcharge={reservation.surcharge_amount}
+                      multiplier={reservation.party_size}
+                      onSave={(changes) => savePricing(reservation, changes)}
+                    />
+                  ) : null}
+                  </Fragment>
+                  )
+                })}
               </tbody>
             </table>
             {visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessuna prenotazione trovata.</p> : null}
@@ -259,5 +342,73 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
     </Modal>
+  )
+}
+
+// Same shape as Specials' own PriceEditorRow (one field per blur, local
+// state mirrors the reservation but edits freely while typing), with one
+// addition: unit_price is per guest, so the live total multiplies by
+// party_size the way reservationTotal above already does.
+function PriceEditorRow({ unitPrice, discount, surcharge, multiplier, colSpan, onSave }: {
+  unitPrice: number | null
+  discount: number
+  surcharge: number
+  multiplier: number
+  colSpan: number
+  onSave: (changes: Partial<Pick<ExperienceReservationRequest, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>) => Promise<void>
+}) {
+  const [price, setPrice] = useState(unitPrice != null ? String(unitPrice) : '')
+  const [disc, setDisc] = useState(String(discount))
+  const [sur, setSur] = useState(String(surcharge))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setPrice(unitPrice != null ? String(unitPrice) : '')
+    setDisc(String(discount))
+    setSur(String(surcharge))
+  }, [unitPrice, discount, surcharge])
+
+  const total = price.trim() === '' ? null : Number(price || 0) * multiplier - Number(disc || 0) + Number(sur || 0)
+
+  async function commit(field: 'unit_price' | 'discount_amount' | 'surcharge_amount', raw: string) {
+    if (field === 'unit_price') {
+      const num = raw.trim() === '' ? null : Number(raw)
+      if (num != null && (Number.isNaN(num) || num < 0)) return
+      if (num === unitPrice) return
+      setSaving(true)
+      try { await onSave({ unit_price: num }) } finally { setSaving(false) }
+      return
+    }
+    const num = Number(raw || 0)
+    if (Number.isNaN(num) || num < 0) return
+    const current = field === 'discount_amount' ? discount : surcharge
+    if (num === current) return
+    setSaving(true)
+    try { await onSave({ [field]: num }) } finally { setSaving(false) }
+  }
+
+  return (
+    <tr className="price-editor-row" onClick={(event) => event.stopPropagation()}>
+      <td colSpan={colSpan}>
+        <div className="price-editor-grid">
+          <label className="form-field">
+            <span>Prezzo a persona</span>
+            <input type="number" min={0} step={0.5} value={price} disabled={saving} onChange={(e) => setPrice(e.target.value)} onBlur={(e) => void commit('unit_price', e.target.value)} />
+          </label>
+          <label className="form-field">
+            <span>Sconto (€)</span>
+            <input type="number" min={0} step={0.5} value={disc} disabled={saving} onChange={(e) => setDisc(e.target.value)} onBlur={(e) => void commit('discount_amount', e.target.value)} />
+          </label>
+          <label className="form-field">
+            <span>Maggiorazione (€)</span>
+            <input type="number" min={0} step={0.5} value={sur} disabled={saving} onChange={(e) => setSur(e.target.value)} onBlur={(e) => void commit('surcharge_amount', e.target.value)} />
+          </label>
+          <div className="price-editor-total">
+            <span>Totale{multiplier > 1 ? ` (×${multiplier} pax)` : ''}</span>
+            <b>{total != null ? formatEuro(total) : '—'}</b>
+          </div>
+        </div>
+      </td>
+    </tr>
   )
 }
