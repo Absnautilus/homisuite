@@ -48,10 +48,10 @@ export interface HomeServiceItem {
   statusLabel: string
   statusTone: StatusTone
   detail: HomeDetailField[]
-  // Opens the exact record this row is about, in a new tab -- see
-  // HOME_MODULE_PATH and each module's own `?open=` support. Housekeeping
-  // has no such support yet (its StaffApp is a separate package with its
-  // own internal routing); its items link to the module's base queue only.
+  // Opens the exact record this row is about, in a new tab -- ?open=<id> on
+  // Transfer/Dining/Experiences/Specials (each module's own Tab component),
+  // ?highlight=<id> on Housekeeping (RequestQueue has no separate detail
+  // view -- see its own highlight effect), both via HOME_MODULE_PATH.
   openHref: string
 }
 
@@ -165,7 +165,11 @@ function guestRequestServiceItem(row: GuestRequestRow): HomeServiceItem {
       { label: 'Ricevuta', value: `${minutesSince(row.created_at)} min fa` },
       ...(row.note ? [{ label: 'Note', value: row.note }] : []),
     ],
-    openHref: HOME_MODULE_PATH.guest_requests,
+    // ?highlight=<id>: RequestQueue has no separate detail view (the row
+    // itself is the detail) -- this lands on whichever of Nuove/In corso
+    // the request is actually in, scrolls to its row and flashes it. See
+    // that component's own highlight effect.
+    openHref: `${HOME_MODULE_PATH.guest_requests}?highlight=${row.id}`,
   }
 }
 

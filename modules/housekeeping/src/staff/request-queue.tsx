@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { TrendingUp } from 'lucide-react'
 import { PageHeader, Tabs, useRememberedTab } from '@homisuite/ui'
 import { EmbeddedNav } from '@/staff/embedded-nav'
@@ -48,6 +49,7 @@ export function RequestQueue({ profile, canManageQueue, embeddedNav, onCompleteO
   const { push, pushCard } = useToast()
   const [confirmDialog, confirm] = useConfirm()
   const knownIds = useRef<Set<string> | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
 
   // Operational queue controls belong to Reception. In embedded Core mode
   // bridged profiles deliberately carry a compatibility role of `admin`, so
@@ -157,6 +159,42 @@ export function RequestQueue({ profile, canManageQueue, embeddedNav, onCompleteO
 
   const onAlert = useCallback((message: string, tone: 'info' | 'warning') => push(message, tone), [push])
   useRequestAlerts(active, onAlert)
+
+  // Honors a deep link onto one specific request (Home's "apri nel modulo"
+  // icon on a guest_requests item -- see apps/web's homeAggregation.ts).
+  // This queue has no separate detail view to open: the row itself IS the
+  // detail, so "open" means land on whichever tab the request is actually
+  // in, scroll to its row and flash it -- not switch tabs out from under
+  // someone who's mid-triage on an unrelated request. Runs again each time
+  // `tab` changes so the second pass (after the first forces the right
+  // tab) can actually see the now-visible row; the next render after that,
+  // the param is gone and both effects below become no-ops.
+  useEffect(() => {
+    const highlightId = searchParams.get('highlight')
+    if (!highlightId || !queue) return
+    const match = queue.find((r) => r.id === highlightId)
+    if (!match) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('highlight')
+      setSearchParams(next, { replace: true })
+      return
+    }
+    const targetTab: Tab = match.status === 'in_progress' ? 'inProgress' : 'new'
+    if (tab !== targetTab) {
+      setTab(targetTab)
+      return
+    }
+    const element = document.getElementById(`hk-request-${highlightId}`)
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      element.classList.add('hk-request-highlight')
+      window.setTimeout(() => element.classList.remove('hk-request-highlight'), 2200)
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('highlight')
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, queue, tab])
 
   const showMinimalBar = Boolean(embeddedNav?.minimal) || showSimpleHome
   const emptyStateClassName = cn('rounded-none border-0 bg-transparent shadow-none', showMinimalBar ? 'py-6' : 'py-10')

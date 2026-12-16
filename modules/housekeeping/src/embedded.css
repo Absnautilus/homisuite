@@ -89,3 +89,19 @@
     outline-offset: 2px;
   }
 }
+
+/* Briefly marks the row a deep link (Home's "apri nel modulo" on a
+   guest_requests item -- see RequestQueue's own highlight effect) landed
+   on, since this queue has no separate detail view to open: the row itself
+   IS the detail. Plain className toggle rather than a Tailwind utility --
+   applied at runtime, outside anything the JIT scanner sees at build time. */
+.hk-request-highlight {
+  animation: hk-request-highlight-pulse 2.2s ease-out;
+}
+@keyframes hk-request-highlight-pulse {
+  0%, 35% { box-shadow: 0 0 0 3px var(--accent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hk-request-highlight { animation: none; box-shadow: 0 0 0 3px var(--accent); }
+}

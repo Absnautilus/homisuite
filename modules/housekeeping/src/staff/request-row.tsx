@@ -189,7 +189,7 @@ export function RequestRow({
   // on, or vice versa.
   if (rejected) {
     return (
-      <Card className="border-bad-line bg-bad-bg/40">
+      <Card id={`hk-request-${request.id}`} className="border-bad-line bg-bad-bg/40">
         {confirmDialog}
         <CardBody>
           <div className="flex items-start justify-between gap-3">
@@ -218,7 +218,7 @@ export function RequestRow({
   }
 
   return (
-    <Card>
+    <Card id={`hk-request-${request.id}`}>
       {confirmDialog}
       <CardBody>
         <div className="flex items-start justify-between gap-3">
