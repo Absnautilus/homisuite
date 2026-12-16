@@ -49,6 +49,21 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
 
   useEffect(() => { void load() }, [load])
 
+  // Honors Home's "apri nel modulo" deep link (?open=<id>) -- opens once
+  // the matching transfer has actually loaded (editing needs the full row,
+  // not just its id). Runs once per id so it doesn't reopen the modal if
+  // the person closes it and `transfers` happens to refresh afterwards.
+  const [openedFromLink, setOpenedFromLink] = useState<string | null>(null)
+  useEffect(() => {
+    const openId = new URLSearchParams(window.location.search).get('open')
+    if (!openId || openId === openedFromLink) return
+    const match = transfers.find((t) => t.id === openId)
+    if (match) {
+      setEditing(match)
+      setOpenedFromLink(openId)
+    }
+  }, [transfers, openedFromLink])
+
   // Reassignment allowed from any non-terminal status, not just when
   // unassigned -- assign_transfer_taxi_company itself rejects a
   // completed/cancelled transfer, this just avoids showing a picker that

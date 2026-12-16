@@ -27,6 +27,15 @@ export function ReservationsTab({ hotelId, staffProfileId, canManage, view, time
   const [createOpen, setCreateOpen] = useRememberedState('dining.createReservationOpen', false)
   const [detailId, setDetailId] = useRememberedState<string | null>('dining.detailReservationId', null)
 
+  // Honors Home's "apri nel modulo" deep link (?open=<id>) -- a brand new
+  // tab/session, so it can't reuse the in-memory remembered-state store a
+  // same-tab navigation would. Runs once.
+  useEffect(() => {
+    const openId = new URLSearchParams(window.location.search).get('open')
+    if (openId) setDetailId(openId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const load = useCallback(async () => {
     try {
       setError(null)

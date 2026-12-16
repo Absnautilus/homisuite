@@ -439,13 +439,6 @@ a.module-card:hover .module-card-arrow, a.module-card:focus-visible .module-card
 .attention-card { border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-sm); min-height: 90px; padding: 20px 22px; display: flex; align-items: center; border-radius: var(--r-lg); }
 .attention-card h2 { margin-bottom: 5px; font-size: 15px; }
 .attention-card p { margin-bottom: 0; color: var(--muted); line-height: 1.5; font-size: 13px; }
-/* Deliberately quieter than .attention-card/.module-card: this is
-   informational filler ("nothing needs attention"), not a peer of the
-   module grid above it, so it must not compete with it for the eye --
-   no border box, no shadow, just a muted inline note. */
-.attention-note { display: flex; align-items: center; gap: 10px; padding: 4px 2px; color: var(--muted); font-size: 12.5px; }
-.attention-note-icon { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: var(--green-bg); color: var(--green-ink); flex-shrink: 0; }
-
 /* Home header's right-aligned "today" block, paired with .page-heading.split
    (already used by Team/Settings for a heading + primary action) -- hidden
    below the breakpoint where a hotel's real property name can start
@@ -458,26 +451,120 @@ a.module-card:hover .module-card-arrow, a.module-card:focus-visible .module-card
   .home-today { display: none; }
 }
 
-/* Personalized "at a glance" row (today's shift, next vacation) -- only
-   rendered when real data backs it (Turni enabled and this account is
-   staffed in it), never a placeholder/empty tile. */
-.home-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px; }
-.home-stat-tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
-.home-stat-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; margin-bottom: 10px; }
-.home-stat-value { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
-.home-stat-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
-.home-stat-sub.is-accent { color: var(--accent-text); font-weight: 700; }
+/* ===========================================================================
+   Home: Turno di oggi (compact strip) / Servizi di oggi (filterable table) /
+   Da fare oggi (quick actions, expandable) / module grid (compact badges).
+   Replaces the old vertical stat tiles + plain module grid -- see HomePage.tsx.
+   =========================================================================== */
 
-.home-shift-strip-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; margin-bottom: 24px; }
-.home-shift-strip-card h2 { margin: 0 0 14px; font-size: 14px; }
-.home-shift-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.home-shift-day { text-align: center; }
-.home-shift-day-label { margin: 0 0 5px; font-size: 10.5px; color: var(--muted); text-transform: capitalize; }
-.home-shift-day.is-today .home-shift-day-label { color: var(--ink); font-weight: 700; }
-.home-shift-day-chip { width: 100%; aspect-ratio: 1; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: var(--surface-2); color: var(--muted); }
-.home-shift-day-chip.is-today { background: var(--accent); color: #fff; }
-@media (max-width: 480px) {
-  .home-shift-day-chip { font-size: 10px; }
+.home-shift-strip-tile { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 14px 20px; }
+.home-shift-strip-info { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.home-shift-strip-label { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.home-shift-strip-value { font-family: var(--f-head); font-size: 17px; font-weight: 800; }
+.home-shift-strip-sub { margin: 0; font-size: 12px; color: var(--muted); }
+.home-shift-strip-week { display: flex; gap: 5px; }
+.home-shift-strip-day { text-align: center; }
+.home-shift-strip-day .d { margin: 0 0 4px; font-size: 9px; color: var(--muted); text-transform: capitalize; }
+.home-shift-strip-chip { width: 28px; height: 28px; border-radius: 7px; background: var(--surface-2); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; }
+.home-shift-strip-chip.today { background: var(--accent); color: var(--accent-ink); }
+
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 750; letter-spacing: 0.01em; white-space: nowrap; }
+.badge.red { background: var(--red-bg); color: var(--red-ink); }
+.badge.amber { background: var(--amber-bg); color: var(--amber-ink); }
+.badge.green { background: var(--green-bg); color: var(--green-ink); }
+.badge.slate { background: var(--slate-bg); color: var(--slate-ink); }
+.badge.accent { background: var(--accent-soft); color: var(--accent-text); }
+
+/* -- Servizi di oggi -- */
+.home-svc-card { padding: 18px 20px; }
+.home-svc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.home-svc-head h2 { font-size: 15px; font-weight: 800; }
+.home-svc-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.home-svc-search { display: flex; align-items: center; gap: 7px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; flex: 1; min-width: 180px; max-width: 260px; color: var(--muted); }
+.home-svc-search input { border: none; background: transparent; outline: none; font-family: var(--f-body); font-size: 12.5px; color: var(--ink); width: 100%; }
+.home-svc-search input::placeholder { color: var(--muted); }
+.home-svc-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.home-svc-pill {
+  font-family: var(--f-body); font-size: 12px; font-weight: 700; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 13px; cursor: pointer; transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+.home-svc-pill.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.home-svc-table-wrap { overflow-x: auto; }
+table.home-svc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.home-svc-table th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 700; padding: 0 10px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.home-svc-table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr.home-svc-row { cursor: pointer; transition: background var(--motion-fast) var(--motion-ease); }
+tr.home-svc-row:hover, tr.home-svc-row.expanded { background: var(--surface-2); }
+tr.home-svc-row td:first-child { white-space: nowrap; color: var(--muted); }
+tr.home-svc-row .room-cell { font-weight: 700; }
+.home-svc-chevron { transition: transform var(--motion-fast) var(--motion-ease); }
+tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px solid var(--line); }
+.home-svc-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px 16px; margin: 0; }
+.home-svc-detail-field dt { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; font-weight: 700; margin: 0; }
+.home-svc-detail-field dd { margin: 1px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.home-svc-empty { padding: 24px; text-align: center; color: var(--muted); font-size: 12.5px; }
+
+/* -- Da fare oggi -- */
+.home-todo-card { padding: 18px 20px; }
+.home-todo-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.home-todo-head h2 { font-size: 15px; font-weight: 800; }
+.home-todo-head .count { font-size: 12px; font-weight: 700; color: var(--muted); }
+.home-todo-empty { padding: 16px 2px; color: var(--muted); font-size: 12.5px; }
+.home-todo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 8px; align-items: start; }
+.home-todo-item { border-radius: var(--r-sm); background: var(--surface-2); font-size: 12.5px; overflow: hidden; }
+.home-todo-item.urgent { background: var(--red-bg); }
+.home-todo-row { display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 11px; cursor: pointer; }
+.home-todo-item .n { font-weight: 800; color: var(--ink); min-width: 13px; }
+.home-todo-item.urgent .n { color: var(--red-ink); }
+.home-todo-body { flex: 1; min-width: 0; }
+.home-todo-body p { color: var(--ink-2); line-height: 1.4; margin: 0; }
+.home-todo-error { color: var(--red-ink); font-size: 11.5px; margin: 2px 0 0; }
+.home-expand-toggle, .home-open-link {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none;
+  background: transparent; color: var(--muted); cursor: pointer; border-radius: 999px; text-decoration: none;
+}
+.home-expand-toggle:hover { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
+.home-open-link:hover { background: var(--accent-soft); color: var(--accent-text); }
+.home-expand-toggle svg { transition: transform var(--motion-fast) var(--motion-ease); }
+.home-todo-detail { padding: 2px 11px 12px 34px; }
+.home-todo-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0; }
+.home-todo-detail-field dt { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; font-weight: 700; margin: 0; }
+.home-todo-detail-field dd { margin: 1px 0 0; font-size: 12px; color: var(--ink-2); }
+.home-todo-mini-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.home-todo-mini-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ink-2); background: var(--surface); border-radius: 6px; padding: 5px 8px; }
+.home-todo-mini-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.home-quick-btn {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--accent-soft-line); background: var(--accent-soft); color: var(--accent-text);
+  font-family: var(--f-body); font-size: 11.5px; font-weight: 750; padding: 6px 10px; border-radius: 999px; cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
+}
+.home-quick-btn:hover:not(:disabled) { background: var(--accent-light); color: var(--accent-ink); }
+.home-quick-btn:disabled { opacity: 0.6; cursor: default; }
+.home-quick-btn.is-small { font-size: 11px; padding: 4px 9px; }
+.home-todo-item.urgent .home-quick-btn { border-color: #f2b9b9; background: var(--surface); color: var(--red-ink); }
+.home-todo-item.urgent .home-quick-btn:hover:not(:disabled) { background: var(--red-ink); color: #fff; border-color: var(--red-ink); }
+
+/* -- Module grid (compact) -- */
+.home-modgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.home-modgrid-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 13px; box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 7px; color: inherit; text-decoration: none;
+  transition: box-shadow var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+.home-modgrid-card:hover, .home-modgrid-card:focus-visible { box-shadow: var(--shadow-md); border-color: var(--line-strong); transform: translateY(-2px); }
+.home-modgrid-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.home-modgrid-icon { width: 28px; height: 28px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-text); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.home-modgrid-card h4 { font-size: 13px; font-weight: 800; margin: 0; }
+.home-modgrid-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.home-modgrid-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11.5px; font-weight: 700; color: var(--accent-text); }
+
+@media (max-width: 900px) {
+  .home-modgrid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 760px) {
+  .home-todo-list { grid-template-columns: 1fr; }
+  .home-shift-strip-tile { flex-direction: column; align-items: flex-start; }
+  .home-modgrid { grid-template-columns: 1fr; }
 }
 
 /* mobile — sidebar becomes topbar + global drawer */

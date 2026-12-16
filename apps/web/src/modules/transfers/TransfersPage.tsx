@@ -19,8 +19,12 @@ const TABS = [
 ]
 
 export function TransfersPage({ hotelId, hotelName, canManage }: TransfersPageProps) {
+  // Honors any deep link onto a specific sub-tab (e.g. Home's "apri nel
+  // modulo" on a confirmed-but-unassigned transfer, which lives under
+  // 'transfer' rather than this page's own 'richieste' default) -- not
+  // just '?tab=impostazioni' as before.
   const queryTab = new URLSearchParams(window.location.search).get('tab')
-  const [tab, setTab] = useRememberedTab('transfers.tab', 'richieste', queryTab === 'impostazioni' ? 'impostazioni' : null)
+  const [tab, setTab] = useRememberedTab('transfers.tab', 'richieste', TABS.some((t) => t.value === queryTab) ? queryTab : null)
 
   return (
     <div className="page-stack">

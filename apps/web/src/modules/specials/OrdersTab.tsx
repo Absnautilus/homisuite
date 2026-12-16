@@ -27,6 +27,15 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
   const [statusFilter, setStatusFilter] = useState('')
   const [claimingId, setClaimingId] = useState<string | null>(null)
 
+  // Honors Home's "apri nel modulo" deep link (?open=<id>) -- a brand new
+  // tab/session, so it can't reuse the in-memory remembered-state store a
+  // same-tab navigation would. Runs once.
+  useEffect(() => {
+    const openId = new URLSearchParams(window.location.search).get('open')
+    if (openId) setDetailId(openId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const load = useCallback(async () => {
     try {
       setError(null)

@@ -31,6 +31,16 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
   const [creating, setCreating] = useState(false)
   const [detailId, setDetailId] = useRememberedState<string | null>('transfers.detailRequestId', null)
 
+  // Honors Home's "apri nel modulo" deep link (?open=<id>) -- a brand new
+  // tab/session, so it can't reuse the in-memory remembered-state store a
+  // same-tab navigation would. Runs once; afterwards detailId behaves
+  // exactly as it always did (set/cleared by the slide-over itself).
+  useEffect(() => {
+    const openId = new URLSearchParams(window.location.search).get('open')
+    if (openId) setDetailId(openId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const load = useCallback(async () => {
     try {
       setError(null)
