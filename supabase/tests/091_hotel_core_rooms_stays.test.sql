@@ -104,6 +104,7 @@ select lives_ok(
 -- platform_impersonated_checkout_stay -- acting as the receptionist above,
 -- never as Admin Master herself.
 -- ---------------------------------------------------------------------------
+reset role;
 insert into auth.users(id) values ('00000092-0000-0000-0000-000000000a03');
 insert into profiles(id,full_name) values ('00000092-0000-0000-0000-000000000a03','Platform Admin 091');
 insert into platform_admins(id,profile_id,status) values
@@ -112,6 +113,7 @@ insert into platform_admin_permissions(platform_admin_id,permission_slug) values
  ('00000092-0000-0000-0000-00000000a303','platform.support.read'),
  ('00000092-0000-0000-0000-00000000a303','platform.impersonation.write');
 
+set local role authenticated;
 set local request.jwt.claim.sub='00000092-0000-0000-0000-000000000a03';
 set local request.jwt.claims='{"aal":"aal2"}';
 select is(
@@ -119,7 +121,7 @@ select is(
  'Admin Master with no open operational session reads nothing, even with full permission + MFA');
 
 select lives_ok(
- $$select platform_open_operational_session(:'core_property_a'::uuid, 'fase 1 smoke test')$$,
+ format($f$select platform_open_operational_session(%L::uuid, 'fase 1 smoke test')$f$, :'core_property_a'),
  'Admin Master opens a plain operational session on property A');
 select is(
  (select count(*)::int from rooms where hotel_id='00000092-0000-0000-0000-00000000ff01'),1,
@@ -139,7 +141,7 @@ select throws_ok(
  '42501',null,'the impersonated checkout RPC is denied without an impersonation session (a plain operational session is not enough)');
 
 select lives_ok(
- $$select platform_open_impersonation_session(:'core_property_a'::uuid, '00000092-0000-0000-0000-0000000d0002', 'fase 1 smoke test')$$,
+ format($f$select platform_open_impersonation_session(%L::uuid, '00000092-0000-0000-0000-0000000d0002', 'fase 1 smoke test')$f$, :'core_property_a'),
  'Admin Master opens an impersonation session, acting as the receptionist');
 select lives_ok(
  $$select platform_impersonated_checkout_stay(

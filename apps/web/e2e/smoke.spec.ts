@@ -44,6 +44,12 @@ test('organization admin logs in, switches property, and logs out', async ({ pag
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text())
   })
+  // The browser's own "Failed to load resource" console line carries no URL,
+  // so record failed responses separately to make a failure diagnosable.
+  const failedResponses: string[] = []
+  page.on('response', (response) => {
+    if (response.status() >= 400) failedResponses.push(`${response.status()} ${response.request().method()} ${response.url()}`)
+  })
 
   await login(page, ORG_ADMIN_EMAIL)
   await expect(page.locator('.ui-page-header-eyebrow')).toHaveText('Property A1')
@@ -58,7 +64,7 @@ test('organization admin logs in, switches property, and logs out', async ({ pag
   await page.getByRole('button', { name: 'Esci' }).click()
   await expect(page.getByRole('heading', { name: 'Bentornato' })).toBeVisible()
 
-  expect(consoleErrors).toEqual([])
+  expect({ consoleErrors, failedResponses }).toEqual({ consoleErrors: [], failedResponses: [] })
 })
 
 test('organization admin sees Team management actions but cannot change own access', async ({ page }) => {
@@ -246,7 +252,8 @@ test('organization admin manages Core rooms and stays independently of Housekeep
   await extendDialog.getByRole('button', { name: 'Salva' }).click()
   await expect(stayRow.getByText(/\b20\/\d{2}\/\d{4}/)).toBeVisible()
 
-  await stayRow.getByRole('button', { name: 'Annulla', exact: true }).click()
-  await page.getByRole('button', { name: 'Annulla soggiorno' }).click()
+  // Icon button since fca880c: its accessible name is "Annulla soggiorno di <cognome>".
+  await stayRow.getByRole('button', { name: /^Annulla soggiorno di / }).click()
+  await page.getByRole('button', { name: 'Annulla soggiorno', exact: true }).click()
   await expect(page.getByText(`Camera ${roomNumber} · CoreUpdated`)).toHaveCount(0)
 })

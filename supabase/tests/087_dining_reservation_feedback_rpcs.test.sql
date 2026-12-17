@@ -163,10 +163,10 @@ select throws_ok(
 --     proves RLS actually hides it from anon, not merely that none exists
 --     to find. The RPCs above are the only door through which a guest ever
 --     actually sees a feedback row. ###
-select is(
-  (select count(*)::int from restaurant_reservation_feedback),
-  0,
-  'anon sees zero rows from restaurant_reservation_feedback directly, even though feedback exists'
+select throws_ok(
+  $$select count(*) from restaurant_reservation_feedback$$,
+  '42501', null,
+  'anon cannot read restaurant_reservation_feedback directly, even though feedback exists: no table grant (20261214170000)'
 );
 
 reset role;

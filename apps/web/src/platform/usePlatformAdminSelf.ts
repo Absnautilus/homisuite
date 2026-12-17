@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { core } from '../core/client'
+import { core, supabase } from '../core/client'
 
 // A deliberately tiny, independent read -- NOT a reuse of PlatformContext,
 // which is its own separate runtime by design (see PlatformContext.tsx's
@@ -21,8 +21,13 @@ export function usePlatformAdminSelf(): { isAdmin: boolean; checked: boolean } {
 
   useEffect(() => {
     let cancelled = false
-    core
-      .getPlatformAdminSelfStatus()
+    // Signed out (the login screen, or right after "Esci"): there is no
+    // identity to ask about, and the RPC is not granted to anon, so calling
+    // it would only produce a 401 in the console. Same outcome as before:
+    // not an admin, checked.
+    supabase.auth
+      .getSession()
+      .then(({ data }) => (data.session ? core.getPlatformAdminSelfStatus() : { isAdmin: false }))
       .then((status) => {
         if (!cancelled) setIsAdmin(status.isAdmin)
       })
