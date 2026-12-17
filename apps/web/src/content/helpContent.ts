@@ -64,7 +64,7 @@ export const helpContent: Record<string, HelpTopic> = {
     ],
   },
   housekeeping: {
-    title: 'Housekeeping',
+    title: 'Room Request',
     intro: 'Richieste degli ospiti e operatività delle camere.',
     version: 3,
     sections: [
@@ -79,7 +79,7 @@ export const helpContent: Record<string, HelpTopic> = {
       {
         heading: 'Se vedi solo questa schermata, senza menu laterale',
         icon: Hotel,
-        body: ['È normale: il tuo ruolo è impostato per operare solo su Housekeeping, senza accesso agli altri moduli.'],
+        body: ['È normale: il tuo ruolo è impostato per operare solo su Room Request, senza accesso agli altri moduli.'],
       },
       {
         heading: 'Gestione',
@@ -371,7 +371,7 @@ export const moduleTours: Record<string, ModuleTour> = {
       {
         target: '[data-tour="hk-nav"]',
         title: 'Richieste, Soggiorni, Gestione',
-        body: 'Le sezioni di Housekeeping -- vedi solo quelle a cui hai accesso. Chi gestisce la reception vede anche i conteggi delle richieste da fare direttamente qui.',
+        body: 'Le sezioni di Room Request -- vedi solo quelle a cui hai accesso. Chi gestisce la reception vede anche i conteggi delle richieste da fare direttamente qui.',
         activate: ['[role="tab"][data-value="/housekeeping"]'],
       },
       {
@@ -486,7 +486,7 @@ export const moduleTours: Record<string, ModuleTour> = {
       {
         target: '[data-tour="settings-modules"]',
         title: 'Impostazioni moduli',
-        body: 'Configurazioni specifiche di ogni modulo attivo (ad esempio categorie e articoli di Housekeeping), separate dalle preferenze personali qui sopra.',
+        body: 'Configurazioni specifiche di ogni modulo attivo (ad esempio categorie e articoli di Room Request), separate dalle preferenze personali qui sopra.',
       },
       {
         target: '[data-tour="help-fab"]',

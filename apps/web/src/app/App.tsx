@@ -91,7 +91,7 @@ export function App() {
             <Route path="dining" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Ristorazione…" />}><DiningModuleGate /></Suspense>} />
             <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />
             <Route path="specials" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Specials…" />}><SpecialsModuleGate /></Suspense>} />
-            <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Housekeeping…" />}><HousekeepingModuleGate /></Suspense>} />
+            <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Room Request…" />}><HousekeepingModuleGate /></Suspense>} />
           </Route>
         </Route>
         <Route path="modules" element={<PlatformModulesPage />} />
@@ -100,7 +100,7 @@ export function App() {
       </Route>
       <Route element={<ShellLayout />}>
         <Route index element={<HomeOrPlatformRedirect />} />
-        <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Housekeeping…" />}><HousekeepingModuleGate /></Suspense>} />
+        <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Room Request…" />}><HousekeepingModuleGate /></Suspense>} />
         <Route path="dining" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Ristorazione…" />}><DiningModuleGate /></Suspense>} />
         <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />
         <Route path="specials" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Specials…" />}><SpecialsModuleGate /></Suspense>} />

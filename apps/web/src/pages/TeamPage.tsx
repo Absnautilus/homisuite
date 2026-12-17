@@ -420,7 +420,7 @@ function ResetPasswordModal({ member, onClose }: { member: TeamMember | null; on
 // Display order/labels for whatever the property has enabled -- same slugs
 // and Italian names as Home's own module tiles (HomePage.tsx).
 const MODULE_CATALOG: { slug: string; title: string }[] = [
-  { slug: 'guest_requests', title: 'Housekeeping' },
+  { slug: 'guest_requests', title: 'Room Request' },
   { slug: 'dining', title: 'Ristorazione' },
   { slug: 'experiences', title: 'Esperienze' },
   { slug: 'specials', title: 'Specials' },
@@ -497,7 +497,7 @@ function ModulesModal({ member, propertyId, entitlements, onClose }: { member: T
       // visibility from here on, independent of this reset.
       await core.updateTeamMember({ membershipId: member.membership.id, profileId: member.profile.id, propertyId, housekeepingDepartment: null })
       pushUndo({
-        message: `Accesso a Housekeeping ${next ? 'concesso' : 'revocato'}.`,
+        message: `Accesso a Room Request ${next ? 'concesso' : 'revocato'}.`,
         undo: async () => {
           if (next) await core.revokeHousekeepingAccess({ membershipId: member.membership.id })
           else await core.grantHousekeepingAccess({ membershipId: member.membership.id })
@@ -635,12 +635,12 @@ function ModulesModal({ member, propertyId, entitlements, onClose }: { member: T
             </div>
             {isHousekeeping ? (
               <div className="module-access-row module-access-subrow">
-                <span>Accesso Housekeeping</span>
+                <span>Accesso Room Request</span>
                 <Switch
                   checked={Boolean(housekeepingStatus)}
                   onChange={() => void onHousekeepingToggle()}
                   disabled={housekeepingStatus === null}
-                  aria-label="Accesso Housekeeping"
+                  aria-label="Accesso Room Request"
                 />
               </div>
             ) : null}
@@ -952,4 +952,4 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
 function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) { return <label className="form-field" htmlFor={htmlFor}><span>{label}</span>{children}</label> }
 function initials(name: string) { return name.trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase() }
 function roleLabel(slug: string, fallback: string) { return ({ organization_admin: 'Admin organizzazione', property_admin: 'Admin struttura', manager: 'Manager', receptionist: 'Operatore' } as Record<string, string>)[slug] ?? fallback }
-function readableError(cause: unknown) { const message = cause instanceof Error ? cause.message : ''; if (/profile_exists_at_different_hotel/i.test(message)) return 'Questa persona ha già un profilo Housekeeping su un’altra struttura: non è possibile averne due.'; if (/property_not_mapped/i.test(message)) return 'Questa struttura non è ancora collegata a Housekeeping.'; if (/username/i.test(message)) return 'Username già in uso in questa struttura.'; if (/already|exists|409/i.test(message)) return 'Esiste già un account con questa email.'; if (/permission|forbidden|42501/i.test(message)) return 'Non hai i permessi necessari per questa operazione.'; return 'Operazione non riuscita. Riprova.' }
+function readableError(cause: unknown) { const message = cause instanceof Error ? cause.message : ''; if (/profile_exists_at_different_hotel/i.test(message)) return 'Questa persona ha già un profilo Room Request su un’altra struttura: non è possibile averne due.'; if (/property_not_mapped/i.test(message)) return 'Questa struttura non è ancora collegata a Room Request.'; if (/username/i.test(message)) return 'Username già in uso in questa struttura.'; if (/already|exists|409/i.test(message)) return 'Esiste già un account con questa email.'; if (/permission|forbidden|42501/i.test(message)) return 'Non hai i permessi necessari per questa operazione.'; return 'Operazione non riuscita. Riprova.' }

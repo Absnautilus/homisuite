@@ -1,4 +1,4 @@
-import { Boxes, CalendarDays, CarFront, Compass, Gift, Home, Hotel, Mail, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Home, Hotel, Mail, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -10,7 +10,8 @@ export type ShellNavItem = {
 
 export const shellNavigation: ShellNavItem[] = [
   { label: 'Home', path: '/', icon: Home, kind: 'platform' },
-  { label: 'Housekeeping', path: '/housekeeping', icon: Hotel, kind: 'module' },
+  { label: 'Room Request', path: '/housekeeping', icon: ConciergeBell, kind: 'module' },
+  { label: 'Housekeeping', path: '/housekeeping-ops', icon: Hotel, kind: 'module' },
   { label: 'Ristorazione', path: '/dining', icon: UtensilsCrossed, kind: 'module' },
   { label: 'Esperienze', path: '/experiences', icon: Compass, kind: 'module' },
   { label: 'Specials', path: '/specials', icon: Gift, kind: 'module' },

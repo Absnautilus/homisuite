@@ -28,7 +28,7 @@ import { confirmExperienceReservation } from '../modules/experiences/api'
 import { claimOrder as claimSpecialOrder } from '../modules/specials/api'
 
 const moduleCatalog: ModuleGridEntry[] = [
-  { slug: 'guest_requests', title: 'Housekeeping', description: 'Richieste ospiti e operatività camere.', path: '/housekeeping', icon: Hotel },
+  { slug: 'guest_requests', title: 'Room Request', description: 'Richieste ospiti e operatività camere.', path: '/housekeeping', icon: Hotel },
   { slug: 'dining', title: 'Ristorazione', description: 'Ristoranti convenzionati e prenotazioni.', path: '/dining', icon: UtensilsCrossed },
   { slug: 'experiences', title: 'Esperienze', description: 'Attività prenotabili con slot e capienza.', path: '/experiences', icon: Compass },
   { slug: 'specials', title: 'Specials', description: 'Oggetti e servizi ordinabili per la camera.', path: '/specials', icon: Gift },
@@ -61,7 +61,7 @@ function errorMessage(cause: unknown): string {
 
 function readableHomeActionError(cause: unknown): string {
   const message = errorMessage(cause)
-  if (message === 'no_housekeeping_staff_profile') return 'Non hai un profilo operativo Housekeeping per questa struttura.'
+  if (message === 'no_housekeeping_staff_profile') return 'Non hai un profilo operativo Room Request per questa struttura.'
   if (message === 'already_claimed') return 'Qualcun altro l’ha già presa in carico.'
   if (message.includes('affected no rows')) return 'Non più disponibile -- probabilmente già gestita da qualcun altro.'
   return message

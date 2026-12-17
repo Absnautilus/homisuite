@@ -591,7 +591,7 @@ export function CoreStaysPage() {
           {canManage ? (
             <section className="shell-card">
               <div className="section-heading split">
-                <div><h2>{editingId ? 'Modifica soggiorno' : 'Attiva soggiorno'}</h2><p>Gestione condivisa dei soggiorni, anche senza Housekeeping.</p></div>
+                <div><h2>{editingId ? 'Modifica soggiorno' : 'Attiva soggiorno'}</h2><p>Gestione condivisa dei soggiorni, anche senza Room Request.</p></div>
               </div>
               <form onSubmit={(e) => { void addStay(e) }} className="dining-field-grid" style={{ padding: '0 20px 20px', alignItems: 'end' }}>
                 <label className="form-field"><span>Camera</span>

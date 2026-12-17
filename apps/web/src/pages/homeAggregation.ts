@@ -20,7 +20,7 @@ export const HOME_MODULE_PATH: Record<HomeModuleSlug, string> = {
 }
 
 export const HOME_MODULE_LABEL: Record<HomeModuleSlug, string> = {
-  guest_requests: 'Housekeeping',
+  guest_requests: 'Room Request',
   transfers: 'Transfer',
   dining: 'Ristorazione',
   experiences: 'Esperienze',
@@ -425,7 +425,7 @@ export async function loadHomeTodo(
     groups.push({
       key: 'hk-normal',
       module: 'guest_requests',
-      label: `${hkNormal.length} richieste Housekeeping in attesa`,
+      label: `${hkNormal.length} richieste Room Request in attesa`,
       urgent: false,
       items: hkNormal.map((item) => ({ id: item.id, summary: `Camera ${item.room ?? '—'} · ${item.title}`, detail: item.detail, openHref: item.openHref })),
       actionKind: 'claim_guest_request',

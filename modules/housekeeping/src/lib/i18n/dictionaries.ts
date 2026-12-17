@@ -188,7 +188,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Annulla',
     'staff.confirm.confirm': 'Conferma',
 
-    'staff.admin.subtitle': 'Configurazione operativa di Housekeeping: staff, camere, menu richieste e altro.',
+    'staff.admin.subtitle': 'Configurazione operativa di Room Request: staff, camere, menu richieste e altro.',
     'staff.admin.tabStaff': 'Staff',
     'staff.admin.tabRooms': 'Camere',
     'staff.admin.tabMenu': 'Menu richieste',
@@ -635,7 +635,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Cancel',
     'staff.confirm.confirm': 'Confirm',
 
-    'staff.admin.subtitle': "Housekeeping's operational setup: staff, rooms, request menu and more.",
+    'staff.admin.subtitle': "Room Request's operational setup: staff, rooms, request menu and more.",
     'staff.admin.tabStaff': 'Staff',
     'staff.admin.tabRooms': 'Rooms',
     'staff.admin.tabMenu': 'Request menu',
@@ -1082,7 +1082,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Annuler',
     'staff.confirm.confirm': 'Confirmer',
 
-    'staff.admin.subtitle': 'Configuration opérationnelle de Housekeeping : personnel, chambres, menu des demandes et plus.',
+    'staff.admin.subtitle': 'Configuration opérationnelle de Room Request : personnel, chambres, menu des demandes et plus.',
     'staff.admin.tabStaff': 'Personnel',
     'staff.admin.tabRooms': 'Chambres',
     'staff.admin.tabMenu': 'Menu des demandes',
@@ -1529,7 +1529,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Abbrechen',
     'staff.confirm.confirm': 'Bestätigen',
 
-    'staff.admin.subtitle': 'Betriebliche Einrichtung von Housekeeping: Personal, Zimmer, Anfragenmenü und mehr.',
+    'staff.admin.subtitle': 'Betriebliche Einrichtung von Room Request: Personal, Zimmer, Anfragenmenü und mehr.',
     'staff.admin.tabStaff': 'Personal',
     'staff.admin.tabRooms': 'Zimmer',
     'staff.admin.tabMenu': 'Anfragenmenü',
@@ -1976,7 +1976,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Cancelar',
     'staff.confirm.confirm': 'Confirmar',
 
-    'staff.admin.subtitle': 'Configuración operativa de Housekeeping: personal, habitaciones, menú de solicitudes y más.',
+    'staff.admin.subtitle': 'Configuración operativa de Room Request: personal, habitaciones, menú de solicitudes y más.',
     'staff.admin.tabStaff': 'Personal',
     'staff.admin.tabRooms': 'Habitaciones',
     'staff.admin.tabMenu': 'Menú de solicitudes',
@@ -2423,7 +2423,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Cancelar',
     'staff.confirm.confirm': 'Confirmar',
 
-    'staff.admin.subtitle': 'Configuração operacional do Housekeeping: equipa, quartos, menu de pedidos e mais.',
+    'staff.admin.subtitle': 'Configuração operacional do Room Request: equipa, quartos, menu de pedidos e mais.',
     'staff.admin.tabStaff': 'Equipa',
     'staff.admin.tabRooms': 'Quartos',
     'staff.admin.tabMenu': 'Menu de pedidos',
@@ -2870,7 +2870,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'キャンセル',
     'staff.confirm.confirm': '確認',
 
-    'staff.admin.subtitle': 'ハウスキーピングの運用設定:スタッフ、客室、リクエストメニューなど。',
+    'staff.admin.subtitle': 'Room Requestの運用設定:スタッフ、客室、リクエストメニューなど。',
     'staff.admin.tabStaff': 'スタッフ',
     'staff.admin.tabRooms': '部屋',
     'staff.admin.tabMenu': 'リクエストメニュー',
@@ -3317,7 +3317,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'বাতিল করুন',
     'staff.confirm.confirm': 'নিশ্চিত করুন',
 
-    'staff.admin.subtitle': 'হাউসকিপিং-এর অপারেশনাল সেটআপ: স্টাফ, রুম, অনুরোধ মেনু এবং আরও অনেক কিছু।',
+    'staff.admin.subtitle': 'Room Request-এর অপারেশনাল সেটআপ: স্টাফ, রুম, অনুরোধ মেনু এবং আরও অনেক কিছু।',
     'staff.admin.tabStaff': 'স্টাফ',
     'staff.admin.tabRooms': 'রুম',
     'staff.admin.tabMenu': 'অনুরোধ মেনু',
@@ -3764,7 +3764,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'रद्द करें',
     'staff.confirm.confirm': 'पुष्टि करें',
 
-    'staff.admin.subtitle': 'हाउसकीपिंग की परिचालन सेटअप: स्टाफ, कमरे, अनुरोध मेनू और अधिक।',
+    'staff.admin.subtitle': 'Room Request की परिचालन सेटअप: स्टाफ, कमरे, अनुरोध मेनू और अधिक।',
     'staff.admin.tabStaff': 'स्टाफ',
     'staff.admin.tabRooms': 'कमरे',
     'staff.admin.tabMenu': 'अनुरोध मेनू',
@@ -4211,7 +4211,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'إلغاء',
     'staff.confirm.confirm': 'تأكيد',
 
-    'staff.admin.subtitle': 'الإعداد التشغيلي لـHousekeeping: الفريق، الغرف، قائمة الطلبات والمزيد.',
+    'staff.admin.subtitle': 'الإعداد التشغيلي لـRoom Request: الفريق، الغرف، قائمة الطلبات والمزيد.',
     'staff.admin.tabStaff': 'فريق العمل',
     'staff.admin.tabRooms': 'الغرف',
     'staff.admin.tabMenu': 'قائمة الطلبات',
@@ -4658,7 +4658,7 @@ export const dictionaries = {
     'staff.confirm.cancel': '取消',
     'staff.confirm.confirm': '确认',
 
-    'staff.admin.subtitle': 'Housekeeping 的运营设置:员工、客房、请求菜单等。',
+    'staff.admin.subtitle': 'Room Request 的运营设置:员工、客房、请求菜单等。',
     'staff.admin.tabStaff': '员工',
     'staff.admin.tabRooms': '房间',
     'staff.admin.tabMenu': '请求菜单',
@@ -5105,7 +5105,7 @@ export const dictionaries = {
     'staff.confirm.cancel': 'Отменить',
     'staff.confirm.confirm': 'Подтвердить',
 
-    'staff.admin.subtitle': 'Операционные настройки Housekeeping: персонал, номера, меню запросов и многое другое.',
+    'staff.admin.subtitle': 'Операционные настройки Room Request: персонал, номера, меню запросов и многое другое.',
     'staff.admin.tabStaff': 'Персонал',
     'staff.admin.tabRooms': 'Комнаты',
     'staff.admin.tabMenu': 'Меню запросов',

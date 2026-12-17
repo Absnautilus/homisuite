@@ -5,7 +5,7 @@ import { HOME_MODULE_LABEL, type HomeModuleSlug, type HomeServiceItem } from '..
 
 const TYPE_PILLS: { value: HomeModuleSlug | 'tutti'; label: string }[] = [
   { value: 'tutti', label: 'Tutti' },
-  { value: 'guest_requests', label: 'Housekeeping' },
+  { value: 'guest_requests', label: 'Room Request' },
   { value: 'dining', label: 'Ristorazione' },
   { value: 'experiences', label: 'Esperienze' },
   { value: 'specials', label: 'Specials' },

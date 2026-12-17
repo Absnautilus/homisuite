@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHeader, Toggle } from '@homisuite/ui'
-import { CalendarDays, CarFront, Compass, Gift, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CarFront, Compass, ConciergeBell, Gift, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
@@ -25,10 +25,16 @@ type PropertyModuleRow = {
 
 export const MODULE_CATALOG: Record<string, { title: string; description: string; icon: LucideIcon; path: string; settingsPath?: string }> = {
   guest_requests: {
-    title: 'Housekeeping',
+    title: 'Room Request',
     description: 'Richieste ospiti, assegnazione operativa e gestione delle attività in camera.',
-    icon: Hotel,
+    icon: ConciergeBell,
     path: '/housekeeping',
+  },
+  housekeeping: {
+    title: 'Housekeeping',
+    description: 'Pulizia delle camere con checklist, manutenzione e ordini ai fornitori.',
+    icon: Hotel,
+    path: '/housekeeping-ops',
   },
   dining: {
     title: 'Ristorazione',

@@ -173,7 +173,7 @@ export function StaffApp({ mode = 'standalone', expectedHotelId, basePath = '/ho
     if (embedded) {
       return <div className="rounded-lg border border-line bg-surface p-10 text-center text-sm text-muted">{t('staff.routeUnavailable')}</div>
     }
-    return <div className="flex min-h-[16rem] items-center justify-center bg-surface-2 px-4 text-center text-sm text-muted">Accedi da Homisuite per usare Housekeeping.</div>
+    return <div className="flex min-h-[16rem] items-center justify-center bg-surface-2 px-4 text-center text-sm text-muted">Accedi da Homisuite per usare Room Request.</div>
   }
   if (!profile.active) {
     return <div className="flex min-h-[16rem] items-center justify-center bg-surface-2 px-4 text-center text-sm text-muted">{t('staff.accountDisabled')}</div>
