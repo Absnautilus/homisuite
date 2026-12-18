@@ -23,6 +23,7 @@ import { AccountMenu } from './AccountMenu'
 
 const moduleSlugByPath: Record<string, string> = {
   '/housekeeping': 'guest_requests',
+  '/housekeeping-ops': 'housekeeping',
   '/dining': 'dining',
   '/experiences': 'experiences',
   '/specials': 'specials',
@@ -35,6 +36,12 @@ const moduleSlugByPath: Record<string, string> = {
 // effectivePathname already normalizes to (nested or not).
 function helpKeyForPath(pathname: string): string {
   if (pathname === '/') return 'home'
+  // Checked before the next line: '/housekeeping-ops' (the real Housekeeping
+  // module) also starts with '/housekeeping', which otherwise resolves to
+  // Room Request's own help content (that key's title is literally "Room
+  // Request") -- no walkthrough exists yet for the new module, so this
+  // falls through to the general help key instead of showing the wrong one.
+  if (pathname.startsWith('/housekeeping-ops')) return GENERAL_HELP_KEY
   if (pathname.startsWith('/housekeeping')) return 'housekeeping'
   if (pathname.startsWith('/dining')) return 'dining'
   if (pathname.startsWith('/turni')) return 'turni'
