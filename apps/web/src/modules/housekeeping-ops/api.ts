@@ -1,0 +1,371 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { ChecklistItem, ChecklistTemplate, InventoryItem, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+
+// Untyped SupabaseClient, same escape hatch Specials'/Dining's own api.ts
+// use: the shared Database type (core-sdk) doesn't know about this
+// module's tables.
+
+// Same guard as Specials' own mutateOneOrThrow: a Supabase .update()/
+// .delete() with no matching row (RLS silently filtered it out, or the id
+// is simply wrong) returns `error: null` and an empty result, not an error.
+async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn: string, idValue: string, op: 'update' | 'delete', changes: Record<string, unknown> = {}): Promise<void> {
+  const query = op === 'update' ? client.from(table).update(changes).eq(idColumn, idValue) : client.from(table).delete().eq(idColumn, idValue)
+  const { data, error } = await query.select(idColumn)
+  if (error) throw error
+  if (!data || data.length === 0) {
+    throw new Error(`${op} on ${table} affected no rows -- not found, or not permitted`)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Room board ("Camere di oggi")
+// ---------------------------------------------------------------------------
+export async function listRoomTasks(client: SupabaseClient, propertyId: string, taskDate: string): Promise<RoomTask[]> {
+  const { data, error } = await client
+    .from('housekeeping_room_tasks')
+    .select('*')
+    .eq('property_id', propertyId)
+    .eq('task_date', taskDate)
+    .order('room_number')
+  if (error) throw error
+  return data as RoomTask[]
+}
+
+export function subscribeToRoomTasks(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-room-tasks-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_room_tasks', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export interface CreateRoomTaskInput {
+  room_number: string
+  task_date: string
+  priority: RoomTaskPriority
+  do_not_disturb: boolean
+  clean_window_start: string | null
+  clean_window_end: string | null
+  checklist_template_id: string | null
+  note: string
+}
+
+// Rooms aren't yet read from Core (core.rooms.read/stays.read) here -- a
+// manager adds today's rooms by number, same as Specials' own staff-created
+// orders. See docs/architecture notes: wiring this to the real Core room
+// list and today's check-in/out is a follow-up, not this first slice.
+export async function createRoomTask(client: SupabaseClient, propertyId: string, input: CreateRoomTaskInput): Promise<RoomTask> {
+  const { data, error } = await client
+    .from('housekeeping_room_tasks')
+    .insert({ ...input, property_id: propertyId })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as RoomTask
+}
+
+export async function updateRoomTaskPriority(client: SupabaseClient, id: string, priority: RoomTaskPriority): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', { priority })
+}
+
+export async function updateRoomTaskAssignee(client: SupabaseClient, id: string, assignedStaffId: string | null): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', { assigned_staff_id: assignedStaffId })
+}
+
+export async function startRoomTask(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', {
+    status: 'in_progress',
+    started_at: new Date().toISOString(),
+  })
+}
+
+export async function completeRoomTask(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', {
+    status: 'cleaned',
+    completed_at: new Date().toISOString(),
+  })
+}
+
+export async function inspectRoomTask(client: SupabaseClient, id: string, inspectedBy: string | null): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', {
+    status: 'inspected',
+    inspected_at: new Date().toISOString(),
+    inspected_by: inspectedBy,
+  })
+}
+
+export async function toggleRoomTaskChecklistItem(client: SupabaseClient, task: RoomTask, itemId: string, checked: boolean): Promise<void> {
+  const next = checked
+    ? Array.from(new Set([...task.checked_item_ids, itemId]))
+    : task.checked_item_ids.filter((existing) => existing !== itemId)
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', task.id, 'update', { checked_item_ids: next })
+}
+
+export async function deleteRoomTask(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'delete')
+}
+
+// ---------------------------------------------------------------------------
+// Staff roster (assignment picker)
+// ---------------------------------------------------------------------------
+export async function listStaffRoster(client: SupabaseClient, propertyId: string): Promise<StaffRosterRow[]> {
+  const { data, error } = await client.rpc('housekeeping_staff_roster', { p_property_id: propertyId })
+  if (error) throw error
+  return (data ?? []) as StaffRosterRow[]
+}
+
+// ---------------------------------------------------------------------------
+// Checklist templates
+// ---------------------------------------------------------------------------
+export async function listChecklistTemplates(client: SupabaseClient, propertyId: string): Promise<ChecklistTemplate[]> {
+  const { data, error } = await client
+    .from('housekeeping_checklist_templates')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('sort_order')
+  if (error) throw error
+  return data as ChecklistTemplate[]
+}
+
+export function subscribeToChecklistTemplates(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-checklist-templates-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_checklist_templates', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function listChecklistItems(client: SupabaseClient, propertyId: string): Promise<ChecklistItem[]> {
+  const { data, error } = await client
+    .from('housekeeping_checklist_items')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('sort_order')
+  if (error) throw error
+  return data as ChecklistItem[]
+}
+
+export async function listRoomChecklistOverrides(client: SupabaseClient, propertyId: string): Promise<RoomChecklistOverride[]> {
+  const { data, error } = await client
+    .from('housekeeping_room_checklist_overrides')
+    .select('*')
+    .eq('property_id', propertyId)
+  if (error) throw error
+  return data as RoomChecklistOverride[]
+}
+
+export async function createChecklistTemplate(client: SupabaseClient, propertyId: string, name: string): Promise<ChecklistTemplate> {
+  const { data, error } = await client
+    .from('housekeeping_checklist_templates')
+    .insert({ property_id: propertyId, name })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as ChecklistTemplate
+}
+
+export async function updateChecklistTemplate(client: SupabaseClient, id: string, changes: Partial<Pick<ChecklistTemplate, 'name' | 'is_default' | 'sort_order'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_checklist_templates', 'id', id, 'update', changes)
+}
+
+export async function deleteChecklistTemplate(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_checklist_templates', 'id', id, 'delete')
+}
+
+export async function createChecklistItem(client: SupabaseClient, propertyId: string, templateId: string, label: string, sortOrder: number): Promise<ChecklistItem> {
+  const { data, error } = await client
+    .from('housekeeping_checklist_items')
+    .insert({ property_id: propertyId, template_id: templateId, label, sort_order: sortOrder })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as ChecklistItem
+}
+
+export async function updateChecklistItem(client: SupabaseClient, id: string, changes: Partial<Pick<ChecklistItem, 'label' | 'sort_order'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_checklist_items', 'id', id, 'update', changes)
+}
+
+export async function deleteChecklistItem(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_checklist_items', 'id', id, 'delete')
+}
+
+// ---------------------------------------------------------------------------
+// Manutenzione
+// ---------------------------------------------------------------------------
+export async function listMaintenanceTickets(client: SupabaseClient, propertyId: string): Promise<MaintenanceTicket[]> {
+  const { data, error } = await client
+    .from('housekeeping_maintenance_tickets')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data as MaintenanceTicket[]
+}
+
+export function subscribeToMaintenanceTickets(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-maintenance-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_maintenance_tickets', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function listMaintenanceOriginCandidates(client: SupabaseClient, propertyId: string): Promise<MaintenanceOriginCandidate[]> {
+  const { data, error } = await client.rpc('housekeeping_maintenance_origin_candidates', { p_property_id: propertyId })
+  if (error) throw error
+  return (data ?? []) as MaintenanceOriginCandidate[]
+}
+
+export interface CreateMaintenanceTicketInput {
+  room_number: string | null
+  area: string | null
+  title: string
+  priority: MaintenanceTicketPriority
+  origin_guest_request_id: string | null
+  note: string
+}
+
+export async function createMaintenanceTicket(client: SupabaseClient, propertyId: string, input: CreateMaintenanceTicketInput): Promise<MaintenanceTicket> {
+  const { data, error } = await client
+    .from('housekeeping_maintenance_tickets')
+    .insert({ ...input, property_id: propertyId })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as MaintenanceTicket
+}
+
+// Manager assigns (or reassigns) a ticket to staff -- moves it to "in
+// corso" the first time it's assigned, same as the mockup's lone
+// assignee-driven transition (no separate "prendi in carico" button in
+// this Manager view; that belongs to the staff app).
+export async function assignMaintenanceTicket(client: SupabaseClient, id: string, assignedStaffId: string | null): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, 'update', {
+    assigned_staff_id: assignedStaffId,
+    status: assignedStaffId ? 'in_corso' : 'segnalato',
+  })
+}
+
+export async function resolveMaintenanceTicket(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, 'update', {
+    status: 'risolto',
+    resolved_at: new Date().toISOString(),
+  })
+}
+
+export async function deleteMaintenanceTicket(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, 'delete')
+}
+
+// ---------------------------------------------------------------------------
+// Ordini e fornitori
+// ---------------------------------------------------------------------------
+export async function listSuppliers(client: SupabaseClient, propertyId: string): Promise<Supplier[]> {
+  const { data, error } = await client.from('housekeeping_suppliers').select('*').eq('property_id', propertyId).order('name')
+  if (error) throw error
+  return data as Supplier[]
+}
+
+export function subscribeToSuppliers(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-suppliers-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_suppliers', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export interface CreateSupplierInput {
+  name: string
+  category: string | null
+  contact_name: string | null
+  phone: string | null
+}
+
+export async function createSupplier(client: SupabaseClient, propertyId: string, input: CreateSupplierInput): Promise<Supplier> {
+  const { data, error } = await client.from('housekeeping_suppliers').insert({ ...input, property_id: propertyId }).select('*').single()
+  if (error) throw error
+  return data as Supplier
+}
+
+export async function updateSupplier(client: SupabaseClient, id: string, changes: Partial<CreateSupplierInput & { active: boolean }>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_suppliers', 'id', id, 'update', changes)
+}
+
+export async function listInventoryItems(client: SupabaseClient, propertyId: string): Promise<InventoryItem[]> {
+  const { data, error } = await client.from('housekeeping_inventory_items').select('*').eq('property_id', propertyId).order('name')
+  if (error) throw error
+  return data as InventoryItem[]
+}
+
+export function subscribeToInventoryItems(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-inventory-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_inventory_items', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export interface CreateInventoryItemInput {
+  name: string
+  category: string | null
+  stock_quantity: number
+  reorder_threshold: number
+  preferred_supplier_id: string | null
+}
+
+export async function createInventoryItem(client: SupabaseClient, propertyId: string, input: CreateInventoryItemInput): Promise<InventoryItem> {
+  const { data, error } = await client.from('housekeeping_inventory_items').insert({ ...input, property_id: propertyId }).select('*').single()
+  if (error) throw error
+  return data as InventoryItem
+}
+
+export async function updateInventoryItem(client: SupabaseClient, id: string, changes: Partial<CreateInventoryItemInput>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_inventory_items', 'id', id, 'update', changes)
+}
+
+export async function listSupplierOrders(client: SupabaseClient, propertyId: string): Promise<SupplierOrder[]> {
+  const { data, error } = await client.from('housekeeping_supplier_orders').select('*').eq('property_id', propertyId).order('order_date', { ascending: false })
+  if (error) throw error
+  return data as SupplierOrder[]
+}
+
+export function subscribeToSupplierOrders(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-orders-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_supplier_orders', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export interface CreateSupplierOrderInput {
+  supplier_id: string
+  item_id: string | null
+  item_description: string
+  quantity: number
+  order_date: string
+  total_amount: number | null
+  note: string
+}
+
+export async function createSupplierOrder(client: SupabaseClient, propertyId: string, input: CreateSupplierOrderInput): Promise<SupplierOrder> {
+  const { data, error } = await client.from('housekeeping_supplier_orders').insert({ ...input, property_id: propertyId }).select('*').single()
+  if (error) throw error
+  return data as SupplierOrder
+}
+
+export async function updateSupplierOrderStatus(client: SupabaseClient, id: string, status: SupplierOrderStatus): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'update', { status })
+}

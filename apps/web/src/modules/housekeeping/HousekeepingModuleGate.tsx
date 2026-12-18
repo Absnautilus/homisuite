@@ -44,22 +44,22 @@ export function HousekeepingModuleGate() {
   }, [runtime.hasPermission, runtime.property?.id])
 
   if (access.status === 'loading' || capabilities === null) {
-    return <PageState kind="loading" title="Caricamento Housekeeping…" />
+    return <PageState kind="loading" title="Caricamento Room Request…" />
   }
 
   if (access.status === 'not-entitled') {
-    return <PageState kind="unavailable" title="Housekeeping non è abilitato per questa struttura." />
+    return <PageState kind="unavailable" title="Room Request non è abilitato per questa struttura." />
   }
 
   if (access.status === 'no-mapping') {
-    return <PageState kind="unavailable" title="Housekeeping non è ancora collegato a questa struttura." />
+    return <PageState kind="unavailable" title="Room Request non è ancora collegato a questa struttura." />
   }
 
   if (access.status === 'no-profile') {
     return (
       <PageState
         kind="unavailable"
-        title="Non hai un profilo operativo Housekeeping per questa struttura."
+        title="Non hai un profilo operativo Room Request per questa struttura."
         description="Gli accessi operativi si gestiscono da Team."
       />
     )
@@ -69,7 +69,7 @@ export function HousekeepingModuleGate() {
     return (
       <PageState
         kind="error"
-        title="Impossibile caricare Housekeeping."
+        title="Impossibile caricare Room Request."
         description="Riprova tra qualche istante. Se il problema continua, contatta l'assistenza."
         action={{ label: 'Ricarica', onClick: () => window.location.reload() }}
       />
@@ -135,7 +135,7 @@ export function HousekeepingModuleGate() {
       platformStaffManagement={{
         href: '/team',
         label: 'Apri Team',
-        description: 'Gli account e gli accessi si gestiscono una sola volta in Homisuite Team. Qui trovi il roster operativo di Housekeeping.',
+        description: 'Gli account e gli accessi si gestiscono una sola volta in Homisuite Team. Qui trovi il roster operativo di Room Request.',
       }}
       hotelSettings={{
         checkInTime: typeof settings.checkInTime === 'string' ? settings.checkInTime : null,

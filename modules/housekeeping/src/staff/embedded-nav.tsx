@@ -51,7 +51,7 @@ export function EmbeddedNav({ profile, basePath, staysAllowed, manageAllowed, se
   return (
     <ModuleNav
       propertyName={hotelName}
-      moduleName={t('department.housekeeping')}
+      moduleName={t('module.name')}
       items={items}
       value={active}
       onValueChange={(value) => navigate(value)}

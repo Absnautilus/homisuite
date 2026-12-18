@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+import { ModuleNav, useRememberedTab } from '@homisuite/ui'
+import { CalendarDays, ClipboardList, Package, Sparkles, Wrench } from 'lucide-react'
+import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
+import { PageState } from '../../components/PageState'
+import { PuliziaCameraOggiTab } from './PuliziaCameraOggiTab'
+import { PuliziaCameraChecklistTab } from './PuliziaCameraChecklistTab'
+import { ManutenzioneTab } from './ManutenzioneTab'
+import { OrdiniFornitoriTab } from './OrdiniFornitoriTab'
+
+// Property_id-native, same shape as ShiftPlannerPage: no ModuleGate/access
+// hook, since there's no legacy_hotel_id bridge on the manager side (see
+// the migration's own header). canManage/canView are resolved inline, the
+// same two checks ShiftPlannerPage makes for shifts.view/shifts.manage.
+const PRIMARY_TABS = [
+  { value: 'pulizia', label: 'Pulizia camera', icon: <Sparkles /> },
+  { value: 'manutenzione', label: 'Manutenzione', icon: <Wrench /> },
+  { value: 'fornitori', label: 'Ordini e fornitori', icon: <Package /> },
+  { value: 'calendario', label: 'Calendario', icon: <CalendarDays /> },
+]
+
+const PULIZIA_SUBTABS = [
+  { value: 'oggi', label: 'Oggi' },
+  { value: 'checklist', label: 'Checklist' },
+  { value: 'mansionario', label: 'Mansionario', icon: <ClipboardList /> },
+]
+
+const FORNITORI_SUBTABS = [
+  { value: 'scorte', label: 'Scorte' },
+  { value: 'ordini', label: 'Ordini' },
+  { value: 'anagrafica', label: 'Fornitori' },
+]
+
+type AccessState = 'loading' | 'ready' | 'not-entitled'
+
+export function HousekeepingOpsPage() {
+  const runtime = useModuleRuntime()
+  const propertyId = runtime.property?.id ?? null
+  const propertyName = runtime.property?.name ?? 'Struttura'
+  const entitled = runtime.entitlements.some((item) => item.enabled && item.slug === 'housekeeping')
+  const [access, setAccess] = useState<AccessState>('loading')
+  const [canManage, setCanManage] = useState(false)
+
+  const [tab, setTab] = useRememberedTab('housekeeping-ops.tab', 'pulizia', null)
+  const [puliziaSubtab, setPuliziaSubtab] = useRememberedTab('housekeeping-ops.pulizia.subtab', 'oggi', null)
+  const [fornitoriSubtab, setFornitoriSubtab] = useRememberedTab('housekeeping-ops.fornitori.subtab', 'scorte', null)
+
+  useEffect(() => {
+    if (!propertyId) return
+    if (!entitled) {
+      setAccess('not-entitled')
+      return
+    }
+    let cancelled = false
+    setAccess('loading')
+    void runtime.hasPermission('housekeeping.manage').then((allowed) => {
+      if (cancelled) return
+      setCanManage(allowed)
+      setAccess('ready')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [propertyId, entitled, runtime])
+
+  if (access === 'loading' || !propertyId) {
+    return <PageState kind="loading" title="Caricamento Housekeeping…" />
+  }
+  if (access === 'not-entitled') {
+    return <PageState kind="unavailable" title="Housekeeping non è abilitato per questa struttura." />
+  }
+
+  return (
+    <div className="page-stack">
+      <ModuleNav
+        propertyName={propertyName}
+        moduleName="Housekeeping"
+        items={PRIMARY_TABS}
+        value={tab}
+        onValueChange={setTab}
+        ariaLabel="Sezioni Housekeeping"
+        secondary={tab === 'pulizia' ? {
+          items: PULIZIA_SUBTABS,
+          value: puliziaSubtab,
+          onValueChange: setPuliziaSubtab,
+          ariaLabel: 'Viste Pulizia camera',
+        } : tab === 'fornitori' ? {
+          items: FORNITORI_SUBTABS,
+          value: fornitoriSubtab,
+          onValueChange: setFornitoriSubtab,
+          ariaLabel: 'Viste Ordini e fornitori',
+        } : undefined}
+      />
+
+      {tab === 'pulizia' ? (
+        <>
+          <div hidden={puliziaSubtab !== 'oggi'}>
+            <PuliziaCameraOggiTab propertyId={propertyId} canManage={canManage} />
+          </div>
+          <div hidden={puliziaSubtab !== 'checklist'}>
+            <PuliziaCameraChecklistTab propertyId={propertyId} canManage={canManage} />
+          </div>
+          <div hidden={puliziaSubtab !== 'mansionario'}>
+            <PageState kind="unavailable" title="Mansionario" description="Il manuale consultabile e il check struttura per i facchini arrivano in un prossimo aggiornamento." />
+          </div>
+        </>
+      ) : null}
+      {tab === 'manutenzione' ? (
+        <ManutenzioneTab propertyId={propertyId} canManage={canManage} />
+      ) : null}
+      {tab === 'fornitori' ? (
+        <OrdiniFornitoriTab propertyId={propertyId} canManage={canManage} subtab={fornitoriSubtab} />
+      ) : null}
+      {tab === 'calendario' ? (
+        <PageState kind="unavailable" title="Calendario" description="La pianificazione di manutenzioni, pulizie profonde e check struttura arriva in un prossimo aggiornamento." />
+      ) : null}
+    </div>
+  )
+}

@@ -54,6 +54,11 @@ const ShiftPlannerPage = lazy(async () => {
   return { default: module.ShiftPlannerPage }
 })
 
+const HousekeepingOpsPage = lazy(async () => {
+  const module = await import('../modules/housekeeping-ops/HousekeepingOpsPage')
+  return { default: module.HousekeepingOpsPage }
+})
+
 const CorePmsPage = lazy(async () => {
   const module = await import('../pages/CorePmsPage')
   return { default: module.CorePmsPage }
@@ -105,6 +110,7 @@ export function App() {
         <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />
         <Route path="specials" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Specials…" />}><SpecialsModuleGate /></Suspense>} />
         <Route path="turni" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Turni…" />}><ShiftPlannerPage /></Suspense>} />
+        <Route path="housekeeping-ops" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Housekeeping…" />}><HousekeepingOpsPage /></Suspense>} />
         <Route path="smart-inbox" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Smart Inbox…" />}><SmartInboxPage /></Suspense>} />
         <Route path="transfer" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Transfer…" />}><TransfersModuleGate /></Suspense>} />
         <Route path="modules" element={<ModulesPage />} />

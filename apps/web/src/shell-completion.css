@@ -406,6 +406,39 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .dining-pill.status-completed { color: var(--green-ink); background: var(--green-bg); }
 .dining-pill.status-rejected_by_taxi, .dining-pill.status-rejected { color: var(--red-ink); background: var(--red-bg); }
 .dining-pill.status-accepted { color: var(--green-ink); background: var(--green-bg); }
+/* Housekeeping room board (housekeeping_room_tasks.status/.priority) -- its
+   own namespace, not .dining-pill: that one's status-in_progress is already
+   taken (Dining's confirmation flow, amber) and means something different
+   from a room being "In corso" here. */
+.hk-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.hk-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.hk-pill.status-to_clean { color: var(--amber-ink); background: var(--amber-bg); }
+.hk-pill.status-in_progress { color: var(--accent-text); background: var(--accent-soft); }
+.hk-pill.status-cleaned { color: var(--green-ink); background: var(--green-bg); }
+.hk-pill.status-inspected { color: var(--slate-ink); background: var(--slate-bg); }
+.hk-pill.priority-alta, .hk-pill.priority-urgente { color: var(--red-ink); background: var(--red-bg); }
+.hk-pill.priority-media { color: var(--amber-ink); background: var(--amber-bg); }
+.hk-pill.priority-bassa { color: var(--slate-ink); background: var(--slate-bg); }
+
+/* ---------- small KPI row (Housekeeping's "Camere di oggi" summary) ---------- */
+.hk-stat-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.hk-stat { flex: 1 1 140px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.hk-stat .n { font-size: 20px; font-weight: 800; }
+.hk-stat .l { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.hk-stat.tone-amber .n { color: var(--amber-ink); }
+.hk-stat.tone-accent .n { color: var(--accent-text); }
+.hk-stat.tone-green .n { color: var(--green-ink); }
+.hk-stat.tone-slate .n { color: var(--slate-ink); }
+
+.hk-checklist-row td { background: var(--surface-2); padding: 14px 20px; white-space: normal; }
+.hk-checklist-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 20px; }
+.hk-checklist-items label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.hk-checklist-items input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--green-ink); }
+.hk-checklist-items label.done span { color: var(--muted); text-decoration: line-through; }
+.hk-time-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.hk-time-badge.is-live { color: var(--accent-text); }
+.hk-expand-toggle { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; padding: 2px; }
+.hk-select-cell select.dining-priority-input { width: auto; }
 
 /* Same colored-pill look as .dining-pill, but on the Stato column's
    editable Select trigger -- still a real dropdown (click to change

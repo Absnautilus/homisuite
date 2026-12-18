@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Button, Modal } from '@homisuite/ui'
+import { MapPin, Plus } from 'lucide-react'
+import { Select } from '../../components/Select'
+import { supabase } from '../../core/client'
+import {
+  assignMaintenanceTicket,
+  createMaintenanceTicket,
+  listMaintenanceOriginCandidates,
+  listMaintenanceTickets,
+  listStaffRoster,
+  resolveMaintenanceTicket,
+  subscribeToMaintenanceTickets,
+} from './api'
+import {
+  MAINTENANCE_PRIORITY_LABELS,
+  MAINTENANCE_PRIORITY_RANK,
+  MAINTENANCE_STATUS_LABELS,
+  type MaintenanceOriginCandidate,
+  type MaintenanceTicket,
+  type MaintenanceTicketPriority,
+  type StaffRosterRow,
+} from './types'
+
+function isToday(iso: string): boolean {
+  return iso.slice(0, 10) === new Date().toISOString().slice(0, 10)
+}
+
+interface ManutenzioneTabProps {
+  propertyId: string
+  canManage: boolean
+}
+
+export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps) {
+  const [tickets, setTickets] = useState<MaintenanceTicket[]>([])
+  const [roster, setRoster] = useState<StaffRosterRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [rowError, setRowError] = useState<string | null>(null)
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      setError(null)
+      const [nextTickets, nextRoster] = await Promise.all([
+        listMaintenanceTickets(supabase, propertyId),
+        listStaffRoster(supabase, propertyId),
+      ])
+      setTickets(nextTickets)
+      setRoster(nextRoster)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile caricare i ticket di manutenzione.')
+    } finally {
+      setLoading(false)
+    }
+  }, [propertyId])
+
+  useEffect(() => { void load() }, [load])
+  useEffect(() => subscribeToMaintenanceTickets(supabase, propertyId, () => void load()), [propertyId, load])
+
+  const sortedTickets = useMemo(
+    () => [...tickets].sort((a, b) => {
+      const rankDiff = MAINTENANCE_PRIORITY_RANK[a.priority] - MAINTENANCE_PRIORITY_RANK[b.priority]
+      if (rankDiff !== 0) return rankDiff
+      return b.created_at.localeCompare(a.created_at)
+    }),
+    [tickets],
+  )
+
+  const stats = useMemo(() => ({
+    aperti: tickets.filter((t) => t.status === 'segnalato').length,
+    inCorso: tickets.filter((t) => t.status === 'in_corso').length,
+    risoltiOggi: tickets.filter((t) => t.status === 'risolto' && t.resolved_at && isToday(t.resolved_at)).length,
+  }), [tickets])
+
+  async function withRowError(id: string, action: () => Promise<void>) {
+    setRowError(null)
+    setSavingId(id)
+    try {
+      await action()
+    } catch (cause) {
+      setRowError(cause instanceof Error ? cause.message : 'Operazione non riuscita.')
+      await load()
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  return (
+    <div className="page-stack">
+      <div className="hk-stat-row">
+        <div className="hk-stat tone-amber"><span className="n">{stats.aperti}</span><span className="l">Aperti</span></div>
+        <div className="hk-stat tone-accent"><span className="n">{stats.inCorso}</span><span className="l">In corso</span></div>
+        <div className="hk-stat tone-green"><span className="n">{stats.risoltiOggi}</span><span className="l">Risolti oggi</span></div>
+      </div>
+
+      <div className="shell-card">
+        <div className="dining-grid-toolbar">
+          <h2 style={{ margin: 0, fontSize: 15 }}>Ticket di manutenzione</h2>
+          {canManage ? (
+            <Button variant="primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Nuovo ticket</Button>
+          ) : null}
+        </div>
+        {error ? <div className="shell-alert error" role="alert" style={{ margin: '0 20px 14px' }}>{error}</div> : null}
+        {rowError ? <div className="shell-alert error" role="alert" style={{ margin: '0 20px 14px' }}>{rowError}</div> : null}
+        {loading ? (
+          <p style={{ padding: 20, color: 'var(--muted)', fontSize: 13 }}>Caricamento…</p>
+        ) : tickets.length === 0 ? (
+          <p style={{ padding: 20, color: 'var(--muted)', fontSize: 13 }}>Nessun ticket di manutenzione aperto.</p>
+        ) : (
+          <div className="dining-grid-wrap">
+            <table className="dining-dense">
+              <thead>
+                <tr>
+                  <th>Camera / Area</th>
+                  <th>Titolo</th>
+                  <th>Priorità</th>
+                  <th>Stato</th>
+                  <th>Assegnato a</th>
+                  <th>Origine</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedTickets.map((ticket) => {
+                  const disabled = savingId === ticket.id
+                  return (
+                    <tr key={ticket.id}>
+                      <td>{ticket.room_number ?? ticket.area}</td>
+                      <td>{ticket.title}</td>
+                      <td><span className={`hk-pill priority-${ticket.priority}`}>{MAINTENANCE_PRIORITY_LABELS[ticket.priority]}</span></td>
+                      <td><span className={`hk-pill status-${ticket.status === 'segnalato' ? 'to_clean' : ticket.status === 'in_corso' ? 'in_progress' : 'cleaned'}`}>{MAINTENANCE_STATUS_LABELS[ticket.status]}</span></td>
+                      <td>
+                        {canManage && ticket.status !== 'risolto' ? (
+                          <Select
+                            id={`hk-maint-assignee-${ticket.id}`}
+                            name="assignee"
+                            value={ticket.assigned_staff_id ?? ''}
+                            disabled={disabled}
+                            onChange={(value) => void withRowError(ticket.id, () => assignMaintenanceTicket(supabase, ticket.id, value || null))}
+                          >
+                            <option value="">— Assegna —</option>
+                            {roster.filter((s) => s.department === 'maintenance' || s.department === 'porter').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          </Select>
+                        ) : (
+                          <span>{roster.find((s) => s.id === ticket.assigned_staff_id)?.name ?? '—'}</span>
+                        )}
+                      </td>
+                      <td>
+                        {ticket.origin_guest_request_id ? (
+                          <span className="origin-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--muted)' }}>
+                            <MapPin size={13} /> Da Room Request
+                          </span>
+                        ) : <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Manuale</span>}
+                      </td>
+                      <td>
+                        {ticket.status === 'risolto' ? (
+                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>✓ Risolto</span>
+                        ) : (
+                          <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(ticket.id, () => resolveMaintenanceTicket(supabase, ticket.id))}>Segna risolto</Button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {addOpen ? (
+        <AddMaintenanceTicketModal
+          propertyId={propertyId}
+          onClose={() => setAddOpen(false)}
+          onCreated={() => { setAddOpen(false); void load() }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+interface AddMaintenanceTicketModalProps {
+  propertyId: string
+  onClose: () => void
+  onCreated: () => void
+}
+
+function AddMaintenanceTicketModal({ propertyId, onClose, onCreated }: AddMaintenanceTicketModalProps) {
+  const [origins, setOrigins] = useState<MaintenanceOriginCandidate[]>([])
+  const [originId, setOriginId] = useState('')
+  const [roomNumber, setRoomNumber] = useState('')
+  const [area, setArea] = useState('')
+  const [title, setTitle] = useState('')
+  const [priority, setPriority] = useState<MaintenanceTicketPriority>('media')
+  const [note, setNote] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    void listMaintenanceOriginCandidates(supabase, propertyId).then(setOrigins).catch(() => setOrigins([]))
+  }, [propertyId])
+
+  const selectedOrigin = origins.find((o) => o.id === originId) ?? null
+
+  useEffect(() => {
+    if (selectedOrigin) {
+      setRoomNumber(selectedOrigin.room_number)
+      setArea('')
+      if (!title) setTitle(selectedOrigin.request_type_name ?? 'Richiesta manutenzione')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [originId])
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim() || (!roomNumber.trim() && !area.trim())) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      await createMaintenanceTicket(supabase, propertyId, {
+        room_number: roomNumber.trim() || null,
+        area: area.trim() || null,
+        title: title.trim(),
+        priority,
+        origin_guest_request_id: originId || null,
+        note: note.trim(),
+      })
+      onCreated()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile creare il ticket.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      title="Nuovo ticket di manutenzione"
+      onClose={onClose}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>Annulla</Button>
+          <Button variant="primary" type="submit" form="hk-add-ticket-form" disabled={submitting || !title.trim() || (!roomNumber.trim() && !area.trim())}>Crea ticket</Button>
+        </>
+      )}
+    >
+      <form className="modal-form" id="hk-add-ticket-form" onSubmit={submit}>
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        {origins.length > 0 ? (
+          <label className="form-field"><span>Da richiesta ospite (opzionale)</span>
+            <Select id="hk-ticket-origin" name="origin" value={originId} onChange={setOriginId}>
+              <option value="">— Nessuna, ticket manuale —</option>
+              {origins.map((o) => <option key={o.id} value={o.id}>{o.room_number} — {o.request_type_name ?? o.note ?? 'Richiesta'}</option>)}
+            </Select>
+          </label>
+        ) : null}
+        <div className="dining-field-grid">
+          <label className="form-field"><span>Camera</span>
+            <input name="room_number" maxLength={20} value={roomNumber} onChange={(e) => { setRoomNumber(e.target.value); if (e.target.value) setArea('') }} placeholder="es. 204" disabled={Boolean(selectedOrigin)} />
+          </label>
+          <label className="form-field"><span>Area (se non è una camera)</span>
+            <input name="area" maxLength={80} value={area} onChange={(e) => { setArea(e.target.value); if (e.target.value) setRoomNumber('') }} placeholder="es. Hall" />
+          </label>
+        </div>
+        <label className="form-field"><span>Titolo</span>
+          <input name="title" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="es. Rubinetto bagno che perde" />
+        </label>
+        <label className="form-field"><span>Priorità</span>
+          <Select id="hk-ticket-priority" name="priority" value={priority} onChange={(v) => setPriority(v as MaintenanceTicketPriority)}>
+            {(Object.keys(MAINTENANCE_PRIORITY_LABELS) as MaintenanceTicketPriority[]).map((p) => <option key={p} value={p}>{MAINTENANCE_PRIORITY_LABELS[p]}</option>)}
+          </Select>
+        </label>
+        <label className="form-field"><span>Note</span>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} />
+        </label>
+      </form>
+    </Modal>
+  )
+}

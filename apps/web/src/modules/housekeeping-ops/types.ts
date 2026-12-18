@@ -1,0 +1,179 @@
+export type RoomTaskStatus = 'to_clean' | 'in_progress' | 'cleaned' | 'inspected'
+export type RoomTaskPriority = 'bassa' | 'media' | 'alta'
+export type HousekeepingDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+
+export interface RoomTask {
+  id: string
+  property_id: string
+  room_number: string
+  task_date: string
+  status: RoomTaskStatus
+  priority: RoomTaskPriority
+  do_not_disturb: boolean
+  clean_window_start: string | null
+  clean_window_end: string | null
+  assigned_staff_id: string | null
+  checklist_template_id: string | null
+  checked_item_ids: string[]
+  started_at: string | null
+  completed_at: string | null
+  inspected_at: string | null
+  inspected_by: string | null
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ChecklistTemplate {
+  id: string
+  property_id: string
+  name: string
+  is_default: boolean
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ChecklistItem {
+  id: string
+  property_id: string
+  template_id: string
+  label: string
+  sort_order: number
+  created_at: string
+}
+
+export interface RoomChecklistOverride {
+  id: string
+  property_id: string
+  room_number: string
+  template_id: string
+}
+
+// Housekeeping staff_profiles are hotel_id-keyed (pre-Core), not Core
+// profiles -- see the migration's own header. housekeeping_staff_roster()
+// is the only way this app reads them, already scoped to this property.
+export interface StaffRosterRow {
+  id: string
+  name: string
+  department: HousekeepingDepartment
+}
+
+export const ROOM_TASK_STATUS_LABELS: Record<RoomTaskStatus, string> = {
+  to_clean: 'Da pulire',
+  in_progress: 'In corso',
+  cleaned: 'Pulita',
+  inspected: 'Ispezionata',
+}
+
+export const ROOM_TASK_PRIORITY_LABELS: Record<RoomTaskPriority, string> = {
+  alta: 'Alta',
+  media: 'Media',
+  bassa: 'Bassa',
+}
+
+export const ROOM_TASK_PRIORITY_RANK: Record<RoomTaskPriority, number> = {
+  alta: 0,
+  media: 1,
+  bassa: 2,
+}
+
+// ---------------------------------------------------------------------------
+// Manutenzione
+// ---------------------------------------------------------------------------
+export type MaintenanceTicketPriority = 'bassa' | 'media' | 'urgente'
+export type MaintenanceTicketStatus = 'segnalato' | 'in_corso' | 'risolto'
+
+export interface MaintenanceTicket {
+  id: string
+  property_id: string
+  room_number: string | null
+  area: string | null
+  title: string
+  priority: MaintenanceTicketPriority
+  status: MaintenanceTicketStatus
+  assigned_staff_id: string | null
+  origin_guest_request_id: string | null
+  note: string
+  resolved_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+// From housekeeping_maintenance_origin_candidates() -- open Room Request
+// guest requests tagged maintenance, not yet linked to a ticket.
+export interface MaintenanceOriginCandidate {
+  id: string
+  room_number: string
+  note: string | null
+  request_type_name: string | null
+  created_at: string
+}
+
+export const MAINTENANCE_PRIORITY_LABELS: Record<MaintenanceTicketPriority, string> = {
+  urgente: 'Urgente',
+  media: 'Media',
+  bassa: 'Bassa',
+}
+
+export const MAINTENANCE_PRIORITY_RANK: Record<MaintenanceTicketPriority, number> = {
+  urgente: 0,
+  media: 1,
+  bassa: 2,
+}
+
+export const MAINTENANCE_STATUS_LABELS: Record<MaintenanceTicketStatus, string> = {
+  segnalato: 'Segnalato',
+  in_corso: 'In corso',
+  risolto: 'Risolto',
+}
+
+// ---------------------------------------------------------------------------
+// Ordini e fornitori
+// ---------------------------------------------------------------------------
+export type SupplierOrderStatus = 'richiesto' | 'ordinato' | 'ricevuto'
+
+export interface Supplier {
+  id: string
+  property_id: string
+  name: string
+  category: string | null
+  contact_name: string | null
+  phone: string | null
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface InventoryItem {
+  id: string
+  property_id: string
+  name: string
+  category: string | null
+  stock_quantity: number
+  reorder_threshold: number
+  preferred_supplier_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface SupplierOrder {
+  id: string
+  property_id: string
+  supplier_id: string
+  item_id: string | null
+  item_description: string
+  quantity: number
+  status: SupplierOrderStatus
+  order_date: string
+  total_amount: number | null
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export const SUPPLIER_ORDER_STATUS_LABELS: Record<SupplierOrderStatus, string> = {
+  richiesto: 'Richiesto',
+  ordinato: 'Ordinato',
+  ricevuto: 'Ricevuto',
+}
