@@ -125,6 +125,7 @@ export function SpecialsTab({ hotelId, canManage }: SpecialsTabProps) {
               <span className="muted" style={{ fontSize: 12 }}>
                 {categoryName(special.category_id)}
                 {special.allows_quantity ? ' · quantità variabile' : ''}
+                {special.price != null ? ` · € ${special.price.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
               </span>
             </div>
             <div className="dining-switch-cell" onClick={canManage ? (event) => event.stopPropagation() : undefined}>

@@ -44,6 +44,7 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
       category_id: special.category_id,
       description: special.description,
       allows_quantity: special.allows_quantity,
+      price: special.price,
       active: special.active,
     })
     setPhotoBusy(false)
@@ -110,6 +111,10 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         category_id: form.category_id,
         description: form.description || null,
         allows_quantity: form.allows_quantity ?? special.allows_quantity,
+        // `?? null`, not `?? special.price`: null is a real, intentional
+        // value here (price cleared), same shape as Experiences' own
+        // duration_minutes/max_participants.
+        price: form.price ?? null,
         active: form.active ?? special.active,
         name_i18n: nameI18n,
         description_i18n: descriptionI18n,
@@ -164,6 +169,14 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         </label>
         <label className="form-field"><span>Quantità variabile</span>
           <Switch checked={form.allows_quantity ?? special.allows_quantity} onChange={() => setForm((f) => ({ ...f, allows_quantity: !(f.allows_quantity ?? special.allows_quantity) }))} aria-label="Quantità variabile" />
+        </label>
+        <label className="form-field"><span>Prezzo (€)</span>
+          <input
+            type="number" min={0} step={0.5}
+            value={form.price ?? ''}
+            onChange={(e) => setForm((f) => ({ ...f, price: e.target.value === '' ? null : Number(e.target.value) }))}
+            placeholder="Non impostato"
+          />
         </label>
         <label className="form-field span2"><span>Visibile</span>
           <Switch checked={form.active ?? special.active} onChange={() => setForm((f) => ({ ...f, active: !(f.active ?? special.active) }))} aria-label="Visibile" />

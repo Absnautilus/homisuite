@@ -49,6 +49,7 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
       description: experience.description,
       duration_minutes: experience.duration_minutes,
       max_participants: experience.max_participants,
+      price: experience.price,
       partner_id: experience.partner_id,
       active: experience.active,
     })
@@ -124,6 +125,7 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
         description: form.description || null,
         duration_minutes: form.duration_minutes ?? null,
         max_participants: form.max_participants ?? null,
+        price: form.price ?? null,
         active: form.active ?? experience.active,
         name_i18n: nameI18n,
         description_i18n: descriptionI18n,
@@ -230,6 +232,7 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
         </label>
         <label className="form-field"><span>Durata (minuti)</span><input type="number" min={1} value={form.duration_minutes ?? ''} onChange={(e) => setForm((f) => ({ ...f, duration_minutes: e.target.value ? Number(e.target.value) : null }))} /></label>
         <label className="form-field"><span>Partecipanti massimi per slot</span><input type="number" min={1} value={form.max_participants ?? ''} onChange={(e) => setForm((f) => ({ ...f, max_participants: e.target.value ? Number(e.target.value) : null }))} /></label>
+        <label className="form-field"><span>Prezzo (€)</span><input type="number" min={0} step={0.5} value={form.price ?? ''} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value === '' ? null : Number(e.target.value) }))} placeholder="Non impostato" /></label>
         <label className="form-field span2"><span>Visibile</span>
           <Switch checked={form.active ?? experience.active} onChange={() => setForm((f) => ({ ...f, active: !(f.active ?? experience.active) }))} aria-label="Visibile" />
         </label>

@@ -77,11 +77,12 @@ export async function listExperiences(client: SupabaseClient, hotelId: string): 
   return data as Experience[]
 }
 
-// image_url/name_i18n/description_i18n are excluded: like categories, a new
-// experience saves its core fields first, then gets a photo or
-// translations through a separate edit (updateExperience) once it exists --
-// same reasoning as Dining's own category photo flow.
-export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n'>
+// image_url/name_i18n/description_i18n/price are excluded: like categories,
+// a new experience saves its core fields first, then gets a photo,
+// translations or a listino price through a separate edit
+// (updateExperience) once it exists -- same reasoning as Dining's own
+// category photo flow.
+export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price'>
 
 export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput): Promise<Experience> {
   const { data, error } = await client
@@ -93,7 +94,7 @@ export async function createExperience(client: SupabaseClient, hotelId: string, 
   return data as Experience
 }
 
-export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string> }>): Promise<void> {
+export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
   await mutateOneOrThrow(client, 'experiences', 'id', id, 'update', changes)
 }
 

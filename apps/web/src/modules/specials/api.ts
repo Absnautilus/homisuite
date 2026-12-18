@@ -69,11 +69,11 @@ export async function listSpecials(client: SupabaseClient, hotelId: string): Pro
   return data as Special[]
 }
 
-// image_url/name_i18n/description_i18n are excluded: like categories, a new
-// item saves its name first, then gets a photo or translations through a
-// separate edit (updateSpecial) once it exists -- same reasoning as
-// Dining's own category photo flow.
-export type SpecialInput = Omit<Special, 'id' | 'hotel_id' | 'partner_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n'>
+// image_url/name_i18n/description_i18n/price are excluded: like categories,
+// a new item saves its name first, then gets a photo, translations or a
+// listino price through a separate edit (updateSpecial) once it exists --
+// same reasoning as Dining's own category photo flow.
+export type SpecialInput = Omit<Special, 'id' | 'hotel_id' | 'partner_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price'>
 
 export async function createSpecial(client: SupabaseClient, hotelId: string, input: SpecialInput): Promise<Special> {
   const { data, error } = await client
@@ -85,7 +85,7 @@ export async function createSpecial(client: SupabaseClient, hotelId: string, inp
   return data as Special
 }
 
-export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string> }>): Promise<void> {
+export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
   await mutateOneOrThrow(client, 'specials', 'id', id, 'update', changes)
 }
 

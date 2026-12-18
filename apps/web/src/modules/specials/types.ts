@@ -25,6 +25,11 @@ export interface Special {
   // Most items ("petali di rosa") are a single unit per order; some
   // ("pasticcini") aren't -- mirrors request_types.allows_quantity.
   allows_quantity: boolean
+  // The catalog ("listino") price -- copied onto a new order's unit_price
+  // by specials_default_order_unit_price if not set explicitly. null means
+  // no price yet (every item created before this column existed, or one
+  // whose price isn't fixed).
+  price: number | null
   active: boolean
   sort_order: number
   created_at: string

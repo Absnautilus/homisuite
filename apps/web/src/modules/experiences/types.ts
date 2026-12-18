@@ -29,6 +29,10 @@ export interface Experience {
   // booking then skips the capacity check entirely rather than treating
   // null as zero.
   max_participants: number | null
+  // The catalog ("listino") price -- copied onto a new reservation's
+  // unit_price by experiences_default_reservation_unit_price if not set
+  // explicitly. null means no price yet.
+  price: number | null
   active: boolean
   sort_order: number
   created_at: string

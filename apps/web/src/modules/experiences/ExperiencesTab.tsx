@@ -125,6 +125,7 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
               <span className="muted" style={{ fontSize: 12 }}>
                 {categoryName(experience.category_id)}
                 {experience.max_participants != null ? ` · max ${experience.max_participants} partecipanti` : ''}
+                {experience.price != null ? ` · € ${experience.price.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
               </span>
             </div>
             <div className="dining-switch-cell" onClick={canManage ? (event) => event.stopPropagation() : undefined}>
