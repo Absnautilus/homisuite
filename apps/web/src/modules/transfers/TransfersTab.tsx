@@ -185,7 +185,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                   </td>
                   <td>
                     {canManage ? (
-                      <Button variant="secondary" size="sm" onClick={() => setEditing(transfer)}><Pencil size={13} /> Modifica</Button>
+                      <button type="button" className="dining-activity-btn" title="Modifica transfer" aria-label="Modifica transfer" onClick={() => setEditing(transfer)}><Pencil size={15} /></button>
                     ) : null}
                   </td>
                 </tr>

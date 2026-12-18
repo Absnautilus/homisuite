@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal } from '@homisuite/ui'
-import { MapPin, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
@@ -92,6 +92,18 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
     }
   }
 
+  // Same "Completato" flag pattern as Transfer: one checkbox toggles the
+  // binary risolto/non-risolto state directly, rather than a "Segna
+  // risolto" button that only ever moves forward plus a separate undo icon
+  // for the reverse. revertMaintenanceTicketStatus already does the right
+  // thing when the ticket is currently risolto (back to in_corso, clearing
+  // resolved_at) -- the only path this flag's unchecked click ever takes.
+  async function onToggleResolved(ticket: MaintenanceTicket) {
+    await withRowError(ticket.id, () =>
+      ticket.status === 'risolto' ? revertMaintenanceTicketStatus(supabase, ticket) : resolveMaintenanceTicket(supabase, ticket.id),
+    )
+  }
+
   async function onDeleteTicket(ticket: MaintenanceTicket) {
     const confirmed = await confirm({
       title: 'Eliminare il ticket?',
@@ -134,6 +146,7 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                   <th>Stato</th>
                   <th>Assegnato a</th>
                   <th>Origine</th>
+                  <th>Risolto</th>
                   <th></th>
                 </tr>
               </thead>
@@ -170,29 +183,24 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                         ) : <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Manuale</span>}
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
-                          {ticket.status === 'risolto' ? (
-                            <span style={{ color: 'var(--muted)', fontSize: 12 }}>✓ Risolto</span>
-                          ) : (
-                            <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(ticket.id, () => resolveMaintenanceTicket(supabase, ticket.id))}>Segna risolto</Button>
-                          )}
-                          {canManage ? (
-                            <>
-                              {ticket.status !== 'segnalato' ? (
-                                <button
-                                  type="button"
-                                  className="dining-activity-btn"
-                                  title="Annulla stato"
-                                  aria-label="Annulla stato"
-                                  disabled={disabled}
-                                  onClick={() => void withRowError(ticket.id, () => revertMaintenanceTicketStatus(supabase, ticket))}
-                                ><RotateCcw size={15} /></button>
-                              ) : null}
-                              <button type="button" className="dining-activity-btn" title="Modifica ticket" aria-label="Modifica ticket" onClick={() => setTicketModal(ticket)}><Pencil size={15} /></button>
-                              <button type="button" className="dining-activity-btn" title="Elimina ticket" aria-label="Elimina ticket" onClick={() => void onDeleteTicket(ticket)}><Trash2 size={15} /></button>
-                            </>
-                          ) : null}
-                        </div>
+                        <button
+                          type="button"
+                          className={`flag-checkbox${ticket.status === 'risolto' ? ' is-checked' : ''}`}
+                          aria-pressed={ticket.status === 'risolto'}
+                          aria-label={ticket.status === 'risolto' ? 'Segnato come risolto' : 'Segna come risolto'}
+                          disabled={!canManage || disabled}
+                          onClick={() => void onToggleResolved(ticket)}
+                        >
+                          {ticket.status === 'risolto' ? <Check size={13} /> : null}
+                        </button>
+                      </td>
+                      <td>
+                        {canManage ? (
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                            <button type="button" className="dining-activity-btn" title="Modifica ticket" aria-label="Modifica ticket" onClick={() => setTicketModal(ticket)}><Pencil size={15} /></button>
+                            <button type="button" className="dining-activity-btn" title="Elimina ticket" aria-label="Elimina ticket" onClick={() => void onDeleteTicket(ticket)}><Trash2 size={15} /></button>
+                          </div>
+                        ) : null}
                       </td>
                     </tr>
                   )
