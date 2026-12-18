@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button } from '@homisuite/ui'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Button, Modal } from '@homisuite/ui'
 import { Plus, X } from 'lucide-react'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import {
   createChecklistItem,
@@ -27,6 +28,8 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
   const [error, setError] = useState<string | null>(null)
   const [newItemLabel, setNewItemLabel] = useState('')
   const [busy, setBusy] = useState(false)
+  const [addTemplateOpen, setAddTemplateOpen] = useState(false)
+  const [confirmDialog, confirm] = useConfirm()
 
   const load = useCallback(async () => {
     try {
@@ -54,20 +57,6 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
     [items, selectedId],
   )
 
-  async function addTemplate() {
-    const name = window.prompt('Nome della nuova checklist')
-    if (!name?.trim()) return
-    setBusy(true)
-    try {
-      const created = await createChecklistTemplate(supabase, propertyId, name.trim())
-      await load()
-      setSelectedId(created.id)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossibile creare la checklist.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function makeDefault(template: ChecklistTemplate) {
     setBusy(true)
@@ -82,7 +71,12 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
   }
 
   async function removeTemplate(template: ChecklistTemplate) {
-    if (!window.confirm(`Eliminare la checklist "${template.name}"?`)) return
+    const confirmed = await confirm({
+      title: 'Eliminare la checklist?',
+      description: `"${template.name}" verrà eliminata, insieme alle sue voci.`,
+      confirmLabel: 'Elimina',
+    })
+    if (!confirmed) return
     setBusy(true)
     try {
       await deleteChecklistTemplate(supabase, template.id)
@@ -145,7 +139,7 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
             </button>
           ))}
           {canManage ? (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void addTemplate()} style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => setAddTemplateOpen(true)} style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}>
               <Plus size={14} /> Nuova checklist
             </Button>
           ) : null}
@@ -187,13 +181,61 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
                     maxLength={200}
                     style={{ flex: 1, border: '1px solid var(--line-strong)', borderRadius: 'var(--r-sm)', padding: '7px 10px', font: 'inherit', fontSize: 13, background: 'var(--surface)', color: 'var(--ink)' }}
                   />
-                  <Button variant="secondary" size="sm" disabled={busy || !newItemLabel.trim()} onClick={() => void addItem()}>Aggiungi</Button>
+                  <button type="button" className="dining-activity-btn" title="Aggiungi voce" aria-label="Aggiungi voce" disabled={busy || !newItemLabel.trim()} onClick={() => void addItem()}><Plus size={15} /></button>
                 </div>
               ) : null}
             </>
           )}
         </div>
       </div>
+
+      {addTemplateOpen ? (
+        <TemplateModal
+          propertyId={propertyId}
+          onClose={() => setAddTemplateOpen(false)}
+          onCreated={(id) => { setAddTemplateOpen(false); setSelectedId(id); void load() }}
+        />
+      ) : null}
+      {confirmDialog}
     </div>
+  )
+}
+
+function TemplateModal({ propertyId, onClose, onCreated }: {
+  propertyId: string
+  onClose: () => void
+  onCreated: (id: string) => void
+}) {
+  const [name, setName] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!name.trim()) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const created = await createChecklistTemplate(supabase, propertyId, name.trim())
+      onCreated(created.id)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile creare la checklist.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal open title="Nuova checklist" onClose={onClose} footer={(
+      <>
+        <Button variant="secondary" onClick={onClose}>Annulla</Button>
+        <Button variant="primary" type="submit" form="hk-checklist-template-form" disabled={submitting || !name.trim()}>Crea checklist</Button>
+      </>
+    )}>
+      <form className="modal-form" id="hk-checklist-template-form" onSubmit={submit}>
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        <label className="form-field"><span>Nome</span><input required autoFocus maxLength={160} value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Economy" /></label>
+      </form>
+    </Modal>
   )
 }

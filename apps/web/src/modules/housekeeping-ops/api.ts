@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ChecklistItem, ChecklistTemplate, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { ChecklistItem, ChecklistTemplate, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
 
 // Untyped SupabaseClient, same escape hatch Specials'/Dining's own api.ts
 // use: the shared Database type (core-sdk) doesn't know about this
@@ -310,6 +310,17 @@ export async function revertMaintenanceTicketStatus(client: SupabaseClient, tick
   await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, 'update', {
     status: 'segnalato',
     assigned_staff_id: null,
+  })
+}
+
+// Free manual status change (the Stato column's own dropdown, for anyone
+// with housekeeping.manage) -- distinct from the Risolto flag, which only
+// ever toggles the resolved/not-resolved edge. Keeps resolved_at in sync
+// either way, since it's what "Risolti oggi" filters on.
+export async function setMaintenanceTicketStatus(client: SupabaseClient, ticket: MaintenanceTicket, status: MaintenanceTicketStatus): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, 'update', {
+    status,
+    resolved_at: status === 'risolto' ? new Date().toISOString() : null,
   })
 }
 

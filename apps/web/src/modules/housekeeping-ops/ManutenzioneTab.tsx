@@ -13,6 +13,7 @@ import {
   listStaffRoster,
   resolveMaintenanceTicket,
   revertMaintenanceTicketStatus,
+  setMaintenanceTicketStatus,
   subscribeToMaintenanceTickets,
   updateMaintenanceTicket,
 } from './api'
@@ -23,6 +24,7 @@ import {
   type MaintenanceOriginCandidate,
   type MaintenanceTicket,
   type MaintenanceTicketPriority,
+  type MaintenanceTicketStatus,
   type StaffRosterRow,
 } from './types'
 
@@ -156,9 +158,27 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                   return (
                     <tr key={ticket.id}>
                       <td>{ticket.room_number ?? ticket.area}</td>
-                      <td>{ticket.title}</td>
+                      <td>
+                        {ticket.title}
+                        {ticket.note ? <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--muted)' }}>{ticket.note}</div> : null}
+                      </td>
                       <td><span className={`hk-pill priority-${ticket.priority}`}>{MAINTENANCE_PRIORITY_LABELS[ticket.priority]}</span></td>
-                      <td><span className={`hk-pill status-${ticket.status === 'segnalato' ? 'to_clean' : ticket.status === 'in_corso' ? 'in_progress' : 'cleaned'}`}>{MAINTENANCE_STATUS_LABELS[ticket.status]}</span></td>
+                      <td>
+                        {canManage ? (
+                          <Select
+                            id={`hk-maint-status-${ticket.id}`}
+                            name="status"
+                            value={ticket.status}
+                            disabled={disabled}
+                            triggerClassName={`dining-pill-select hk-pill status-${ticket.status === 'segnalato' ? 'to_clean' : ticket.status === 'in_corso' ? 'in_progress' : 'cleaned'}`}
+                            onChange={(value) => void withRowError(ticket.id, () => setMaintenanceTicketStatus(supabase, ticket, value as MaintenanceTicketStatus))}
+                          >
+                            {(Object.keys(MAINTENANCE_STATUS_LABELS) as MaintenanceTicketStatus[]).map((s) => <option key={s} value={s}>{MAINTENANCE_STATUS_LABELS[s]}</option>)}
+                          </Select>
+                        ) : (
+                          <span className={`hk-pill status-${ticket.status === 'segnalato' ? 'to_clean' : ticket.status === 'in_corso' ? 'in_progress' : 'cleaned'}`}>{MAINTENANCE_STATUS_LABELS[ticket.status]}</span>
+                        )}
+                      </td>
                       <td>
                         {canManage && ticket.status !== 'risolto' ? (
                           <Select
