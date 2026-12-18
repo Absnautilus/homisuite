@@ -16,6 +16,7 @@ import {
   createRequestType,
   deleteRequestCategory,
   deleteRequestType,
+  listHousekeepingInventoryItems,
   listMenu,
   listPropertyJobTitles,
   restoreRequestCategory,
@@ -31,6 +32,7 @@ import {
   updateRequestTypeDescription,
   updateRequestTypeName,
   updateRequestTypeTranslations,
+  type HousekeepingInventoryItemOption,
   type JobTitleOption,
   type RequestCategoryAdmin,
   type RequestTypeAdmin,
@@ -51,6 +53,7 @@ export function ItemsPage({ hotelId }: { hotelId: string }) {
   const [categories, setCategories] = useState<RequestCategoryAdmin[]>([])
   const [types, setTypes] = useState<RequestTypeAdmin[]>([])
   const [jobTitles, setJobTitles] = useState<JobTitleOption[]>([])
+  const [housekeepingItems, setHousekeepingItems] = useState<HousekeepingInventoryItemOption[]>([])
   const [error, setError] = useState<string | null>(null)
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
@@ -64,10 +67,15 @@ export function ItemsPage({ hotelId }: { hotelId: string }) {
   const [addState, setAddState] = useState<{ open: boolean; type: 'category' | 'item'; presetCategoryId?: string }>({ open: false, type: 'category' })
 
   async function reload() {
-    const [menu, jobTitleOptions] = await Promise.all([listMenu(hotelId), listPropertyJobTitles(hotelId)])
+    const [menu, jobTitleOptions, housekeepingItemOptions] = await Promise.all([
+      listMenu(hotelId),
+      listPropertyJobTitles(hotelId),
+      listHousekeepingInventoryItems(hotelId),
+    ])
     setCategories(menu.categories)
     setTypes(menu.types)
     setJobTitles(jobTitleOptions)
+    setHousekeepingItems(housekeepingItemOptions)
   }
 
   useEffect(() => {
@@ -331,6 +339,7 @@ export function ItemsPage({ hotelId }: { hotelId: string }) {
             items={shownItems}
             itemCount={shownItems.length}
             jobTitles={jobTitles}
+            housekeepingItems={housekeepingItems}
             categories={visibleCategories}
             isOpen={isSearching || openCategoryIds.has(category.id)}
             onToggleOpen={() => toggleCategoryOpen(category.id)}
@@ -355,6 +364,7 @@ function CategoryAccordionRow({
   items,
   itemCount,
   jobTitles,
+  housekeepingItems,
   categories,
   isOpen,
   onToggleOpen,
@@ -369,6 +379,7 @@ function CategoryAccordionRow({
   items: RequestTypeAdmin[]
   itemCount: number
   jobTitles: JobTitleOption[]
+  housekeepingItems: HousekeepingInventoryItemOption[]
   categories: RequestCategoryAdmin[]
   isOpen: boolean
   onToggleOpen: () => void
@@ -453,7 +464,7 @@ function CategoryAccordionRow({
       {isOpen && (
         <div className="flex flex-col gap-0.5 bg-surface-2/60 py-1 pl-[72px] pr-4">
           {items.map((item) => (
-            <ItemAccordionRow key={item.id} item={item} categories={categories} onToggle={() => onToggleItem(item)} onRemove={() => onRemoveItem(item)} onSaved={onSaved} />
+            <ItemAccordionRow key={item.id} item={item} categories={categories} housekeepingItems={housekeepingItems} onToggle={() => onToggleItem(item)} onRemove={() => onRemoveItem(item)} onSaved={onSaved} />
           ))}
           <button type="button" onClick={onAddItem} className="cursor-pointer py-2 text-left text-xs font-medium text-accent hover:text-accent/80">
             + {t('staff.items.addTitle')}
@@ -467,12 +478,14 @@ function CategoryAccordionRow({
 function ItemAccordionRow({
   item,
   categories,
+  housekeepingItems,
   onToggle,
   onRemove,
   onSaved,
 }: {
   item: RequestTypeAdmin
   categories: RequestCategoryAdmin[]
+  housekeepingItems: HousekeepingInventoryItemOption[]
   onToggle: () => void
   onRemove: () => void
   onSaved: () => Promise<void>
@@ -500,7 +513,7 @@ function ItemAccordionRow({
       </div>
       {editOpen && (
         <div className="rounded-md bg-surface px-3 py-3">
-          <ItemEditForm item={item} categories={categories} onCancel={() => setEditOpen(false)} onSaved={onSaved} />
+          <ItemEditForm item={item} categories={categories} housekeepingItems={housekeepingItems} onCancel={() => setEditOpen(false)} onSaved={onSaved} />
         </div>
       )}
       {translationsOpen && (
@@ -568,11 +581,13 @@ function CategoryEditForm({ category, onCancel, onSaved }: { category: RequestCa
 function ItemEditForm({
   item,
   categories,
+  housekeepingItems,
   onCancel,
   onSaved,
 }: {
   item: RequestTypeAdmin
   categories: RequestCategoryAdmin[]
+  housekeepingItems: HousekeepingInventoryItemOption[]
   onCancel: () => void
   onSaved: () => Promise<void>
 }) {
@@ -582,6 +597,7 @@ function ItemEditForm({
   const [description, setDescription] = useState(item.description ?? '')
   const [allowsQuantity, setAllowsQuantity] = useState(item.allows_quantity)
   const [availableQuantity, setAvailableQuantity] = useState(item.available_quantity === null ? '' : String(item.available_quantity))
+  const [housekeepingInventoryItemId, setHousekeepingInventoryItemId] = useState(item.housekeeping_inventory_item_id ?? '')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -597,6 +613,7 @@ function ItemEditForm({
         description: description.trim() || null,
         allowsQuantity,
         availableQuantity: availableQuantity.trim() ? Number(availableQuantity) : null,
+        housekeepingInventoryItemId: housekeepingInventoryItemId || null,
       })
       await onSaved()
       onCancel()
@@ -632,6 +649,13 @@ function ItemEditForm({
         </FieldGroup>
         <Switch id={`item-edit-allows-quantity-${item.id}`} checked={allowsQuantity} onCheckedChange={setAllowsQuantity} label={t('staff.items.allowsQuantity')} className="self-end" />
       </div>
+      <FieldGroup className="mb-0">
+        <Label htmlFor={`item-edit-stock-link-${item.id}`}>{t('staff.items.linkedStockItem')}</Label>
+        <Select id={`item-edit-stock-link-${item.id}`} value={housekeepingInventoryItemId} onChange={(e) => setHousekeepingInventoryItemId(e.target.value)}>
+          <option value="">{t('staff.items.linkedStockItemNone')}</option>
+          {housekeepingItems.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+        </Select>
+      </FieldGroup>
       <FieldError>{error ?? undefined}</FieldError>
       <div className="flex justify-end gap-2 border-t border-line pt-3">
         <Button type="button" variant="secondary" size="sm" onClick={onCancel} disabled={pending}>{t('staff.items.iconCancel')}</Button>

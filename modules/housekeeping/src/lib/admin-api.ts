@@ -113,8 +113,24 @@ export interface RequestTypeAdmin {
   description_i18n: Record<string, string>
   allows_quantity: boolean
   available_quantity: number | null
+  housekeeping_inventory_item_id: string | null
   active: boolean
   sort_order: number
+}
+
+export interface HousekeepingInventoryItemOption {
+  id: string
+  name: string
+}
+
+// Bridges hotelId -> the Housekeeping property_id(s) it maps to (see
+// housekeeping_inventory_items_for_hotel()'s own comment) -- same
+// "reaching this admin screen is the real gate" reasoning as
+// listPropertyJobTitles.
+export async function listHousekeepingInventoryItems(hotelId: string): Promise<HousekeepingInventoryItemOption[]> {
+  const { data, error } = await supabase.rpc('housekeeping_inventory_items_for_hotel', { p_hotel_id: hotelId })
+  if (error) throw error
+  return data ?? []
 }
 
 export interface RequestCategoryAdmin {
@@ -268,6 +284,7 @@ export async function updateRequestType(input: {
   description: string | null
   allowsQuantity: boolean
   availableQuantity: number | null
+  housekeepingInventoryItemId: string | null
 }): Promise<void> {
   const { data, error } = await supabase
     .from('request_types')
@@ -277,6 +294,7 @@ export async function updateRequestType(input: {
       description: input.description,
       allows_quantity: input.allowsQuantity,
       available_quantity: input.availableQuantity,
+      housekeeping_inventory_item_id: input.housekeepingInventoryItemId,
     })
     .eq('id', input.id)
     .select('id')
