@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const CHECK_INTERVAL_MS = 5 * 60_000
 
@@ -36,28 +36,52 @@ interface BuildVersionResponse {
 // worker's skipWaiting/clients.claim solves for itself (see
 // public/sw.js), just for the app bundle rather than the worker file, and
 // there's no fetch-intercepting service worker here to hook into instead.
-export function useAppUpdate(): { available: boolean; reload: () => void } {
+export function useAppUpdate(): {
+  available: boolean
+  checking: boolean
+  // null until the first manual check resolves; true/false afterward, so the
+  // UI can say "nessun aggiornamento" instead of staying silent -- a person
+  // pressing a button wants to know the check actually ran, not just trust
+  // a background poll they can't see.
+  lastManualCheckFoundNone: boolean | null
+  reload: () => void
+  checkNow: () => void
+} {
   const [available, setAvailable] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [lastManualCheckFoundNone, setLastManualCheckFoundNone] = useState<boolean | null>(null)
+  // Only the explicit button press should report "nessun aggiornamento" --
+  // the silent background polls (mount/interval/focus) run the same check
+  // and must not overwrite that feedback behind the person's back.
+  const manualRef = useRef(false)
+
+  const check = useCallback(async () => {
+    if (!CURRENT_BUILD_ID) return
+    const manual = manualRef.current
+    manualRef.current = false
+    if (manual) setChecking(true)
+    try {
+      const res = await fetch('/build-version.json', { cache: 'no-store' })
+      if (!res.ok) return
+      const data = (await res.json()) as BuildVersionResponse
+      if (data.buildId && data.buildId !== CURRENT_BUILD_ID) {
+        if (inQuietHours()) {
+          window.location.reload()
+          return
+        }
+        setAvailable(true)
+        if (manual) setLastManualCheckFoundNone(false)
+      } else if (manual) {
+        setLastManualCheckFoundNone(true)
+      }
+    } catch {
+      // Offline or a transient network blip -- just try again next tick.
+    } finally {
+      if (manual) setChecking(false)
+    }
+  }, [])
 
   useEffect(() => {
-    async function check() {
-      if (!CURRENT_BUILD_ID) return
-      try {
-        const res = await fetch('/build-version.json', { cache: 'no-store' })
-        if (!res.ok) return
-        const data = (await res.json()) as BuildVersionResponse
-        if (data.buildId && data.buildId !== CURRENT_BUILD_ID) {
-          if (inQuietHours()) {
-            window.location.reload()
-            return
-          }
-          setAvailable(true)
-        }
-      } catch {
-        // Offline or a transient network blip -- just try again next tick.
-      }
-    }
-
     // visibilitychange/focus only fire on a *change* -- the app is already
     // visible and focused the instant it mounts, so neither one ever fires
     // during a session that's opened once and never backgrounded. A PWA
@@ -76,7 +100,16 @@ export function useAppUpdate(): { available: boolean; reload: () => void } {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
     }
-  }, [])
+  }, [check])
 
-  return { available, reload: () => window.location.reload() }
+  return {
+    available,
+    checking,
+    lastManualCheckFoundNone,
+    reload: () => window.location.reload(),
+    checkNow: () => {
+      manualRef.current = true
+      void check()
+    },
+  }
 }

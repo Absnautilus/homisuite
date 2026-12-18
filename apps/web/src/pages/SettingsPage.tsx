@@ -92,20 +92,32 @@ export function SettingsPage() {
 // useAppUpdate check so Settings always reflects the same state the
 // banner would show, with an explicit "Aggiorna ora" instead of waiting on it.
 function UpdatesRow() {
-  const { available, reload } = useAppUpdate()
+  const { available, checking, lastManualCheckFoundNone, reload, checkNow } = useAppUpdate()
+
+  let detail = 'Stai usando la versione più recente.'
+  if (available) {
+    detail = 'È disponibile una nuova versione di Homisuite.'
+  } else if (checking) {
+    detail = 'Verifica in corso…'
+  } else if (lastManualCheckFoundNone) {
+    detail = 'Nessun aggiornamento disponibile: hai già la versione più recente.'
+  }
+
   return (
     <div className="settings-row settings-row-control">
       <span className="settings-row-main">
         <span className="settings-row-icon"><RefreshCw size={17} /></span>
         <span>
           <strong>Aggiornamenti</strong>
-          <small>{available ? 'È disponibile una nuova versione di Homisuite.' : 'Stai usando la versione più recente.'}</small>
+          <small>{detail}</small>
         </span>
       </span>
       {available ? (
         <Button variant="primary" size="sm" onClick={reload}>Aggiorna ora</Button>
       ) : (
-        <span className="settings-row-status">Aggiornato</span>
+        <Button variant="secondary" size="sm" onClick={checkNow} disabled={checking}>
+          {checking ? 'Verifica…' : 'Controlla ora'}
+        </Button>
       )}
     </div>
   )
