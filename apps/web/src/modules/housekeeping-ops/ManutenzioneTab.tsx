@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal } from '@homisuite/ui'
-import { MapPin, Plus } from 'lucide-react'
+import { MapPin, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import {
   assignMaintenanceTicket,
   createMaintenanceTicket,
+  deleteMaintenanceTicket,
   listMaintenanceOriginCandidates,
   listMaintenanceTickets,
   listStaffRoster,
   resolveMaintenanceTicket,
+  revertMaintenanceTicketStatus,
   subscribeToMaintenanceTickets,
+  updateMaintenanceTicket,
 } from './api'
 import {
   MAINTENANCE_PRIORITY_LABELS,
@@ -38,7 +42,8 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
   const [error, setError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
   const [savingId, setSavingId] = useState<string | null>(null)
-  const [addOpen, setAddOpen] = useState(false)
+  const [ticketModal, setTicketModal] = useState<MaintenanceTicket | 'new' | null>(null)
+  const [confirmDialog, confirm] = useConfirm()
 
   const load = useCallback(async () => {
     try {
@@ -87,6 +92,16 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
     }
   }
 
+  async function onDeleteTicket(ticket: MaintenanceTicket) {
+    const confirmed = await confirm({
+      title: 'Eliminare il ticket?',
+      description: `"${ticket.title}" verrà eliminato.`,
+      confirmLabel: 'Elimina',
+    })
+    if (!confirmed) return
+    await withRowError(ticket.id, () => deleteMaintenanceTicket(supabase, ticket.id))
+  }
+
   return (
     <div className="page-stack">
       <div className="hk-stat-row">
@@ -97,9 +112,9 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
 
       <div className="shell-card">
         <div className="dining-grid-toolbar">
-          <h2 style={{ margin: 0, fontSize: 15 }}>Ticket di manutenzione</h2>
+          <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Ticket di manutenzione</h2>
           {canManage ? (
-            <Button variant="primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Nuovo ticket</Button>
+            <Button variant="primary" onClick={() => setTicketModal('new')}><Plus size={15} /> Nuovo ticket</Button>
           ) : null}
         </div>
         {error ? <div className="shell-alert error" role="alert" style={{ margin: '0 20px 14px' }}>{error}</div> : null}
@@ -155,11 +170,29 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                         ) : <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Manuale</span>}
                       </td>
                       <td>
-                        {ticket.status === 'risolto' ? (
-                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>✓ Risolto</span>
-                        ) : (
-                          <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(ticket.id, () => resolveMaintenanceTicket(supabase, ticket.id))}>Segna risolto</Button>
-                        )}
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                          {ticket.status === 'risolto' ? (
+                            <span style={{ color: 'var(--muted)', fontSize: 12 }}>✓ Risolto</span>
+                          ) : (
+                            <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(ticket.id, () => resolveMaintenanceTicket(supabase, ticket.id))}>Segna risolto</Button>
+                          )}
+                          {canManage ? (
+                            <>
+                              {ticket.status !== 'segnalato' ? (
+                                <button
+                                  type="button"
+                                  className="dining-activity-btn"
+                                  title="Annulla stato"
+                                  aria-label="Annulla stato"
+                                  disabled={disabled}
+                                  onClick={() => void withRowError(ticket.id, () => revertMaintenanceTicketStatus(supabase, ticket))}
+                                ><RotateCcw size={15} /></button>
+                              ) : null}
+                              <button type="button" className="dining-activity-btn" title="Modifica ticket" aria-label="Modifica ticket" onClick={() => setTicketModal(ticket)}><Pencil size={15} /></button>
+                              <button type="button" className="dining-activity-btn" title="Elimina ticket" aria-label="Elimina ticket" onClick={() => void onDeleteTicket(ticket)}><Trash2 size={15} /></button>
+                            </>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   )
@@ -170,37 +203,43 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
         )}
       </div>
 
-      {addOpen ? (
-        <AddMaintenanceTicketModal
+      {ticketModal ? (
+        <MaintenanceTicketModal
           propertyId={propertyId}
-          onClose={() => setAddOpen(false)}
-          onCreated={() => { setAddOpen(false); void load() }}
+          ticket={ticketModal === 'new' ? null : ticketModal}
+          onClose={() => setTicketModal(null)}
+          onSaved={() => { setTicketModal(null); void load() }}
         />
       ) : null}
+      {confirmDialog}
     </div>
   )
 }
 
-interface AddMaintenanceTicketModalProps {
+interface MaintenanceTicketModalProps {
   propertyId: string
+  ticket: MaintenanceTicket | null
   onClose: () => void
-  onCreated: () => void
+  onSaved: () => void
 }
 
-function AddMaintenanceTicketModal({ propertyId, onClose, onCreated }: AddMaintenanceTicketModalProps) {
+function MaintenanceTicketModal({ propertyId, ticket, onClose, onSaved }: MaintenanceTicketModalProps) {
   const [origins, setOrigins] = useState<MaintenanceOriginCandidate[]>([])
-  const [originId, setOriginId] = useState('')
-  const [roomNumber, setRoomNumber] = useState('')
-  const [area, setArea] = useState('')
-  const [title, setTitle] = useState('')
-  const [priority, setPriority] = useState<MaintenanceTicketPriority>('media')
-  const [note, setNote] = useState('')
+  const [originId, setOriginId] = useState(ticket?.origin_guest_request_id ?? '')
+  const [roomNumber, setRoomNumber] = useState(ticket?.room_number ?? '')
+  const [area, setArea] = useState(ticket?.area ?? '')
+  const [title, setTitle] = useState(ticket?.title ?? '')
+  const [priority, setPriority] = useState<MaintenanceTicketPriority>(ticket?.priority ?? 'media')
+  const [note, setNote] = useState(ticket?.note ?? '')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    // Editing an existing ticket never needs the origin picker -- its link
+    // (if any) was set once at creation and isn't meant to change here.
+    if (ticket) return
     void listMaintenanceOriginCandidates(supabase, propertyId).then(setOrigins).catch(() => setOrigins([]))
-  }, [propertyId])
+  }, [propertyId, ticket])
 
   const selectedOrigin = origins.find((o) => o.id === originId) ?? null
 
@@ -219,17 +258,22 @@ function AddMaintenanceTicketModal({ propertyId, onClose, onCreated }: AddMainte
     setSubmitting(true)
     setError(null)
     try {
-      await createMaintenanceTicket(supabase, propertyId, {
+      const input = {
         room_number: roomNumber.trim() || null,
         area: area.trim() || null,
         title: title.trim(),
         priority,
         origin_guest_request_id: originId || null,
         note: note.trim(),
-      })
-      onCreated()
+      }
+      if (ticket) {
+        await updateMaintenanceTicket(supabase, ticket.id, input)
+      } else {
+        await createMaintenanceTicket(supabase, propertyId, input)
+      }
+      onSaved()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossibile creare il ticket.')
+      setError(cause instanceof Error ? cause.message : `Impossibile ${ticket ? 'salvare' : 'creare'} il ticket.`)
     } finally {
       setSubmitting(false)
     }
@@ -238,12 +282,12 @@ function AddMaintenanceTicketModal({ propertyId, onClose, onCreated }: AddMainte
   return (
     <Modal
       open
-      title="Nuovo ticket di manutenzione"
+      title={ticket ? 'Modifica ticket' : 'Nuovo ticket di manutenzione'}
       onClose={onClose}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>Annulla</Button>
-          <Button variant="primary" type="submit" form="hk-add-ticket-form" disabled={submitting || !title.trim() || (!roomNumber.trim() && !area.trim())}>Crea ticket</Button>
+          <Button variant="primary" type="submit" form="hk-add-ticket-form" disabled={submitting || !title.trim() || (!roomNumber.trim() && !area.trim())}>{ticket ? 'Salva' : 'Crea ticket'}</Button>
         </>
       )}
     >

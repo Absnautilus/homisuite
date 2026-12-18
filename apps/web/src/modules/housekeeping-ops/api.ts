@@ -107,6 +107,41 @@ export async function deleteRoomTask(client: SupabaseClient, id: string): Promis
   await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'delete')
 }
 
+export async function updateRoomTask(
+  client: SupabaseClient,
+  id: string,
+  changes: Partial<CreateRoomTaskInput>,
+): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', changes)
+}
+
+// Steps a task's status back one stage, clearing the timestamp(s) that
+// stage set -- the mirror image of start/complete/inspectRoomTask, for an
+// "undo" action on a status set by mistake.
+export async function revertRoomTaskStatus(client: SupabaseClient, task: RoomTask): Promise<void> {
+  if (task.status === 'inspected') {
+    await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', task.id, 'update', {
+      status: 'cleaned',
+      inspected_at: null,
+      inspected_by: null,
+    })
+    return
+  }
+  if (task.status === 'cleaned') {
+    await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', task.id, 'update', {
+      status: 'in_progress',
+      completed_at: null,
+    })
+    return
+  }
+  if (task.status === 'in_progress') {
+    await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', task.id, 'update', {
+      status: 'to_clean',
+      started_at: null,
+    })
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Staff roster (assignment picker)
 // ---------------------------------------------------------------------------
@@ -260,6 +295,32 @@ export async function resolveMaintenanceTicket(client: SupabaseClient, id: strin
   })
 }
 
+// Reverts a resolved ticket back to "in corso" (clearing resolved_at), or
+// an assigned one back to "segnalato" (clearing the assignee) -- the
+// mirror image of resolveMaintenanceTicket/assignMaintenanceTicket, for
+// an "undo" action on a status set by mistake.
+export async function revertMaintenanceTicketStatus(client: SupabaseClient, ticket: MaintenanceTicket): Promise<void> {
+  if (ticket.status === 'risolto') {
+    await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, 'update', {
+      status: 'in_corso',
+      resolved_at: null,
+    })
+    return
+  }
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, 'update', {
+    status: 'segnalato',
+    assigned_staff_id: null,
+  })
+}
+
+export async function updateMaintenanceTicket(
+  client: SupabaseClient,
+  id: string,
+  changes: Partial<CreateMaintenanceTicketInput>,
+): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, 'update', changes)
+}
+
 export async function deleteMaintenanceTicket(client: SupabaseClient, id: string): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, 'delete')
 }
@@ -288,6 +349,7 @@ export interface CreateSupplierInput {
   category: string | null
   contact_name: string | null
   phone: string | null
+  email: string | null
 }
 
 export async function createSupplier(client: SupabaseClient, propertyId: string, input: CreateSupplierInput): Promise<Supplier> {
@@ -368,4 +430,12 @@ export async function createSupplierOrder(client: SupabaseClient, propertyId: st
 
 export async function updateSupplierOrderStatus(client: SupabaseClient, id: string, status: SupplierOrderStatus): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'update', { status })
+}
+
+export async function updateSupplierOrder(client: SupabaseClient, id: string, changes: Partial<CreateSupplierOrderInput>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'update', changes)
+}
+
+export async function deleteSupplierOrder(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'delete')
 }

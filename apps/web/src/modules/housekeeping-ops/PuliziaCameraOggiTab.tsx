@@ -1,20 +1,24 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Checkbox, Modal } from '@homisuite/ui'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import {
   completeRoomTask,
   createRoomTask,
+  deleteRoomTask,
   inspectRoomTask,
   listChecklistItems,
   listChecklistTemplates,
   listRoomChecklistOverrides,
   listRoomTasks,
   listStaffRoster,
+  revertRoomTaskStatus,
   startRoomTask,
   subscribeToRoomTasks,
   toggleRoomTaskChecklistItem,
+  updateRoomTask,
   updateRoomTaskAssignee,
   updateRoomTaskPriority,
 } from './api'
@@ -57,8 +61,9 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
   const [error, setError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [addOpen, setAddOpen] = useState(false)
+  const [taskModal, setTaskModal] = useState<RoomTask | 'new' | null>(null)
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [confirmDialog, confirm] = useConfirm()
   const taskDate = todayIso()
 
   const load = useCallback(async () => {
@@ -131,6 +136,16 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
     }
   }
 
+  async function onDeleteTask(task: RoomTask) {
+    const confirmed = await confirm({
+      title: 'Rimuovere la camera?',
+      description: `La camera ${task.room_number} verrà rimossa dal giro di oggi.`,
+      confirmLabel: 'Rimuovi',
+    })
+    if (!confirmed) return
+    await withRowError(task.id, () => deleteRoomTask(supabase, task.id))
+  }
+
   return (
     <div className="page-stack">
       <div className="hk-stat-row">
@@ -143,9 +158,9 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
 
       <div className="shell-card">
         <div className="dining-grid-toolbar">
-          <h2 style={{ margin: 0, fontSize: 15 }}>Camere di oggi</h2>
+          <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Camere di oggi</h2>
           {canManage ? (
-            <Button variant="primary" onClick={() => setAddOpen(true)}><Plus size={15} /> Aggiungi camera</Button>
+            <Button variant="primary" onClick={() => setTaskModal('new')}><Plus size={15} /> Aggiungi camera</Button>
           ) : null}
         </div>
         {error ? <div className="shell-alert error" role="alert" style={{ margin: '0 20px 14px' }}>{error}</div> : null}
@@ -238,11 +253,29 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
                               : <span className="hk-time-badge">—</span>}
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          {task.do_not_disturb ? null
-                            : task.status === 'to_clean' ? <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(task.id, () => startRoomTask(supabase, task.id))}>Inizia pulizia</Button>
-                              : task.status === 'in_progress' ? <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(task.id, () => completeRoomTask(supabase, task.id))}>Completa</Button>
-                                : task.status === 'cleaned' ? <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(task.id, () => inspectRoomTask(supabase, task.id, null))}>Ispeziona</Button>
-                                  : <span style={{ color: 'var(--muted)', fontSize: 12 }}>✓ OK</span>}
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                            {task.do_not_disturb ? null
+                              : task.status === 'to_clean' ? <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(task.id, () => startRoomTask(supabase, task.id))}>Inizia pulizia</Button>
+                                : task.status === 'in_progress' ? <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(task.id, () => completeRoomTask(supabase, task.id))}>Completa</Button>
+                                  : task.status === 'cleaned' ? <Button variant="secondary" disabled={disabled} onClick={() => void withRowError(task.id, () => inspectRoomTask(supabase, task.id, null))}>Ispeziona</Button>
+                                    : <span style={{ color: 'var(--muted)', fontSize: 12 }}>✓ OK</span>}
+                            {canManage ? (
+                              <>
+                                {!task.do_not_disturb && task.status !== 'to_clean' ? (
+                                  <button
+                                    type="button"
+                                    className="dining-activity-btn"
+                                    title="Annulla stato"
+                                    aria-label="Annulla stato"
+                                    disabled={disabled}
+                                    onClick={() => void withRowError(task.id, () => revertRoomTaskStatus(supabase, task))}
+                                  ><RotateCcw size={15} /></button>
+                                ) : null}
+                                <button type="button" className="dining-activity-btn" title="Modifica camera" aria-label={`Modifica camera ${task.room_number}`} onClick={() => setTaskModal(task)}><Pencil size={15} /></button>
+                                <button type="button" className="dining-activity-btn" title="Rimuovi camera" aria-label={`Rimuovi camera ${task.room_number}`} onClick={() => void onDeleteTask(task)}><Trash2 size={15} /></button>
+                              </>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                       {expanded && templateItems.length > 0 ? (
@@ -278,35 +311,38 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
         )}
       </div>
 
-      {addOpen ? (
-        <AddRoomTaskModal
+      {taskModal ? (
+        <RoomTaskModal
           propertyId={propertyId}
           taskDate={taskDate}
           templates={templates}
-          onClose={() => setAddOpen(false)}
-          onCreated={() => { setAddOpen(false); void load() }}
+          task={taskModal === 'new' ? null : taskModal}
+          onClose={() => setTaskModal(null)}
+          onSaved={() => { setTaskModal(null); void load() }}
         />
       ) : null}
+      {confirmDialog}
     </div>
   )
 }
 
-interface AddRoomTaskModalProps {
+interface RoomTaskModalProps {
   propertyId: string
   taskDate: string
   templates: ChecklistTemplate[]
+  task: RoomTask | null
   onClose: () => void
-  onCreated: () => void
+  onSaved: () => void
 }
 
-function AddRoomTaskModal({ propertyId, taskDate, templates, onClose, onCreated }: AddRoomTaskModalProps) {
-  const [roomNumber, setRoomNumber] = useState('')
-  const [priority, setPriority] = useState<RoomTaskPriority>('media')
-  const [templateId, setTemplateId] = useState('')
-  const [doNotDisturb, setDoNotDisturb] = useState(false)
-  const [windowStart, setWindowStart] = useState('')
-  const [windowEnd, setWindowEnd] = useState('')
-  const [note, setNote] = useState('')
+function RoomTaskModal({ propertyId, taskDate, templates, task, onClose, onSaved }: RoomTaskModalProps) {
+  const [roomNumber, setRoomNumber] = useState(task?.room_number ?? '')
+  const [priority, setPriority] = useState<RoomTaskPriority>(task?.priority ?? 'media')
+  const [templateId, setTemplateId] = useState(task?.checklist_template_id ?? '')
+  const [doNotDisturb, setDoNotDisturb] = useState(task?.do_not_disturb ?? false)
+  const [windowStart, setWindowStart] = useState(task?.clean_window_start ?? '')
+  const [windowEnd, setWindowEnd] = useState(task?.clean_window_end ?? '')
+  const [note, setNote] = useState(task?.note ?? '')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -316,19 +352,23 @@ function AddRoomTaskModal({ propertyId, taskDate, templates, onClose, onCreated 
     setSubmitting(true)
     setError(null)
     try {
-      await createRoomTask(supabase, propertyId, {
+      const input = {
         room_number: roomNumber.trim(),
-        task_date: taskDate,
         priority,
         do_not_disturb: doNotDisturb,
         clean_window_start: doNotDisturb ? null : (windowStart || null),
         clean_window_end: doNotDisturb ? null : (windowEnd || null),
         checklist_template_id: templateId || null,
         note: note.trim(),
-      })
-      onCreated()
+      }
+      if (task) {
+        await updateRoomTask(supabase, task.id, input)
+      } else {
+        await createRoomTask(supabase, propertyId, { ...input, task_date: taskDate })
+      }
+      onSaved()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossibile aggiungere la camera.')
+      setError(cause instanceof Error ? cause.message : `Impossibile ${task ? 'salvare' : 'aggiungere'} la camera.`)
     } finally {
       setSubmitting(false)
     }
@@ -337,12 +377,12 @@ function AddRoomTaskModal({ propertyId, taskDate, templates, onClose, onCreated 
   return (
     <Modal
       open
-      title="Aggiungi camera al giro di oggi"
+      title={task ? `Modifica camera ${task.room_number}` : 'Aggiungi camera al giro di oggi'}
       onClose={onClose}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>Annulla</Button>
-          <Button variant="primary" type="submit" form="hk-add-room-form" disabled={submitting || !roomNumber.trim()}>Aggiungi</Button>
+          <Button variant="primary" type="submit" form="hk-add-room-form" disabled={submitting || !roomNumber.trim()}>{task ? 'Salva' : 'Aggiungi'}</Button>
         </>
       )}
     >

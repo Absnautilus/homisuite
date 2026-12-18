@@ -158,6 +158,11 @@ h1, h2, h3, h4 { margin: 0; font-family: var(--f-head); }
 button, a, select, input { font: inherit; }
 button, select, input { color: inherit; }
 a { color: inherit; text-decoration: none; }
+/* Baseline so every interactive control shows a pointer on hover by default,
+   even a bare <button> with no component-specific class -- more specific
+   rules (e.g. ":disabled { cursor: not-allowed }") still win since they're
+   more specific than this single pseudo-class + type selector. */
+button:not(:disabled):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 6px; }
 
 .runtime-state { min-height: 100vh; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 24px; color: var(--muted); }
