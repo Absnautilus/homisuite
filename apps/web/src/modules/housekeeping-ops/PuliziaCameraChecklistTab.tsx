@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, Modal } from '@homisuite/ui'
-import { Plus, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Plus, Star, Trash2, X } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import {
@@ -26,10 +25,14 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [newItemLabel, setNewItemLabel] = useState('')
   const [busy, setBusy] = useState(false)
-  const [addTemplateOpen, setAddTemplateOpen] = useState(false)
+  const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const [newTemplateName, setNewTemplateName] = useState('')
+  const [addingItem, setAddingItem] = useState(false)
+  const [newItemLabel, setNewItemLabel] = useState('')
   const [confirmDialog, confirm] = useConfirm()
+  const newTemplateInputRef = useRef<HTMLInputElement>(null)
+  const newItemInputRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +53,8 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
 
   useEffect(() => { void load() }, [load])
   useEffect(() => subscribeToChecklistTemplates(supabase, propertyId, () => void load()), [propertyId, load])
+  useEffect(() => { if (creatingTemplate) newTemplateInputRef.current?.focus() }, [creatingTemplate])
+  useEffect(() => { if (addingItem) newItemInputRef.current?.focus() }, [addingItem])
 
   const selected = templates.find((t) => t.id === selectedId) ?? null
   const selectedItems = useMemo(
@@ -57,6 +62,26 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
     [items, selectedId],
   )
 
+  function startCreateTemplate() {
+    setSelectedId(null)
+    setNewTemplateName('')
+    setCreatingTemplate(true)
+  }
+
+  async function confirmCreateTemplate() {
+    if (!newTemplateName.trim()) { setCreatingTemplate(false); return }
+    setBusy(true)
+    try {
+      const created = await createChecklistTemplate(supabase, propertyId, newTemplateName.trim())
+      await load()
+      setSelectedId(created.id)
+      setCreatingTemplate(false)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile creare la checklist.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function makeDefault(template: ChecklistTemplate) {
     setBusy(true)
@@ -88,13 +113,14 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
     }
   }
 
-  async function addItem() {
-    if (!selected || !newItemLabel.trim()) return
+  async function confirmAddItem() {
+    if (!selected || !newItemLabel.trim()) { setAddingItem(false); return }
     setBusy(true)
     try {
       const nextOrder = selectedItems.length > 0 ? Math.max(...selectedItems.map((i) => i.sort_order)) + 1 : 0
       await createChecklistItem(supabase, propertyId, selected.id, newItemLabel.trim(), nextOrder)
       setNewItemLabel('')
+      setAddingItem(false)
       await load()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Impossibile aggiungere la voce.')
@@ -122,39 +148,62 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
       {error ? <div className="shell-alert error" role="alert" style={{ margin: 14 }}>{error}</div> : null}
       <div style={{ display: 'grid', gridTemplateColumns: '230px 1fr', minHeight: 320 }}>
         <div style={{ borderRight: '1px solid var(--line)', padding: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.03em', textTransform: 'uppercase', color: 'var(--muted)' }}>Checklist</span>
+            {canManage ? (
+              <button type="button" className="dining-activity-btn" title="Nuova checklist" aria-label="Nuova checklist" disabled={busy} onClick={startCreateTemplate}><Plus size={15} /></button>
+            ) : null}
+          </div>
           {templates.map((template) => (
             <button
               key={template.id}
               type="button"
-              onClick={() => setSelectedId(template.id)}
+              onClick={() => { setCreatingTemplate(false); setSelectedId(template.id) }}
               style={{
-                all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0,
                 width: '100%', padding: '9px 12px', borderRadius: 'var(--r-sm)', fontSize: 13, fontWeight: 600, marginBottom: 3,
                 background: template.id === selectedId ? 'var(--accent-soft)' : 'transparent',
                 color: template.id === selectedId ? 'var(--accent-text)' : 'var(--ink)',
               }}
             >
-              <span>{template.name}</span>
-              {template.is_default ? <span className="hk-pill status-cleaned">Default</span> : null}
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{template.name}</span>
+              {template.is_default ? <Star size={13} style={{ flexShrink: 0 }} fill="currentColor" /> : null}
             </button>
           ))}
-          {canManage ? (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => setAddTemplateOpen(true)} style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}>
-              <Plus size={14} /> Nuova checklist
-            </Button>
-          ) : null}
         </div>
         <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {!selected ? (
-            <p style={{ color: 'var(--muted)', fontSize: 13 }}>Nessuna checklist ancora. {canManage ? 'Creane una per iniziare.' : ''}</p>
+          {creatingTemplate ? (
+            <>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.03em', textTransform: 'uppercase', color: 'var(--muted)' }}>Nuova checklist</span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  ref={newTemplateInputRef}
+                  value={newTemplateName}
+                  onChange={(e) => setNewTemplateName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); void confirmCreateTemplate() }
+                    if (e.key === 'Escape') { e.preventDefault(); setCreatingTemplate(false) }
+                  }}
+                  placeholder="Nome della checklist…"
+                  maxLength={160}
+                  style={{ flex: 1, border: '1px solid var(--line-strong)', borderRadius: 'var(--r-sm)', padding: '7px 10px', font: 'inherit', fontSize: 13, background: 'var(--surface)', color: 'var(--ink)' }}
+                />
+                <button type="button" className="dining-activity-btn" title="Crea checklist" aria-label="Crea checklist" disabled={busy || !newTemplateName.trim()} onClick={() => void confirmCreateTemplate()}><Plus size={15} /></button>
+                <button type="button" className="dining-activity-btn" title="Annulla" aria-label="Annulla" disabled={busy} onClick={() => setCreatingTemplate(false)}><X size={15} /></button>
+              </div>
+            </>
+          ) : !selected ? (
+            <p style={{ color: 'var(--muted)', fontSize: 13 }}>Nessuna checklist ancora. {canManage ? 'Creane una con il "+".' : ''}</p>
           ) : (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <h2 style={{ fontSize: 15, margin: 0 }}>{selected.name}</h2>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <h2 style={{ fontSize: 15, margin: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected.name}</h2>
                 {canManage ? (
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    {!selected.is_default ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => void makeDefault(selected)}>Rendi predefinita</Button> : null}
-                    <Button variant="ghost" size="sm" disabled={busy || selected.is_default} onClick={() => void removeTemplate(selected)}>Elimina</Button>
+                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                    {!selected.is_default ? (
+                      <button type="button" className="dining-activity-btn" title="Rendi predefinita" aria-label="Rendi predefinita" disabled={busy} onClick={() => void makeDefault(selected)}><Star size={15} /></button>
+                    ) : null}
+                    <button type="button" className="dining-activity-btn" title="Elimina checklist" aria-label="Elimina checklist" disabled={busy || selected.is_default} onClick={() => void removeTemplate(selected)}><Trash2 size={15} /></button>
                   </div>
                 ) : null}
               </div>
@@ -172,70 +221,31 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
                 {selectedItems.length === 0 ? <p style={{ color: 'var(--muted)', fontSize: 12.5 }}>Nessuna voce. Aggiungine una sotto.</p> : null}
               </div>
               {canManage ? (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    value={newItemLabel}
-                    onChange={(e) => setNewItemLabel(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addItem() } }}
-                    placeholder="Nuova voce…"
-                    maxLength={200}
-                    style={{ flex: 1, border: '1px solid var(--line-strong)', borderRadius: 'var(--r-sm)', padding: '7px 10px', font: 'inherit', fontSize: 13, background: 'var(--surface)', color: 'var(--ink)' }}
-                  />
-                  <button type="button" className="dining-activity-btn" title="Aggiungi voce" aria-label="Aggiungi voce" disabled={busy || !newItemLabel.trim()} onClick={() => void addItem()}><Plus size={15} /></button>
-                </div>
+                addingItem ? (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      ref={newItemInputRef}
+                      value={newItemLabel}
+                      onChange={(e) => setNewItemLabel(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') { e.preventDefault(); void confirmAddItem() }
+                        if (e.key === 'Escape') { e.preventDefault(); setAddingItem(false); setNewItemLabel('') }
+                      }}
+                      placeholder="Nuova voce…"
+                      maxLength={200}
+                      style={{ flex: 1, border: '1px solid var(--line-strong)', borderRadius: 'var(--r-sm)', padding: '7px 10px', font: 'inherit', fontSize: 13, background: 'var(--surface)', color: 'var(--ink)' }}
+                    />
+                    <button type="button" className="dining-activity-btn" title="Aggiungi voce" aria-label="Aggiungi voce" disabled={busy || !newItemLabel.trim()} onClick={() => void confirmAddItem()}><Plus size={15} /></button>
+                  </div>
+                ) : (
+                  <button type="button" className="dining-activity-btn" title="Aggiungi voce" aria-label="Aggiungi voce" onClick={() => setAddingItem(true)}><Plus size={15} /></button>
+                )
               ) : null}
             </>
           )}
         </div>
       </div>
-
-      {addTemplateOpen ? (
-        <TemplateModal
-          propertyId={propertyId}
-          onClose={() => setAddTemplateOpen(false)}
-          onCreated={(id) => { setAddTemplateOpen(false); setSelectedId(id); void load() }}
-        />
-      ) : null}
       {confirmDialog}
     </div>
-  )
-}
-
-function TemplateModal({ propertyId, onClose, onCreated }: {
-  propertyId: string
-  onClose: () => void
-  onCreated: (id: string) => void
-}) {
-  const [name, setName] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!name.trim()) return
-    setSubmitting(true)
-    setError(null)
-    try {
-      const created = await createChecklistTemplate(supabase, propertyId, name.trim())
-      onCreated(created.id)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossibile creare la checklist.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <Modal open title="Nuova checklist" onClose={onClose} footer={(
-      <>
-        <Button variant="secondary" onClick={onClose}>Annulla</Button>
-        <Button variant="primary" type="submit" form="hk-checklist-template-form" disabled={submitting || !name.trim()}>Crea checklist</Button>
-      </>
-    )}>
-      <form className="modal-form" id="hk-checklist-template-form" onSubmit={submit}>
-        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
-        <label className="form-field"><span>Nome</span><input required autoFocus maxLength={160} value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Economy" /></label>
-      </form>
-    </Modal>
   )
 }
