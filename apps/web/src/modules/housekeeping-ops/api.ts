@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ChecklistItem, ChecklistTemplate, InventoryItem, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { ChecklistItem, ChecklistTemplate, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
 
 // Untyped SupabaseClient, same escape hatch Specials'/Dining's own api.ts
 // use: the shared Database type (core-sdk) doesn't know about this
@@ -328,6 +328,40 @@ export async function deleteMaintenanceTicket(client: SupabaseClient, id: string
 // ---------------------------------------------------------------------------
 // Ordini e fornitori
 // ---------------------------------------------------------------------------
+export async function listItemCategories(client: SupabaseClient, propertyId: string): Promise<ItemCategory[]> {
+  const { data, error } = await client.from('housekeeping_item_categories').select('*').eq('property_id', propertyId).order('sort_order')
+  if (error) throw error
+  return data as ItemCategory[]
+}
+
+export function subscribeToItemCategories(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-item-categories-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_item_categories', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function createItemCategory(client: SupabaseClient, propertyId: string, name: string, sortOrder: number): Promise<ItemCategory> {
+  const { data, error } = await client
+    .from('housekeeping_item_categories')
+    .insert({ property_id: propertyId, name, sort_order: sortOrder })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as ItemCategory
+}
+
+export async function updateItemCategory(client: SupabaseClient, id: string, changes: Partial<Pick<ItemCategory, 'name' | 'sort_order'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_item_categories', 'id', id, 'update', changes)
+}
+
+export async function deleteItemCategory(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_item_categories', 'id', id, 'delete')
+}
+
 export async function listSuppliers(client: SupabaseClient, propertyId: string): Promise<Supplier[]> {
   const { data, error } = await client.from('housekeeping_suppliers').select('*').eq('property_id', propertyId).order('name')
   if (error) throw error
@@ -380,7 +414,7 @@ export function subscribeToInventoryItems(client: SupabaseClient, propertyId: st
 
 export interface CreateInventoryItemInput {
   name: string
-  category: string | null
+  category_id: string | null
   stock_quantity: number
   reorder_threshold: number
   preferred_supplier_id: string | null

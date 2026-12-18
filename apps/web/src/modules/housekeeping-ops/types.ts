@@ -146,11 +146,20 @@ export interface Supplier {
   updated_at: string
 }
 
+export interface ItemCategory {
+  id: string
+  property_id: string
+  name: string
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
 export interface InventoryItem {
   id: string
   property_id: string
   name: string
-  category: string | null
+  category_id: string | null
   stock_quantity: number
   reorder_threshold: number
   preferred_supplier_id: string | null

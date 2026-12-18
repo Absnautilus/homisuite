@@ -29,6 +29,7 @@ const FORNITORI_SUBTABS = [
   { value: 'scorte', label: 'Scorte' },
   { value: 'ordini', label: 'Ordini' },
   { value: 'anagrafica', label: 'Fornitori' },
+  { value: 'categorie', label: 'Categorie' },
 ]
 
 type AccessState = 'loading' | 'ready' | 'not-entitled'

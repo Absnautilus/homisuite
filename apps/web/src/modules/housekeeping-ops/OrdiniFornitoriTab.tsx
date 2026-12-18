@@ -1,26 +1,31 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal } from '@homisuite/ui'
-import { Mail, Pencil, Phone, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Mail, Pencil, Phone, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import {
   createInventoryItem,
+  createItemCategory,
   createSupplier,
   createSupplierOrder,
+  deleteItemCategory,
   deleteSupplierOrder,
   listInventoryItems,
+  listItemCategories,
   listSupplierOrders,
   listSuppliers,
   subscribeToInventoryItems,
+  subscribeToItemCategories,
   subscribeToSupplierOrders,
   subscribeToSuppliers,
   updateInventoryItem,
+  updateItemCategory,
   updateSupplier,
   updateSupplierOrder,
   updateSupplierOrderStatus,
 } from './api'
-import { SUPPLIER_ORDER_STATUS_LABELS, type InventoryItem, type Supplier, type SupplierOrder, type SupplierOrderStatus } from './types'
+import { SUPPLIER_ORDER_STATUS_LABELS, type InventoryItem, type ItemCategory, type Supplier, type SupplierOrder, type SupplierOrderStatus } from './types'
 
 function formatEuro(value: number | null): string {
   if (value == null) return '—'
@@ -49,6 +54,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [items, setItems] = useState<InventoryItem[]>([])
   const [orders, setOrders] = useState<SupplierOrder[]>([])
+  const [categories, setCategories] = useState<ItemCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
@@ -61,14 +67,16 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
   const load = useCallback(async () => {
     try {
       setError(null)
-      const [nextSuppliers, nextItems, nextOrders] = await Promise.all([
+      const [nextSuppliers, nextItems, nextOrders, nextCategories] = await Promise.all([
         listSuppliers(supabase, propertyId),
         listInventoryItems(supabase, propertyId),
         listSupplierOrders(supabase, propertyId),
+        listItemCategories(supabase, propertyId),
       ])
       setSuppliers(nextSuppliers)
       setItems(nextItems)
       setOrders(nextOrders)
+      setCategories(nextCategories)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Impossibile caricare Ordini e fornitori.')
     } finally {
@@ -80,9 +88,11 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
   useEffect(() => subscribeToSuppliers(supabase, propertyId, () => void load()), [propertyId, load])
   useEffect(() => subscribeToInventoryItems(supabase, propertyId, () => void load()), [propertyId, load])
   useEffect(() => subscribeToSupplierOrders(supabase, propertyId, () => void load()), [propertyId, load])
+  useEffect(() => subscribeToItemCategories(supabase, propertyId, () => void load()), [propertyId, load])
 
   const supplierOf = (id: string) => suppliers.find((s) => s.id === id)
   const supplierName = (id: string) => supplierOf(id)?.name ?? '—'
+  const categoryName = (id: string | null) => (id ? categories.find((c) => c.id === id)?.name ?? '—' : '—')
   const lowStockCount = useMemo(() => items.filter((i) => i.stock_quantity <= i.reorder_threshold).length, [items])
 
   async function withRowError(id: string, action: () => Promise<void>) {
@@ -138,7 +148,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                       return (
                         <tr key={item.id}>
                           <td>{item.name}</td>
-                          <td>{item.category ?? '—'}</td>
+                          <td>{categoryName(item.category_id)}</td>
                           <td>{item.stock_quantity}</td>
                           <td>{item.reorder_threshold}</td>
                           <td>{item.preferred_supplier_id ? supplierName(item.preferred_supplier_id) : '—'}</td>
@@ -267,6 +277,10 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
         </div>
       ) : null}
 
+      {subtab === 'categorie' ? (
+        <CategoriesPanel propertyId={propertyId} canManage={canManage} categories={categories} confirm={confirm} onChanged={load} />
+      ) : null}
+
       {supplierModal ? (
         <SupplierModal
           propertyId={propertyId}
@@ -279,6 +293,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
         <InventoryItemModal
           propertyId={propertyId}
           suppliers={suppliers}
+          categories={categories}
           item={itemModal === 'new' ? null : itemModal}
           onClose={() => setItemModal(null)}
           onSaved={() => { setItemModal(null); void load() }}
@@ -361,15 +376,16 @@ function SupplierModal({ propertyId, supplier, onClose, onSaved }: {
   )
 }
 
-function InventoryItemModal({ propertyId, suppliers, item, onClose, onSaved }: {
+function InventoryItemModal({ propertyId, suppliers, categories, item, onClose, onSaved }: {
   propertyId: string
   suppliers: Supplier[]
+  categories: ItemCategory[]
   item: InventoryItem | null
   onClose: () => void
   onSaved: () => void
 }) {
   const [name, setName] = useState(item?.name ?? '')
-  const [category, setCategory] = useState(item?.category ?? '')
+  const [categoryId, setCategoryId] = useState(item?.category_id ?? '')
   const [stock, setStock] = useState(String(item?.stock_quantity ?? 0))
   const [threshold, setThreshold] = useState(String(item?.reorder_threshold ?? 0))
   const [supplierId, setSupplierId] = useState(item?.preferred_supplier_id ?? '')
@@ -383,7 +399,7 @@ function InventoryItemModal({ propertyId, suppliers, item, onClose, onSaved }: {
     setError(null)
     const input = {
       name: name.trim(),
-      category: category.trim() || null,
+      category_id: categoryId || null,
       stock_quantity: Number(stock) || 0,
       reorder_threshold: Number(threshold) || 0,
       preferred_supplier_id: supplierId || null,
@@ -412,7 +428,12 @@ function InventoryItemModal({ propertyId, suppliers, item, onClose, onSaved }: {
       <form className="modal-form" id="hk-item-form" onSubmit={submit}>
         {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
         <label className="form-field"><span>Nome</span><input required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="form-field"><span>Categoria</span><input maxLength={80} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="es. Amenities" /></label>
+        <label className="form-field"><span>Categoria</span>
+          <Select id="hk-item-category" name="category" value={categoryId} onChange={setCategoryId}>
+            <option value="">— Nessuna —</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </label>
         <div className="dining-field-grid">
           <label className="form-field"><span>Scorta attuale</span><input type="number" min={0} value={stock} onChange={(e) => setStock(e.target.value)} /></label>
           <label className="form-field"><span>Soglia riordino</span><input type="number" min={0} value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
@@ -518,6 +539,137 @@ function OrderModal({ propertyId, suppliers, items, order, fromItem, onClose, on
           <label className="form-field"><span>Totale (€)</span><input type="number" min={0} step="0.01" value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} /></label>
         </div>
         <label className="form-field"><span>Note</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} /></label>
+      </form>
+    </Modal>
+  )
+}
+
+function CategoriesPanel({ propertyId, canManage, categories, confirm, onChanged }: {
+  propertyId: string
+  canManage: boolean
+  categories: ItemCategory[]
+  confirm: (options: { title: string; description: string; confirmLabel: string }) => Promise<boolean>
+  onChanged: () => void
+}) {
+  const [categoryModal, setCategoryModal] = useState<ItemCategory | 'new' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const sorted = useMemo(() => [...categories].sort((a, b) => a.sort_order - b.sort_order), [categories])
+
+  async function swap(a: ItemCategory, b: ItemCategory) {
+    setError(null)
+    try {
+      await Promise.all([
+        updateItemCategory(supabase, a.id, { sort_order: b.sort_order }),
+        updateItemCategory(supabase, b.id, { sort_order: a.sort_order }),
+      ])
+      onChanged()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile riordinare le categorie.')
+    }
+  }
+
+  async function onDelete(category: ItemCategory) {
+    const confirmed = await confirm({
+      title: 'Eliminare la categoria?',
+      description: `"${category.name}" verrà rimossa. Gli articoli che la usano restano, senza categoria.`,
+      confirmLabel: 'Elimina',
+    })
+    if (!confirmed) return
+    try {
+      await deleteItemCategory(supabase, category.id)
+      onChanged()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile eliminare la categoria.')
+    }
+  }
+
+  return (
+    <div className="shell-card">
+      <div className="dining-grid-toolbar">
+        <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Categorie articoli</h2>
+        {canManage ? <Button variant="secondary" onClick={() => setCategoryModal('new')}><Plus size={15} /> Nuova categoria</Button> : null}
+      </div>
+      {error ? <div className="shell-alert error" role="alert" style={{ margin: '0 20px 14px' }}>{error}</div> : null}
+      {sorted.length === 0 ? (
+        <p style={{ padding: 20, color: 'var(--muted)', fontSize: 13 }}>Nessuna categoria creata. Gli articoli restano organizzabili senza categoria finché non ne crei una.</p>
+      ) : (
+        <div className="dining-grid-wrap">
+          <table className="dining-dense">
+            <thead><tr><th>Nome</th><th></th></tr></thead>
+            <tbody>
+              {sorted.map((category, index) => (
+                <tr key={category.id}>
+                  <td>{category.name}</td>
+                  <td>
+                    {canManage ? (
+                      <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                        <button type="button" className="dining-activity-btn" title="Sposta su" aria-label={`Sposta su ${category.name}`} disabled={index === 0} onClick={() => void swap(category, sorted[index - 1])}><ArrowUp size={15} /></button>
+                        <button type="button" className="dining-activity-btn" title="Sposta giù" aria-label={`Sposta giù ${category.name}`} disabled={index === sorted.length - 1} onClick={() => void swap(category, sorted[index + 1])}><ArrowDown size={15} /></button>
+                        <button type="button" className="dining-activity-btn" title="Modifica categoria" aria-label={`Modifica ${category.name}`} onClick={() => setCategoryModal(category)}><Pencil size={15} /></button>
+                        <button type="button" className="dining-activity-btn" title="Elimina categoria" aria-label={`Elimina ${category.name}`} onClick={() => void onDelete(category)}><Trash2 size={15} /></button>
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {categoryModal ? (
+        <CategoryModal
+          propertyId={propertyId}
+          nextSortOrder={categories.length}
+          category={categoryModal === 'new' ? null : categoryModal}
+          onClose={() => setCategoryModal(null)}
+          onSaved={() => { setCategoryModal(null); onChanged() }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function CategoryModal({ propertyId, nextSortOrder, category, onClose, onSaved }: {
+  propertyId: string
+  nextSortOrder: number
+  category: ItemCategory | null
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [name, setName] = useState(category?.name ?? '')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!name.trim()) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      if (category) {
+        await updateItemCategory(supabase, category.id, { name: name.trim() })
+      } else {
+        await createItemCategory(supabase, propertyId, name.trim(), nextSortOrder)
+      }
+      onSaved()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile salvare la categoria.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal open title={category ? 'Modifica categoria' : 'Nuova categoria'} onClose={onClose} footer={(
+      <>
+        <Button variant="secondary" onClick={onClose}>Annulla</Button>
+        <Button variant="primary" type="submit" form="hk-category-form" disabled={submitting || !name.trim()}>{category ? 'Salva' : 'Crea categoria'}</Button>
+      </>
+    )}>
+      <form className="modal-form" id="hk-category-form" onSubmit={submit}>
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        <label className="form-field"><span>Nome</span><input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="es. Amenities" /></label>
       </form>
     </Modal>
   )
