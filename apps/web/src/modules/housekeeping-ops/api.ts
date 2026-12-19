@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ChecklistItem, ChecklistTemplate, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+
+const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
 
 // Untyped SupabaseClient, same escape hatch Specials'/Dining's own api.ts
 // use: the shared Database type (core-sdk) doesn't know about this
@@ -536,4 +538,74 @@ export async function updateSupplierOrder(client: SupabaseClient, id: string, ch
 
 export async function deleteSupplierOrder(client: SupabaseClient, id: string): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'delete')
+}
+
+// ---------------------------------------------------------------------------
+// Allegati (PDF/immagini) -- condivisi tra Ordini, Manutenzione, Pulizia camera
+// ---------------------------------------------------------------------------
+export async function listAttachments(client: SupabaseClient, propertyId: string, entityType: AttachmentEntityType, entityIds: string[]): Promise<Attachment[]> {
+  if (entityIds.length === 0) return []
+  const { data, error } = await client
+    .from('housekeeping_attachments')
+    .select('*')
+    .eq('property_id', propertyId)
+    .eq('entity_type', entityType)
+    .in('entity_id', entityIds)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data as Attachment[]
+}
+
+export function subscribeToAttachments(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-attachments-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_attachments', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function uploadAttachment(
+  client: SupabaseClient,
+  propertyId: string,
+  entityType: AttachmentEntityType,
+  entityId: string,
+  file: File,
+  createdBy: string | null,
+): Promise<Attachment> {
+  const path = `${propertyId}/${entityType}/${entityId}/${crypto.randomUUID()}-${file.name}`
+  const { error: uploadError } = await client.storage.from(ATTACHMENTS_BUCKET).upload(path, file, { contentType: file.type })
+  if (uploadError) throw uploadError
+  const { data, error } = await client
+    .from('housekeeping_attachments')
+    .insert({
+      property_id: propertyId,
+      entity_type: entityType,
+      entity_id: entityId,
+      storage_path: path,
+      file_name: file.name,
+      content_type: file.type,
+      size_bytes: file.size,
+      created_by: createdBy,
+    })
+    .select('*')
+    .single()
+  if (error) {
+    await client.storage.from(ATTACHMENTS_BUCKET).remove([path])
+    throw error
+  }
+  return data as Attachment
+}
+
+export async function deleteAttachment(client: SupabaseClient, attachment: Attachment): Promise<void> {
+  const { error: storageError } = await client.storage.from(ATTACHMENTS_BUCKET).remove([attachment.storage_path])
+  if (storageError) throw storageError
+  await mutateOneOrThrow(client, 'housekeeping_attachments', 'id', attachment.id, 'delete')
+}
+
+export async function getAttachmentUrl(client: SupabaseClient, attachment: Attachment): Promise<string> {
+  const { data, error } = await client.storage.from(ATTACHMENTS_BUCKET).createSignedUrl(attachment.storage_path, 60)
+  if (error) throw error
+  return data.signedUrl
 }

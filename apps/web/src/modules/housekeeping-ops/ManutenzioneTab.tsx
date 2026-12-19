@@ -4,6 +4,7 @@ import { Check, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
+import { AttachmentsSection } from './AttachmentsSection'
 import {
   assignMaintenanceTicket,
   createMaintenanceTicket,
@@ -348,6 +349,7 @@ function MaintenanceTicketModal({ propertyId, ticket, onClose, onSaved }: Mainte
         <label className="form-field"><span>Note</span>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} />
         </label>
+        <AttachmentsSection propertyId={propertyId} entityType="maintenance_ticket" entityId={ticket?.id ?? null} />
       </form>
     </Modal>
   )

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Mail, Pencil, Phone, Plus, RotateCcw, Trash2 } from
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
+import { AttachmentsSection } from './AttachmentsSection'
 import {
   createInventoryItem,
   createItemCategory,
@@ -539,6 +540,7 @@ function OrderModal({ propertyId, suppliers, items, order, fromItem, onClose, on
           <label className="form-field"><span>Totale (€)</span><input type="number" min={0} step="0.01" value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} /></label>
         </div>
         <label className="form-field"><span>Note</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} /></label>
+        <AttachmentsSection propertyId={propertyId} entityType="supplier_order" entityId={order?.id ?? null} />
       </form>
     </Modal>
   )

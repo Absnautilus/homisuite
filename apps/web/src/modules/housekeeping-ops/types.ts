@@ -2,6 +2,24 @@ export type RoomTaskStatus = 'to_clean' | 'in_progress' | 'cleaned' | 'inspected
 export type RoomTaskPriority = 'bassa' | 'media' | 'alta'
 export type HousekeepingDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
 
+// ---------------------------------------------------------------------------
+// Allegati (Ordini e fornitori, Manutenzione, Pulizia camera)
+// ---------------------------------------------------------------------------
+export type AttachmentEntityType = 'supplier_order' | 'maintenance_ticket' | 'room_task'
+
+export interface Attachment {
+  id: string
+  property_id: string
+  entity_type: AttachmentEntityType
+  entity_id: string
+  storage_path: string
+  file_name: string
+  content_type: string
+  size_bytes: number
+  created_at: string
+  created_by: string | null
+}
+
 export interface RoomTask {
   id: string
   property_id: string

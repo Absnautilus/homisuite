@@ -4,6 +4,7 @@ import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
+import { AttachmentsSection } from './AttachmentsSection'
 import {
   completeRoomTask,
   createRoomTask,
@@ -500,6 +501,7 @@ function RoomTaskModal({ propertyId, taskDate, templates, coreRooms, task, onClo
         <label className="form-field"><span>Note</span>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} />
         </label>
+        <AttachmentsSection propertyId={propertyId} entityType="room_task" entityId={task?.id ?? null} />
       </form>
     </Modal>
   )
