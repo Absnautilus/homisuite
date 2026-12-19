@@ -1,0 +1,84 @@
+// Mirrors apps/web/src/modules/housekeeping-ops/types.ts exactly (same
+// tables, same enums) -- duplicated rather than imported because apps/staff
+// and apps/web are separate workspace packages with no shared housekeeping
+// module (see check:boundaries in the root package.json).
+
+export type RoomTaskStatus = 'to_clean' | 'in_progress' | 'cleaned' | 'inspected'
+export type RoomTaskPriority = 'bassa' | 'media' | 'alta'
+export type HousekeepingDepartment = 'housekeeping' | 'reception' | 'maintenance'
+
+export interface RoomTask {
+  id: string
+  property_id: string
+  room_number: string
+  task_date: string
+  status: RoomTaskStatus
+  priority: RoomTaskPriority
+  do_not_disturb: boolean
+  clean_window_start: string | null
+  clean_window_end: string | null
+  assigned_staff_id: string | null
+  checklist_template_id: string | null
+  checked_item_ids: string[]
+  started_at: string | null
+  completed_at: string | null
+  inspected_at: string | null
+  inspected_by: string | null
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ChecklistItem {
+  id: string
+  property_id: string
+  template_id: string
+  label: string
+  sort_order: number
+}
+
+export type MaintenanceTicketPriority = 'bassa' | 'media' | 'urgente'
+export type MaintenanceTicketStatus = 'segnalato' | 'in_corso' | 'risolto'
+
+export interface MaintenanceTicket {
+  id: string
+  property_id: string
+  room_number: string | null
+  area: string | null
+  title: string
+  priority: MaintenanceTicketPriority
+  status: MaintenanceTicketStatus
+  assigned_staff_id: string | null
+  note: string
+  resolved_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type AttachmentEntityType = 'supplier_order' | 'maintenance_ticket' | 'room_task'
+
+export interface Attachment {
+  id: string
+  property_id: string
+  entity_type: AttachmentEntityType
+  entity_id: string
+  storage_path: string
+  file_name: string
+  content_type: string
+  size_bytes: number
+  created_at: string
+  created_by: string | null
+}
+
+export interface StaffProfile {
+  id: string
+  hotel_id: string
+  name: string
+  role: 'admin' | 'operatore'
+  department: HousekeepingDepartment | null
+}
+
+export interface StaffProperty {
+  id: string
+  name: string
+}

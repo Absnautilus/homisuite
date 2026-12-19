@@ -1,0 +1,145 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Check } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/lib/auth-context'
+import { useLocale } from '@/lib/i18n/locale-context'
+import { claimRoomTask, completeRoomTask, getRoomTask, listChecklistItemsForTemplate, toggleRoomTaskChecklistItem, updateRoomTaskNote } from '@/lib/staff-api'
+import { roomStatusTone } from '@/lib/status-colors'
+import { StatusControl, type StatusOption } from '@/components/status-control'
+import { AttachmentsSection } from '@/components/attachments-section'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/field'
+import type { ChecklistItem, RoomTask, RoomTaskStatus } from '@/lib/types'
+
+const STATUS_ORDER: RoomTaskStatus[] = ['to_clean', 'in_progress', 'cleaned', 'inspected']
+
+export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; onBack: () => void }) {
+  const { staff } = useAuth()
+  const { t } = useLocale()
+  const [task, setTask] = useState<RoomTask | null>(null)
+  const [items, setItems] = useState<ChecklistItem[]>([])
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function load() {
+    const row = await getRoomTask(supabase, roomTaskId)
+    setTask(row)
+    setNote(row.note)
+    setItems(row.checklist_template_id ? await listChecklistItemsForTemplate(supabase, row.property_id, row.checklist_template_id) : [])
+  }
+
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomTaskId])
+
+  if (!task || !staff) return <div className="p-5 text-sm text-muted">{t('common.loading')}</div>
+
+  // "inspected" is never tappable from this app: staff_profiles accounts
+  // with role 'admin' (the only ones allowed to inspect a room, per
+  // inspectRoomTask's own caller contract) can't log in here at all --
+  // create-staff-account only ever issues the username+PIN flow this app
+  // uses to 'operatore' accounts. A supervisor confirms "pronta" from the
+  // admin dashboard (apps/web), which already has that control.
+  const options: StatusOption[] = STATUS_ORDER.map((status) => ({
+    key: status,
+    label: t(`status.${status}` as const),
+    tone: roomStatusTone(status),
+    disabled:
+      status === task.status ||
+      status === 'to_clean' ||
+      status === 'inspected' ||
+      (status === 'in_progress' && task.status !== 'to_clean') ||
+      (status === 'cleaned' && task.status !== 'in_progress'),
+  }))
+
+  async function onStatusChange(next: string) {
+    if (!staff) return
+    setBusy(true)
+    setError(null)
+    try {
+      if (next === 'in_progress') await claimRoomTask(supabase, roomTaskId, staff.profile.id)
+      else if (next === 'cleaned') await completeRoomTask(supabase, roomTaskId)
+      await load()
+    } catch {
+      setError(t('room.statusUpdateError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onToggleItem(itemId: string, checked: boolean) {
+    if (!task) return
+    const previous = task
+    setTask({ ...task, checked_item_ids: checked ? [...task.checked_item_ids, itemId] : task.checked_item_ids.filter((id) => id !== itemId) })
+    try {
+      await toggleRoomTaskChecklistItem(supabase, previous, itemId, checked)
+    } catch {
+      setTask(previous)
+    }
+  }
+
+  async function onSaveNote() {
+    setBusy(true)
+    try {
+      await updateRoomTaskNote(supabase, roomTaskId, note)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto">
+      <div className="flex items-center gap-3 px-5 pt-6">
+        <button type="button" aria-label={t('room.back')} onClick={onBack} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface">
+          <ArrowLeft size={18} />
+        </button>
+        <h1 className="text-lg font-extrabold text-foreground">{task.room_number}</h1>
+      </div>
+
+      {error ? <p className="mx-5 mt-3 text-sm font-semibold text-bad-ink">{error}</p> : null}
+
+      <div className="mt-4 px-5">
+        <StatusControl options={options} value={task.status} onChange={(v) => void onStatusChange(v)} busy={busy} />
+        {task.status === 'cleaned' || task.status === 'inspected' ? <p className="mt-2 text-xs text-muted">{t('room.supervisorHint')}</p> : null}
+      </div>
+
+      {items.length > 0 ? (
+        <div className="mt-6 px-5">
+          <p className="mb-2 text-xs font-bold tracking-wide text-muted">{t('room.checklistTitle')}</p>
+          <div className="flex flex-col gap-2">
+            {items.map((item) => {
+              const checked = task.checked_item_ids.includes(item.id)
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => void onToggleItem(item.id, !checked)}
+                  className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-3 text-left"
+                >
+                  <span className={checked ? 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink' : 'h-6 w-6 shrink-0 rounded-md border-2 border-line-strong'}>
+                    {checked ? <Check size={14} strokeWidth={3} /> : null}
+                  </span>
+                  <span className={checked ? 'text-sm font-semibold text-muted line-through' : 'text-sm font-semibold text-foreground'}>{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mt-6 px-5">
+        <AttachmentsSection propertyId={task.property_id} entityType="room_task" entityId={task.id} title={t('room.addPhoto')} />
+      </div>
+
+      <div className="mt-6 px-5 pb-8">
+        <p className="mb-2 text-xs font-bold tracking-wide text-muted">{t('room.notesTitle')}</p>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('room.notesPlaceholder')} />
+        <Button variant="secondary" size="sm" className="mt-2" disabled={busy} onClick={() => void onSaveNote()}>
+          {t('room.saveNote')}
+        </Button>
+      </div>
+    </div>
+  )
+}
