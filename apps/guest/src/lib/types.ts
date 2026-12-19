@@ -113,15 +113,18 @@ export interface DiningReservation {
 
 // Mirrors apps/web's own experience_categories/experiences read shape --
 // deliberately narrower than DiningCategory/DiningRestaurant above: no
-// image_url (experience_categories has none), no hours/photos/price_tier/
-// cuisine/concierge fields (experiences has none of those either). See
-// 20261207120000_experiences_module's own header for why this module
-// mirrors Dining's first version rather than its current, richer shape.
+// hours/photos/price_tier/cuisine/concierge fields (experiences has none
+// of those). See 20261207120000_experiences_module's own header for why
+// this module mirrors Dining's first version rather than its current,
+// richer shape. image_url was added to both tables later
+// (20261207160000_specials_experiences_photos), same idiom as
+// DiningCategory's own image_url above.
 export interface ExperienceCategory {
   id: string
   hotel_id: string
   name: string
   icon: string | null
+  image_url: string | null
   sort_order: number
 }
 
@@ -134,6 +137,7 @@ export interface Experience {
   description: string | null
   duration_minutes: number | null
   max_participants: number | null
+  image_url: string | null
 }
 
 // experience_reservation_requests' own 4-state vocabulary -- pending/
@@ -159,12 +163,14 @@ export interface ExperienceReservation {
 // Specials' catalog -- a step narrower still than Experiences (see
 // 20261207130000_specials_module's own header): no duration_minutes/
 // max_participants, since a special order has no scheduling or capacity
-// concept at all.
+// concept at all. image_url added by the same later migration as
+// Experience's own (20261207160000_specials_experiences_photos).
 export interface SpecialCategory {
   id: string
   hotel_id: string
   name: string
   icon: string | null
+  image_url: string | null
   sort_order: number
 }
 
@@ -176,6 +182,7 @@ export interface Special {
   name: string
   description: string | null
   allows_quantity: boolean
+  image_url: string | null
 }
 
 // special_orders' own 4-state vocabulary -- the same words

@@ -113,9 +113,13 @@ function CategoryCard({ category, experiences, onSelect }: { category: Experienc
       onClick={onSelect}
       className="flex cursor-pointer flex-col items-center overflow-hidden rounded-lg border border-line bg-white text-center shadow-sm transition-colors hover:border-accent-soft-line hover:bg-accent-soft"
     >
-      <span className="mt-5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-        {category.icon ? <CategoryIcon icon={category.icon} className="h-5 w-5" /> : <span className="text-sm font-bold">{category.name.trim()[0]?.toUpperCase()}</span>}
-      </span>
+      {category.image_url ? (
+        <img src={category.image_url} alt="" className="h-24 w-full object-cover" />
+      ) : (
+        <span className="mt-5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+          {category.icon ? <CategoryIcon icon={category.icon} className="h-5 w-5" /> : <span className="text-sm font-bold">{category.name.trim()[0]?.toUpperCase()}</span>}
+        </span>
+      )}
       <span className="min-w-0 px-5 pt-2 pb-5">
         <span className="block text-sm font-semibold text-foreground">{category.name}</span>
         <span className="block text-xs text-muted">{t('experiences.categoryPreview', { count: experiences.length })}</span>
@@ -153,7 +157,11 @@ function ExperienceRow({ experience, onSelect }: { experience: Experience; onSel
       onClick={() => onSelect(experience)}
       className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-line bg-white p-3.5 text-left shadow-sm transition-colors hover:border-accent-soft-line hover:bg-accent-soft"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent">{experience.name[0]}</span>
+      {experience.image_url ? (
+        <img src={experience.image_url} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+      ) : (
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent">{experience.name[0]}</span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="truncate text-sm font-semibold text-foreground">{experience.name}</span>
         {meta && <span className="block text-xs text-muted">{meta}</span>}
@@ -175,9 +183,13 @@ function ExperienceDetail({ experience, category, onBack, onRequest }: {
         <ArrowLeft size={14} /> {t('flow.back')}
       </button>
 
-      <div className="flex h-36 items-center justify-center rounded-lg bg-gradient-to-br from-accent-soft to-surface-2 text-accent">
-        <CategoryIcon icon={category?.icon ?? null} className="h-10 w-10" />
-      </div>
+      {experience.image_url ? (
+        <img src={experience.image_url} alt="" className="h-36 w-full rounded-lg object-cover" />
+      ) : (
+        <div className="flex h-36 items-center justify-center rounded-lg bg-gradient-to-br from-accent-soft to-surface-2 text-accent">
+          <CategoryIcon icon={category?.icon ?? null} className="h-10 w-10" />
+        </div>
+      )}
 
       <div>
         <h2 className="text-lg font-bold text-foreground">{experience.name}</h2>
