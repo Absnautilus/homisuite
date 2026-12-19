@@ -18,6 +18,59 @@ async function mutateOneOrThrow(client: SupabaseClient, table: string, idColumn:
 }
 
 // ---------------------------------------------------------------------------
+// Core rooms/stays bridge -- real rooms + today's checkouts for "Camere di
+// oggi", instead of a manager typing every room number by hand. Same
+// core_hotel_id_for_property() RPC (permission-checked: core.rooms.read/
+// core.stays.read/core.property.manage/core.staff.manage) and legacy
+// hotel_id-keyed rooms/stays tables HotelCorePages.tsx's Camere/Soggiorni
+// admin already uses -- the Core SDK's typed schema doesn't know these
+// tables either, same untyped-client escape hatch as there. Callers treat a
+// null hotelId (no mapping, or none of those permissions) as "not
+// available here" and fall back to manual room-number entry -- this never
+// blocks the board, it only offers a shortcut when it can.
+export async function getCoreHotelIdForProperty(client: SupabaseClient, propertyId: string): Promise<string | null> {
+  const { data, error } = await client.rpc('core_hotel_id_for_property', { p_property_id: propertyId })
+  if (error) throw error
+  return (data as string | null) ?? null
+}
+
+export interface CoreRoomOption {
+  id: string
+  room_number: string
+}
+
+export async function listCoreActiveRooms(client: SupabaseClient, hotelId: string): Promise<CoreRoomOption[]> {
+  const { data, error } = await client.from('rooms').select('id,room_number').eq('hotel_id', hotelId).eq('active', true).order('room_number')
+  if (error) throw error
+  return (data ?? []) as CoreRoomOption[]
+}
+
+export interface CoreCheckout {
+  room_id: string
+  room_number: string
+  guest_last_name: string
+  check_out_at: string
+}
+
+// Active stays checking out within [startOfDayIso, endOfDayIso) -- the
+// board's own "genera da oggi" shortcut: every room a guest is leaving
+// today needs a cleaning pass, whether or not a manager remembered to add
+// it by hand.
+export async function listTodayCheckouts(client: SupabaseClient, hotelId: string, startOfDayIso: string, endOfDayIso: string): Promise<CoreCheckout[]> {
+  const { data, error } = await client
+    .from('stays')
+    .select('room_id,guest_last_name,check_out_at,rooms(room_number)')
+    .eq('hotel_id', hotelId)
+    .eq('status', 'active')
+    .gte('check_out_at', startOfDayIso)
+    .lt('check_out_at', endOfDayIso)
+  if (error) throw error
+  return ((data ?? []) as unknown as Array<{ room_id: string; guest_last_name: string; check_out_at: string; rooms: { room_number: string } | null }>)
+    .filter((row) => row.rooms)
+    .map((row) => ({ room_id: row.room_id, room_number: row.rooms!.room_number, guest_last_name: row.guest_last_name, check_out_at: row.check_out_at }))
+}
+
+// ---------------------------------------------------------------------------
 // Room board ("Camere di oggi")
 // ---------------------------------------------------------------------------
 export async function listRoomTasks(client: SupabaseClient, propertyId: string, taskDate: string): Promise<RoomTask[]> {

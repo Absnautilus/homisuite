@@ -8,12 +8,15 @@ import {
   completeRoomTask,
   createRoomTask,
   deleteRoomTask,
+  getCoreHotelIdForProperty,
   inspectRoomTask,
   listChecklistItems,
   listChecklistTemplates,
+  listCoreActiveRooms,
   listRoomChecklistOverrides,
   listRoomTasks,
   listStaffRoster,
+  listTodayCheckouts,
   revertRoomTaskStatus,
   startRoomTask,
   subscribeToRoomTasks,
@@ -21,6 +24,8 @@ import {
   updateRoomTask,
   updateRoomTaskAssignee,
   updateRoomTaskPriority,
+  type CoreCheckout,
+  type CoreRoomOption,
 } from './api'
 import {
   ROOM_TASK_PRIORITY_LABELS,
@@ -36,6 +41,17 @@ import {
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
+}
+
+// Local-day bounds, not UTC-day -- a checkout at 10:00 local shouldn't fall
+// outside "today" just because UTC has already rolled to tomorrow (or not
+// yet rolled from yesterday) for this timezone.
+function todayBoundsIso(): { start: string; end: string } {
+  const now = new Date()
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  return { start: start.toISOString(), end: end.toISOString() }
 }
 
 function minutesBetween(startIso: string, endIso: string): number {
@@ -64,6 +80,9 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
   const [taskModal, setTaskModal] = useState<RoomTask | 'new' | null>(null)
   const [savingId, setSavingId] = useState<string | null>(null)
   const [confirmDialog, confirm] = useConfirm()
+  const [coreRooms, setCoreRooms] = useState<CoreRoomOption[]>([])
+  const [todayCheckouts, setTodayCheckouts] = useState<CoreCheckout[]>([])
+  const [generating, setGenerating] = useState(false)
   const taskDate = todayIso()
 
   const load = useCallback(async () => {
@@ -86,6 +105,28 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
       setLoading(false)
     }
   }, [propertyId, taskDate])
+
+  // Best-effort: a property with no Core rooms/stays mapping (or a manager
+  // without core.rooms.read/core.stays.read) simply never gets this
+  // shortcut -- the manual "Aggiungi camera" flow underneath still works
+  // exactly as before.
+  useEffect(() => {
+    let cancelled = false
+    void getCoreHotelIdForProperty(supabase, propertyId)
+      .then(async (hotelId) => {
+        if (cancelled || !hotelId) return
+        const { start, end } = todayBoundsIso()
+        const [rooms, checkouts] = await Promise.all([
+          listCoreActiveRooms(supabase, hotelId),
+          listTodayCheckouts(supabase, hotelId, start, end),
+        ])
+        if (cancelled) return
+        setCoreRooms(rooms)
+        setTodayCheckouts(checkouts)
+      })
+      .catch(() => { /* no Core rooms access here -- manual entry stays available */ })
+    return () => { cancelled = true }
+  }, [propertyId])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => subscribeToRoomTasks(supabase, propertyId, () => void load()), [propertyId, load])
@@ -136,6 +177,35 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
     }
   }
 
+  const pendingCheckouts = useMemo(
+    () => todayCheckouts.filter((c) => !tasks.some((t) => t.room_number === c.room_number)),
+    [todayCheckouts, tasks],
+  )
+
+  async function generateFromCheckouts() {
+    setGenerating(true)
+    setError(null)
+    try {
+      for (const checkout of pendingCheckouts) {
+        await createRoomTask(supabase, propertyId, {
+          room_number: checkout.room_number,
+          task_date: taskDate,
+          priority: 'media',
+          do_not_disturb: false,
+          clean_window_start: null,
+          clean_window_end: null,
+          checklist_template_id: null,
+          note: `Check-out ${new Date(checkout.check_out_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} — ${checkout.guest_last_name}`,
+        })
+      }
+      await load()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile generare le camere dai check-out di oggi.')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   async function onDeleteTask(task: RoomTask) {
     const confirmed = await confirm({
       title: 'Rimuovere la camera?',
@@ -159,6 +229,11 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
       <div className="shell-card">
         <div className="dining-grid-toolbar">
           <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Camere di oggi</h2>
+          {canManage && pendingCheckouts.length > 0 ? (
+            <Button variant="secondary" disabled={generating} onClick={() => void generateFromCheckouts()}>
+              {generating ? 'Generazione…' : `Genera da check-out di oggi (${pendingCheckouts.length})`}
+            </Button>
+          ) : null}
           {canManage ? (
             <Button variant="primary" onClick={() => setTaskModal('new')}><Plus size={15} /> Aggiungi camera</Button>
           ) : null}
@@ -316,6 +391,7 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
           propertyId={propertyId}
           taskDate={taskDate}
           templates={templates}
+          coreRooms={coreRooms}
           task={taskModal === 'new' ? null : taskModal}
           onClose={() => setTaskModal(null)}
           onSaved={() => { setTaskModal(null); void load() }}
@@ -330,12 +406,13 @@ interface RoomTaskModalProps {
   propertyId: string
   taskDate: string
   templates: ChecklistTemplate[]
+  coreRooms: CoreRoomOption[]
   task: RoomTask | null
   onClose: () => void
   onSaved: () => void
 }
 
-function RoomTaskModal({ propertyId, taskDate, templates, task, onClose, onSaved }: RoomTaskModalProps) {
+function RoomTaskModal({ propertyId, taskDate, templates, coreRooms, task, onClose, onSaved }: RoomTaskModalProps) {
   const [roomNumber, setRoomNumber] = useState(task?.room_number ?? '')
   const [priority, setPriority] = useState<RoomTaskPriority>(task?.priority ?? 'media')
   const [templateId, setTemplateId] = useState(task?.checklist_template_id ?? '')
@@ -389,7 +466,15 @@ function RoomTaskModal({ propertyId, taskDate, templates, task, onClose, onSaved
       <form className="modal-form" id="hk-add-room-form" onSubmit={submit}>
         {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
         <label className="form-field"><span>Camera</span>
-          <input name="room_number" required maxLength={20} value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} placeholder="es. 204" />
+          {coreRooms.length > 0 ? (
+            <Select id="hk-add-room" name="room_number" value={roomNumber} onChange={setRoomNumber}>
+              <option value="">— Seleziona —</option>
+              {coreRooms.map((r) => <option key={r.id} value={r.room_number}>{r.room_number}</option>)}
+              {roomNumber && !coreRooms.some((r) => r.room_number === roomNumber) ? <option value={roomNumber}>{roomNumber}</option> : null}
+            </Select>
+          ) : (
+            <input name="room_number" required maxLength={20} value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} placeholder="es. 204" />
+          )}
         </label>
         <label className="form-field"><span>Priorità</span>
           <Select id="hk-add-priority" name="priority" value={priority} onChange={(v) => setPriority(v as RoomTaskPriority)}>
