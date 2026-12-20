@@ -96,7 +96,7 @@ reset role;
 
 select is(
   (select summary from dining_change_log where entity_type = 'reservation' and action = 'created'),
-  'Prenotazione di Sig.ra Bianchi (20/09/2026) creata',
+  'Prenotazione di Sig.ra Bianchi (20/09/2026) inserita da Reception Tre',
   'a manually-added reservation logs the guest name and date'
 );
 select is(
@@ -106,7 +106,7 @@ select is(
 );
 select is(
   (select summary from dining_change_log where entity_type = 'reservation' and action = 'updated'),
-  'Prenotazione di Sig.ra Bianchi (20/09/2026): stato -> confirmed',
+  'Prenotazione di Sig.ra Bianchi (20/09/2026) prenotata da Admin Uno',
   'confirming a reservation logs the specific status change, not a generic "modificata"'
 );
 

@@ -33,6 +33,12 @@ test('partner logs in, confirms a pending reservation, and logs out', async ({ p
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text())
   })
+  // Same as apps/web's smoke test: the browser's "Failed to load resource"
+  // console line has no URL, so keep the failed requests too.
+  const failedResponses: string[] = []
+  page.on('response', (response) => {
+    if (response.status() >= 400) failedResponses.push(`${response.status()} ${response.request().method()} ${response.url()}`)
+  })
 
   await page.goto('/')
   await page.getByLabel('Email', { exact: true }).fill(PARTNER_EMAIL)
@@ -40,7 +46,7 @@ test('partner logs in, confirms a pending reservation, and logs out', async ({ p
   await page.getByRole('button', { name: 'Accedi' }).click()
 
   await expect(page.getByText('E2E Partner Restaurant')).toBeVisible()
-  await expect(page.getByRole('tab', { name: /Prenotazioni \(1\)/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /Prenotazioni \(1\)/ }), `failed requests: ${JSON.stringify(failedResponses)}; console: ${JSON.stringify(consoleErrors)}`).toBeVisible()
 
   const card = page.locator('.partner-card').filter({ hasText: 'E2E Partner Guest' })
   await expect(card).toBeVisible()
@@ -54,5 +60,5 @@ test('partner logs in, confirms a pending reservation, and logs out', async ({ p
   await page.getByRole('button', { name: 'Esci' }).click()
   await expect(page.getByRole('heading', { name: 'Bentornato' })).toBeVisible()
 
-  expect(consoleErrors).toEqual([])
+  expect({ consoleErrors, failedResponses }).toEqual({ consoleErrors: [], failedResponses: [] })
 })

@@ -70,9 +70,12 @@ select throws_ok(
 reset role;
 set local role anon;
 
-select ok(
-  (select count(*) = 0 from early_access_signups),
-  'anon cannot see any row (RLS, zero policies)'
+-- anon has no table grant at all (20261214170000, as in production), so a
+-- read is refused before RLS is even evaluated.
+select throws_ok(
+  $$select count(*) from early_access_signups$$,
+  '42501', null,
+  'anon cannot read any row: no table grant, refused before RLS'
 );
 
 select throws_ok(
@@ -82,13 +85,12 @@ select throws_ok(
   'anon cannot insert a lead'
 );
 
-with upd as (
-  update early_access_signups set status = 'contacted'
-  where lower(trim(email)) = 'mario.rossi@hotel-test.it'
-  returning 1
-)
-select is((select count(*)::int from upd), 0,
-  'anon cannot update an existing lead');
+select throws_ok(
+  $$ update early_access_signups set status = 'contacted'
+     where lower(trim(email)) = 'mario.rossi@hotel-test.it' $$,
+  '42501', null,
+  'anon cannot update an existing lead: no table grant (20261214170000)'
+);
 
 reset role;
 select * from finish();

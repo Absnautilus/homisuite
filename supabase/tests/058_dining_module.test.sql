@@ -213,10 +213,10 @@ reset role;
 
 -- ### anon can never read the reservation dashboard, module aside ###
 set local role anon;
-select is(
-  (select count(*)::int from restaurant_reservation_requests where hotel_id = '00000058-0000-0000-0000-00000000ff01'),
-  0,
-  'anon cannot read the reservation dashboard at all'
+select throws_ok(
+  $$select count(*) from restaurant_reservation_requests where hotel_id = '00000058-0000-0000-0000-00000000ff01'$$,
+  '42501', null,
+  'anon cannot read the reservation dashboard at all: no table grant (20261214170000)'
 );
 reset role;
 
