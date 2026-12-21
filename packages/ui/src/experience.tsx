@@ -30,13 +30,31 @@ function hasDuration(option: Pick<Variant, 'name' | 'minutes'>) {
   return new RegExp(`(?:^|[^0-9])${option.minutes}\\s*min(?:uti|utes?)?\\b`, 'i').test(option.name)
 }
 
-export function QuoteSummary({ quote, locale = 'it' }: { quote?: AcceptedQuote | null; locale?: string }) {
+export function QuoteSummary({ quote, locale = 'it', duration, labels = {
+  duration: 'Durata', total: 'Prezzo totale', policy: 'Politiche di cancellazione',
+} }: {
+  quote?: AcceptedQuote | null
+  locale?: string
+  duration?: number | null
+  labels?: { duration: string; total: string; policy: string }
+}) {
   if (!quote) return null
-  const terms = quote.terms[locale] || quote.terms.it || quote.terms.en || Object.values(quote.terms)[0]
-  return <div aria-live="polite">
-    {quote.variant && <p>{quote.variant.name}{!hasDuration(quote.variant) && ` · ${quote.variant.minutes} min`}</p>}
-    {quote.total != null && <strong>{new Intl.NumberFormat(locale, { style: 'currency', currency: quote.currency }).format(quote.total)}</strong>}
-    {terms && <p className="ui-experience-terms">{terms}</p>}
+  const terms = [quote.terms[locale], quote.terms.it, quote.terms.en, ...Object.values(quote.terms)].find(text => text?.trim())
+  const minutes = quote.variant?.minutes ?? duration
+  const name = quote.variant?.name.trim()
+  const showName = name && !new RegExp(`^${minutes}\\s*min(?:uti|utes?)?$`, 'i').test(name)
+  if (!name && !minutes && quote.total == null && !terms) return null
+  return <div className="ui-quote">
+    {showName && <strong>{name}</strong>}
+    {(!!minutes || quote.total != null) && <dl aria-live="polite">
+      {!!minutes && <div><dt>{labels.duration}</dt><dd>{new Intl.NumberFormat(locale, {
+        style: 'unit', unit: 'minute', unitDisplay: 'short',
+      }).format(minutes)}</dd></div>}
+      {quote.total != null && <div><dt>{labels.total}</dt><dd>{new Intl.NumberFormat(locale, {
+        style: 'currency', currency: quote.currency,
+      }).format(quote.total)}</dd></div>}
+    </dl>}
+    {terms && <div><h3>{labels.policy}</h3><p className="ui-experience-terms">{terms}</p></div>}
   </div>
 }
 

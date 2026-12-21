@@ -29,3 +29,26 @@
 .ui-experience-heading > span { font-weight: 600; }
 .ui-experience-rate { font-size: .8rem; }
 .ui-experience-rate b { font-size: 1rem; font-variant-numeric: tabular-nums; }
+
+.ui-quote {
+  display: grid;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border, #dce0ee);
+  overflow-wrap: anywhere;
+}
+.ui-quote dl {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: .875rem 0;
+  border-radius: .75rem;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.ui-quote dl > div { flex: 1 1 7rem; padding-inline: 1rem; }
+.ui-quote dl > div + div { border-inline-start: 1px solid var(--border, #dce0ee); }
+.ui-quote dt { font-size: .8125rem; font-weight: 500; }
+.ui-quote dd { margin: .25rem 0 0; font-size: 1.125rem; font-weight: 700; }
+.ui-quote h3 { margin: 0 0 .4rem; font-size: .9375rem; font-weight: 650; }
+.ui-quote .ui-experience-terms { margin: 0; font-size: .875rem; line-height: 1.55; }

@@ -135,7 +135,9 @@ function ReservationCard({ reservation, experienceName, token, onSessionExpired,
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-foreground">{experienceName}</p>
-            <QuoteSummary quote={reservation.accepted_quote} locale={locale} />
+            <QuoteSummary quote={reservation.accepted_quote} locale={locale} labels={{
+              duration: t('experiences.duration'), total: t('experiences.totalPrice'), policy: t('experiences.policy'),
+            }} />
             <p className="mt-0.5 text-xs text-muted">
               {formatDate(reservation.reservation_date, locale)} · {reservation.reservation_time.slice(0, 5)} · {t('experiences.pax')} {reservation.party_size}
             </p>
