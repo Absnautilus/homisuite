@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, useUndo, QuoteSummary, experienceQuote, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
+import { Button, useUndo, ExperienceChoices, QuoteSummary, experienceQuote, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Check, Plus, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
@@ -302,7 +302,7 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!experienceId) {
+    if (!experienceId || !quote) {
       setError('Indica l’esperienza.')
       return
     }
@@ -360,21 +360,25 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
             {experiences.map((experience) => <option key={experience.id} value={experience.id}>{experience.name}</option>)}
           </Select>
         </label>
+        {selected?.variants.length ? <ExperienceChoices options={selected.variants} selected={variant}
+          labels={{ heading: 'Scegli un’opzione', participants: 'Persone', person: 'a persona', group: 'a gruppo' }}
+          onSelect={id => {
+            setVariant(id)
+            const option = selected.variants.find(v => v.id === id)
+            if (option && !option.tiers.some(t => count >= t.min && count <= t.max)) setCount(option.tiers[0].min)
+          }} /> : null}
+        {(!selected?.variants.length || variant) && <>
         <label className="form-field"><span>Nome ospite</span><input name="guest_name" required minLength={1} maxLength={120} /></label>
         <label className="form-field"><span>N. prenotazione</span><input name="booking_reference" maxLength={40} placeholder="Numero prenotazione dell'ospite" /></label>
         <label className="form-field"><span>Camera</span><input name="room_number" maxLength={20} /></label>
         <label className="form-field"><span>Data</span><DatePicker value={reservationDate} onChange={setReservationDate} ariaLabel="Data prenotazione" /></label>
         <label className="form-field"><span>Ora</span><TimePicker value={reservationTime} onChange={setReservationTime} ariaLabel="Ora prenotazione" /></label>
         <label className="form-field"><span>Numero persone</span><input name="party_size" type="number" min={1} max={selected?.variants.find(v => v.id === variant)?.capacity ?? 50} required value={count || ''} onChange={event => setCount(+event.target.value)} /></label>
-        {selected?.variants.length ? <label className="form-field"><span>Variante</span>
-          <Select id="reservation-variant" name="variant_id" value={variant} onChange={setVariant}>
-            <option value="">Seleziona</option>
-            {selected.variants.map(v => <option key={v.id} value={v.id}>{v.name} · max {v.capacity}</option>)}
-          </Select></label> : null}
         <QuoteSummary quote={quote} />
         {!quote && variant && <p role="alert">Nessuna tariffa disponibile per questo numero di persone.</p>}
         <label className="form-field"><span>Richieste particolari</span><textarea name="special_requests" rows={2} maxLength={500} spellCheck={false} /></label>
         <label className="form-field"><span>Note interne</span><textarea name="staff_notes" rows={2} maxLength={500} spellCheck={false} /></label>
+        </>}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </form>
     </Modal>

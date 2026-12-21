@@ -26,11 +26,15 @@ export function experienceQuote(item: ExperienceOptions, id: string, count: numb
   }
 }
 
+function hasDuration(option: Pick<Variant, 'name' | 'minutes'>) {
+  return new RegExp(`(?:^|[^0-9])${option.minutes}\\s*min(?:uti|utes?)?\\b`, 'i').test(option.name)
+}
+
 export function QuoteSummary({ quote, locale = 'it' }: { quote?: AcceptedQuote | null; locale?: string }) {
   if (!quote) return null
   const terms = quote.terms[locale] || quote.terms.it || quote.terms.en || Object.values(quote.terms)[0]
   return <div aria-live="polite">
-    {quote.variant && <p>{quote.variant.name} · {quote.variant.minutes} min</p>}
+    {quote.variant && <p>{quote.variant.name}{!hasDuration(quote.variant) && ` · ${quote.variant.minutes} min`}</p>}
     {quote.total != null && <strong>{new Intl.NumberFormat(locale, { style: 'currency', currency: quote.currency }).format(quote.total)}</strong>}
     {terms && <p className="ui-experience-terms">{terms}</p>}
   </div>
@@ -41,12 +45,12 @@ export function VariantEditor({ value, onChange, terms, onTerms }: {
 }) {
   const initial: Tier = { min: 1, max: 1, mode: 'person', price: 0 }
   return <div className="ui-experience-editor">
-    <label>Condizioni di cancellazione (IT)<textarea value={terms} onChange={e => onTerms(e.target.value)} /></label>
+    <strong>Opzioni e prezzi</strong>
     {value.map((v, i) => {
       const edit = (patch: Partial<Variant>) => onChange(value.map(x => x === v ? { ...v, ...patch } : x))
       return <fieldset key={v.id}>
-        <legend>Variante {i + 1}</legend>
-        <label>Nome<input required value={v.name} onChange={e => edit({ name: e.target.value })} /></label>
+        <legend>Opzione {i + 1}</legend>
+        <label>Nome opzione<input required value={v.name} onChange={e => edit({ name: e.target.value })} /></label>
         <label>Minuti<input required type="number" min={1} value={v.minutes || ''} onChange={e => edit({ minutes: +e.target.value })} /></label>
         <label>Capacità<input required type="number" min={1} value={v.capacity || ''} onChange={e => edit({ capacity: +e.target.value })} /></label>
         {v.tiers.map((t, j) => {
@@ -61,9 +65,32 @@ export function VariantEditor({ value, onChange, terms, onTerms }: {
           </fieldset>
         })}
         <Button type="button" variant="secondary" onClick={() => edit({ tiers: [...v.tiers, { ...initial, min: (v.tiers.at(-1)?.max ?? 0)+1, max: v.capacity }] })}>Aggiungi fascia</Button>
-        <Button type="button" variant="secondary" onClick={() => onChange(value.filter(x => x !== v))}>Rimuovi variante</Button>
+        <Button type="button" variant="secondary" onClick={() => onChange(value.filter(x => x !== v))}>Rimuovi opzione</Button>
       </fieldset>
     })}
-    <Button type="button" variant="secondary" onClick={() => onChange([...value, { id: crypto.randomUUID(), name: '', minutes: 60, capacity: 1, tiers: [initial] }])}>Aggiungi variante</Button>
+    <Button type="button" variant="secondary" onClick={() => onChange([...value, { id: crypto.randomUUID(), name: '', minutes: 60, capacity: 1, tiers: [initial] }])}>Aggiungi opzione</Button>
+    <label>Condizioni di cancellazione (IT)<textarea value={terms} onChange={e => onTerms(e.target.value)} /></label>
   </div>
+}
+
+export function ExperienceChoices({ options, onSelect, locale = 'it', labels, selected }: {
+  options: Variant[]
+  onSelect: (id: string) => void
+  locale?: string
+  labels: { heading: string; person: string; group: string; participants: string }
+  selected?: string
+}) {
+  const format = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+  return <section className="ui-experience-choices" aria-label={labels.heading}>
+    <strong>{labels.heading}</strong>
+    {options.map(option => <button key={option.id} type="button" className="ui-experience-choice"
+      aria-pressed={selected === undefined ? undefined : selected === option.id}
+      onClick={() => onSelect(option.id)}>
+      <span className="ui-experience-heading"><strong>{option.name}</strong>{!hasDuration(option) && <span>{option.minutes} min</span>}</span>
+      {option.tiers.map(tier => <span className="ui-experience-rate" key={tier.min}>
+        <span>{labels.participants} {tier.min === tier.max ? tier.min : tier.min + '–' + tier.max}</span>
+        <span><b>{format.format(tier.price)}</b> {tier.mode === 'group' ? labels.group : labels.person}</span>
+      </span>)}
+    </button>)}
+  </section>
 }

@@ -126,9 +126,9 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
         name: form.name.trim(),
         category_id: form.category_id,
         description: form.description || null,
-        duration_minutes: form.duration_minutes ?? null,
+        duration_minutes: form.variants?.length ? null : form.duration_minutes ?? null,
         max_participants: form.max_participants ?? null,
-        price: form.price ?? null,
+        price: form.variants?.length ? null : form.price ?? null,
         variants: form.variants,
         cancellation_terms: form.cancellation_terms,
         active: form.active ?? experience.active,
@@ -240,14 +240,23 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </Select>
         </label>
-        <label className="form-field"><span>Durata (minuti)</span><input type="number" min={1} value={form.duration_minutes ?? ''} onChange={(e) => setForm((f) => ({ ...f, duration_minutes: e.target.value ? Number(e.target.value) : null }))} /></label>
+        {!form.variants?.length && <label className="form-field"><span>Durata (minuti)</span><input type="number" min={1} value={form.duration_minutes ?? ''} onChange={(e) => setForm((f) => ({ ...f, duration_minutes: e.target.value ? Number(e.target.value) : null }))} /></label>}
         <label className="form-field"><span>Partecipanti massimi per slot</span><input type="number" min={1} value={form.max_participants ?? ''} onChange={(e) => setForm((f) => ({ ...f, max_participants: e.target.value ? Number(e.target.value) : null }))} /></label>
-        <label className="form-field"><span>Prezzo (€)</span><input type="number" min={0} step={0.5} value={form.price ?? ''} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value === '' ? null : Number(e.target.value) }))} placeholder="Non impostato" /></label>
+        {!form.variants?.length && <label className="form-field"><span>Prezzo (€)</span><input type="number" min={0} step={0.5} value={form.price ?? ''} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value === '' ? null : Number(e.target.value) }))} placeholder="Non impostato" /></label>}
         <label className="form-field span2"><span>Visibile</span>
           <Switch checked={form.active ?? experience.active} onChange={() => setForm((f) => ({ ...f, active: !(f.active ?? experience.active) }))} aria-label="Visibile" />
         </label>
         <label className="form-field span2"><span>Descrizione</span><textarea rows={3} value={form.description ?? ''} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value || null }))} /></label>
-        <VariantEditor value={form.variants ?? []} onChange={variants => setForm(f => ({ ...f, variants }))}
+        {!form.variants?.length && form.price != null && <p className="muted span2">Aggiungendo la prima opzione, il prezzo attuale diventa la tariffa per persona. Verifica durata, capienza e tariffa prima di salvare.</p>}
+        <VariantEditor value={form.variants ?? []} onChange={variants => setForm(f => {
+          if (!f.variants?.length && variants.length && f.price != null) {
+            const capacity = f.max_participants ?? 20
+            const base = { id: variants[0].id, name: 'Standard', minutes: f.duration_minutes ?? variants[0].minutes,
+              capacity, tiers: [{ min: 1, max: capacity, price: f.price, mode: 'person' as const }] }
+            return { ...f, variants: [base] }
+          }
+          return { ...f, variants }
+        })}
           terms={form.cancellation_terms?.it ?? ''} onTerms={it => setForm(f => ({ ...f, cancellation_terms: { ...f.cancellation_terms, it } }))} />
         <TranslationsEditor label="Traduzioni condizioni di cancellazione" multiline value={form.cancellation_terms ?? {}}
           onChange={cancellation_terms => setForm(f => ({ ...f, cancellation_terms }))} />
