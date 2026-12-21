@@ -1,3 +1,5 @@
+import { FleetPanel, type Vehicle } from './FleetPanel'
+import { Truck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Hub } from './Hub'
 import { ProfilePanel } from './ProfilePanel'
@@ -26,6 +28,7 @@ type MainTab =
   | 'profile'
   | 'hub'
   | 'agreements'
+  | 'fleet'
   | 'transfer'
   | 'experiences'
   | 'specials'
@@ -42,6 +45,8 @@ export function Dashboard() {
   const [capacity, setCapacity] = useState<PartnerCapacity | null>(null)
   const [reservations, setReservations] = useState<PartnerReservation[] | null>(null)
   const [transfers, setTransfers] = useState<PartnerTransfer[] | null>(null)
+  const [fleetReady, setFleetReady] = useState(false)
+  const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [drivers, setDrivers] = useState<PartnerDriver[]>([])
   const [error, setError] = useState<string | null>(null)
   const [noAccount, setNoAccount] = useState(false)
@@ -66,6 +71,10 @@ export function Dashboard() {
         const [transferList, driverList] = await Promise.all([listMyTransfers(), listMyDrivers()])
         setTransfers(transferList)
         setDrivers(driverList)
+        const fleet = await supabase.from('partner_vehicles').select('id,label,seats,active').order('label')
+        setFleetReady(!fleet.error)
+        if (fleet.error && !['PGRST205','42P01'].includes(fleet.error.code)) setError('Flotta non disponibile. Riprova più tardi.')
+        setVehicles(fleet.data ?? [])
       }
       {
         const [services, bookings] = await Promise.all([
@@ -145,7 +154,12 @@ export function Dashboard() {
   ).length
   const tabItems = [
     { value: 'hub', label: 'Panoramica' },
-    ...(isTaxiCompany ? [{ value: 'transfer', label: 'Centrale Transfer' }] : []),
+    ...(isTaxiCompany
+      ? [
+          { value: 'transfer', label: 'Centrale Transfer' },
+          ...(fleetReady ? [{ value: 'fleet', label: 'Flotta e listini' }] : []),
+        ]
+      : []),
     ...(catalog.some((c) => c.module === 'dining')
       ? [
           { value: 'prenotazioni', label: `Prenotazioni${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
@@ -163,6 +177,7 @@ export function Dashboard() {
   const icons: Record<string, typeof Car> = {
     hub: LayoutDashboard,
     transfer: Car,
+    fleet: Truck,
     prenotazioni: Utensils,
     calendario: CalendarDays,
     experiences: Compass,
@@ -221,6 +236,7 @@ export function Dashboard() {
             requests={requests}
             reservations={reservations ?? []}
             transfers={transfers ?? []}
+            vehicles={vehicles}
             drivers={drivers}
             reload={load}
             agreements={current === 'agreements'}
@@ -231,8 +247,10 @@ export function Dashboard() {
             requests={requests.filter((r) => r.module === service)}
             reload={load}
           />
+        ) : current === 'fleet' && servicePartnerId ? (
+          <FleetPanel vehicles={vehicles} partner={servicePartnerId} reload={load} />
         ) : current === 'transfer' ? (
-          <TransfersPanel transfers={transfers ?? []} drivers={drivers} onReload={load} />
+          <TransfersPanel transfers={transfers ?? []} vehicles={vehicles} drivers={drivers} onReload={load} />
         ) : current === 'prenotazioni' ? (
           <>
             <ServicesPanel catalog={catalog.filter((c) => c.module === 'dining')} requests={[]} reload={load} />

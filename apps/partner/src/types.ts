@@ -57,6 +57,7 @@ export interface PartnerTransfer {
   notes: string | null
   status: TransferStatus
   taxi_response_note: string | null
+  vehicle_id: string | null
   driver_id: string | null
   driver_name: string | null
   created_at: string

@@ -201,6 +201,7 @@ interface RawTransferRow {
   notes: string | null
   status: PartnerTransfer['status']
   taxi_response_note: string | null
+  vehicle_id: string | null
   driver_id: string | null
   created_at: string
   hotels: { name: string } | null
@@ -211,11 +212,14 @@ interface RawTransferRow {
 // restaurant_reservation_requests' dual path to hotels), so neither embed
 // needs a !fkey hint.
 export async function listMyTransfers(): Promise<PartnerTransfer[]> {
-  const { data, error } = await supabase
-    .from('transfers')
-    .select('id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, driver_id, created_at, hotels(name), transfer_drivers(name)')
+  const fields = 'id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, vehicle_id, driver_id, created_at, hotels(name), transfer_drivers(name)'
+  const query = (columns: string) => supabase.from('transfers').select(columns)
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })
+  const result = await query(fields)
+  const { data, error } = result.error?.code === '42703' && result.error.message.includes('vehicle_id')
+    ? await query(fields.replace('vehicle_id, ', ''))
+    : result
   if (error) throw error
   return (data as unknown as RawTransferRow[]).map((row) => ({
     id: row.id,
@@ -236,6 +240,7 @@ export async function listMyTransfers(): Promise<PartnerTransfer[]> {
     notes: row.notes,
     status: row.status,
     taxi_response_note: row.taxi_response_note,
+    vehicle_id: row.vehicle_id ?? null,
     driver_id: row.driver_id,
     driver_name: row.transfer_drivers?.name ?? null,
     created_at: row.created_at,

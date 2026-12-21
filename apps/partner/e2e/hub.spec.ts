@@ -8,6 +8,26 @@ test('taxi account can handle linked experiences and transfers together', async 
       service_partner_users: [
         { service_partner_id: 'p', service_partners: { name: 'Laguna Mobility', kind: 'taxi_company' } },
       ],
+      transfer_drivers: [{ id: 'd', name: 'Marco Riva', active: true }],
+      partner_vehicles: [
+        { id: 'v', label: 'Van 01', seats: 7, active: true },
+        { id: 's', label: 'Mini', seats: 1, active: true },
+      ],
+      partner_route_prices: [
+        {
+          id: 'a',
+          hotel: 'Hotel Laguna',
+          point: 'Marco Polo',
+          mode: 'Van',
+          rate: 12,
+          method: 'percentage',
+          basis: 'total',
+          tiers: {
+            day: { '1-4': 65, '5': 75, '6': 85, '7': 95, '8': 110 },
+            night: { '1-4': 85, '5': 95, '6': 105, '7': 115, '8': 130 },
+          },
+        },
+      ],
       transfers: [
         {
           id: 't',
@@ -64,6 +84,17 @@ test('taxi account can handle linked experiences and transfers together', async 
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(375)
   await page.getByRole('tab', { name: 'Centrale Transfer' }).click()
   await expect(page.getByText(/Anna Riva/).first()).toBeVisible()
+  await page.getByLabel('Autista', { exact: true }).selectOption('d')
+  await expect(page.getByRole('option', { name: /Mini/ })).toBeDisabled()
+  await page.getByLabel('Mezzo', { exact: true }).selectOption('v')
+  const req = page.waitForRequest('**/rpc/partner_dispatch')
+  await page.getByRole('button', { name: 'Assegna', exact: true }).click()
+  expect((await req).postDataJSON()).toEqual({ p_transfer: 't', p_driver: 'd', p_vehicle: 'v' })
+  await page.getByRole('tab', { name: 'Flotta e listini' }).click()
+  await expect(page.getByRole('table')).toContainText('65,00')
+  await expect(page.getByRole('table')).toContainText('85,00')
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(375)
+  await page.setViewportSize({ width: 1400, height: 950 })
   await page.getByRole('tab', { name: 'Profilo', exact: true }).click()
   await expect(page.getByText('Servizi offerti')).toBeVisible()
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2)

@@ -1,3 +1,4 @@
+import type { Vehicle } from './FleetPanel'
 import { useState } from 'react'
 import { Button, Modal, PageHeader } from '@homisuite/ui'
 import { CalendarDays, Car, Inbox, Utensils } from 'lucide-react'
@@ -26,6 +27,7 @@ export function Hub({
   requests,
   reservations,
   transfers,
+  vehicles,
   drivers,
   reload,
   agreements,
@@ -34,6 +36,7 @@ export function Hub({
   requests: RequestRow[]
   reservations: PartnerReservation[]
   transfers: PartnerTransfer[]
+  vehicles: Vehicle[]
   drivers: PartnerDriver[]
   reload: () => Promise<void>
   agreements: boolean
@@ -161,7 +164,7 @@ export function Hub({
                   </strong>
                 </div>
               ))}
-            {transfers.some((t) => t.hotel_name === h) && <span>Transfer · Condizioni non disponibili</span>}
+            {transfers.some((t) => t.hotel_name === h) && <span>Transfer · Consulta Flotta e listini</span>}
           </section>
         ))}
       </>
@@ -273,6 +276,7 @@ export function Hub({
           {detail.module === 'transfer' ? (
             <TransfersPanel
               transfers={transfers.filter((t) => t.id === detail.id)}
+              vehicles={vehicles}
               drivers={drivers}
               onReload={reload}
               single

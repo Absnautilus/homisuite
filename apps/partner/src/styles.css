@@ -244,3 +244,10 @@ body { background: var(--bg); min-height: 100vh; }
 .hub-group { display: grid; gap: 12px; border-top: 1px solid var(--line); padding: 12px 0; }
 .hub-group > label:first-child { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .hub-profile :is(input,textarea,.partner-card) { min-width: 0; }
+.fleet-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+.fleet-table :is(td,th) { padding: 10px 4px; text-align: end; border-bottom: 1px solid var(--line); }
+.fleet-table th:first-child { text-align: start; }
+.partner-card-actions select { min-width: 0; max-width: 100%; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 8px; }
+@media (max-width: 520px) {
+  .hub-filters.fleet-form > * { flex: 1 1 100%; }
+}
