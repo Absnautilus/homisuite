@@ -42,6 +42,7 @@ test('partner logs in, confirms a pending reservation, and logs out', async ({ p
   await expect(page.getByText('E2E Partner Restaurant')).toBeVisible()
   await expect(page.getByRole('tab', { name: /Prenotazioni \(1\)/ })).toBeVisible()
 
+  await page.getByRole('tab', { name: /Prenotazioni/ }).click()
   const card = page.locator('.partner-card').filter({ hasText: 'E2E Partner Guest' })
   await expect(card).toBeVisible()
   await expect(card.getByText('Da confermare')).toBeVisible()

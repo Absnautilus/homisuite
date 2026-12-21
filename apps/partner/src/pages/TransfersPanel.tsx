@@ -9,6 +9,7 @@ type SubTab = 'active' | 'history'
 interface TransfersPanelProps {
   transfers: PartnerTransfer[]
   drivers: PartnerDriver[]
+  single?: boolean
   onReload: () => Promise<void>
 }
 
@@ -18,7 +19,7 @@ const ARRIVAL_MODE_LABELS: Record<string, string> = {
 
 const HISTORY_STATUSES = new Set(['completed', 'rejected_by_taxi', 'cancelled'])
 
-export function TransfersPanel({ transfers, drivers, onReload }: TransfersPanelProps) {
+export function TransfersPanel({ transfers, drivers, onReload, single }: TransfersPanelProps) {
   const [subTab, setSubTab] = useState<SubTab>('active')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [driverChoice, setDriverChoice] = useState<Record<string, string>>({})
@@ -30,7 +31,7 @@ export function TransfersPanel({ transfers, drivers, onReload }: TransfersPanelP
   const history = transfers
     .filter((t) => HISTORY_STATUSES.has(t.status))
     .sort((a, b) => `${b.transfer_date}${b.transfer_time}`.localeCompare(`${a.transfer_date}${a.transfer_time}`))
-  const visible = subTab === 'active' ? active : history
+  const visible = single ? transfers : subTab === 'active' ? active : history
   const pendingCount = transfers.filter((t) => t.status === 'awaiting_taxi').length
 
   async function respond(transfer: PartnerTransfer, status: 'confirmed' | 'rejected_by_taxi') {
@@ -93,14 +94,14 @@ export function TransfersPanel({ transfers, drivers, onReload }: TransfersPanelP
     <div className="partner-panel">
       {error ? <p className="login-error" role="alert">{error}</p> : null}
 
-      <div className="partner-subtabs">
+      {!single && <div className="partner-subtabs">
         <button type="button" className={`partner-subtab${subTab === 'active' ? ' is-active' : ''}`} onClick={() => setSubTab('active')}>
           Attivi{pendingCount > 0 ? ` (${pendingCount})` : ''}
         </button>
         <button type="button" className={`partner-subtab${subTab === 'history' ? ' is-active' : ''}`} onClick={() => setSubTab('history')}>
           Storico
         </button>
-      </div>
+      </div>}
 
       {visible.length === 0 ? (
         <div className="partner-empty">

@@ -216,7 +216,7 @@ export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCap
         </div>
       </section>
 
-      {kind === 'taxi_company' ? (
+      {kind === 'taxi_company' && (
         <section className="partner-settings-section">
           <h2>Autisti</h2>
           <form onSubmit={(event) => void submitDriver(event)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -256,7 +256,8 @@ export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCap
             </ul>
           )}
         </section>
-      ) : dining && (
+      ) }
+      {dining && (
       <section className="partner-settings-section">
         <h2>Capienza</h2>
         <form onSubmit={(event) => void saveCapacity(event)} style={{ display: 'grid', gap: 12 }}>
