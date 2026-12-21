@@ -10,7 +10,7 @@ test('choose a priced option before entering guest details', async ({ page }) =>
   }))
   const service = {
     id: 'test', category_id: 'cat', name: 'Gondola Accademia', duration_minutes: null,
-    price: null, variants, cancellation_terms: {}, max_participants: 5,
+    price: null, variants, cancellation_terms: { it: 'In caso di ritardo superiore ai 10 minuti, il gondoliere potrà richiedere di attendere il primo orario disponibile, compatibilmente con le prenotazioni in corso.\n\nPer cancellazioni effettuate entro un’ora dall’orario previsto o in caso di mancata presentazione, verrà addebitata una penale di € 90 al momento del check-out. Inoltre, in caso di mancata presentazione (no-show), il deposito cauzionale di € 20 non sarà rimborsato.' }, max_participants: 5,
   }
   await page.route('**/rest/v1/**', route => {
     const url = route.request().url()
@@ -31,6 +31,12 @@ test('choose a priced option before entering guest details', async ({ page }) =>
   await choices.nth(1).click()
   await page.locator('#experiences-date').fill('2030-01-01')
   await expect(choices).toHaveCount(0)
+  await expect(page.locator('.ui-quote dt')).toHaveText(['Durata', 'Prezzo totale'])
+  await expect(page.locator('.ui-quote dd')).toHaveText(['45 min', '155,00 €'])
+  await expect(page.getByRole('heading', { name: 'Politiche di cancellazione' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dettagli della prenotazione' })).toBeVisible()
+  await expect(page.getByText('Invia richiesta')).toBeDisabled()
+  await page.locator('#accept-experience').click()
   const request = page.waitForRequest('**/rpc/book_experience')
   await page.getByText('Invia richiesta').click()
   expect((await request).postDataJSON()).toMatchObject({

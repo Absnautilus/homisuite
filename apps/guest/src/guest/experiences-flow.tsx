@@ -287,7 +287,10 @@ function RequestWizard({ experience, variant, token, onBack, onSessionExpired, o
         <h2 className="text-sm font-semibold text-foreground">{t('experiences.requestFor', { name: experience.name })}</h2>
       </CardHeader>
       <CardBody>
-        <QuoteSummary quote={quote} locale={locale} />
+        <QuoteSummary quote={quote} locale={locale} duration={experience.duration_minutes} labels={{
+          duration: t('experiences.duration'), total: t('experiences.totalPrice'), policy: t('experiences.policy'),
+        }} />
+        <h3 className="mb-3 text-sm font-semibold">{t('experiences.details')}</h3>
         <FieldGroup>
           <Label htmlFor="experiences-date">{t('experiences.date')}</Label>
           <Input id="experiences-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
