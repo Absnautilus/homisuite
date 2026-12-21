@@ -237,8 +237,11 @@ export async function createExperienceReservationRequest(
   reservationTime: string,
   partySize: number,
   specialRequests: string | null,
+  quote: import('@homisuite/ui').AcceptedQuote,
 ): Promise<string> {
-  const { data, error } = await supabase.rpc('create_experience_reservation_request', {
+  const { data, error } = await supabase.rpc('book_experience', {
+    p_variant_id: quote.variant?.id ?? null,
+    p_expected: quote,
     p_token: token,
     p_experience_id: experienceId,
     p_reservation_date: reservationDate,

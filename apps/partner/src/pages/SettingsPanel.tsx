@@ -6,6 +6,7 @@ import { DAY_LABELS } from '../types'
 import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind } from '../types'
 
 interface SettingsPanelProps {
+  dining: boolean
   servicePartnerId: string
   initialCapacity: PartnerCapacity
   onCapacitySaved: (capacity: PartnerCapacity) => void
@@ -16,7 +17,7 @@ interface SettingsPanelProps {
   onDriversChanged: () => Promise<void>
 }
 
-export function SettingsPanel({ servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers, onDriversChanged }: SettingsPanelProps) {
+export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers, onDriversChanged }: SettingsPanelProps) {
   const [theme, setTheme] = useState(() => resolveTheme(readStoredThemePreference()))
   useEffect(() => subscribeThemeChange(() => setTheme(resolveTheme(readStoredThemePreference()))), [])
 
@@ -255,7 +256,7 @@ export function SettingsPanel({ servicePartnerId, initialCapacity, onCapacitySav
             </ul>
           )}
         </section>
-      ) : (
+      ) : dining && (
       <section className="partner-settings-section">
         <h2>Capienza</h2>
         <form onSubmit={(event) => void saveCapacity(event)} style={{ display: 'grid', gap: 12 }}>

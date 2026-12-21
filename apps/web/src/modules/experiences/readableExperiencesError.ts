@@ -15,6 +15,8 @@ function extractMessage(cause: unknown): string {
 
 export function readableExperiencesError(cause: unknown): string {
   const message = extractMessage(cause)
+  if (/valid_options|invalid_variant_or_party/i.test(message)) return 'Controlla capacità e fasce di prezzo. Le fasce devono essere in ordine e senza sovrapposizioni.'
+  if (/immutable_booking_quote/i.test(message)) return 'La tariffa accettata è vincolata alla prenotazione.'
   // Raised by confirm_experience_reservation -- checked before the generic
   // permission/42501 match below, since that RPC also raises 42501 for
   // "insufficient_privilege" (no experiences.view and no linked-partner

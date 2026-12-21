@@ -209,3 +209,12 @@ body { background: var(--bg); min-height: 100vh; }
   .partner-main { max-width: 1180px; padding: 40px; }
   .partner-card-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+.partner-service {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: var(--surface, transparent);
+  border: 1px solid var(--border, #aaa);
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+}

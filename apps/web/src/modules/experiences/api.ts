@@ -82,7 +82,7 @@ export async function listExperiences(client: SupabaseClient, hotelId: string): 
 // translations or a listino price through a separate edit
 // (updateExperience) once it exists -- same reasoning as Dining's own
 // category photo flow.
-export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price'>
+export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price' | 'variants' | 'cancellation_terms'>
 
 export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput): Promise<Experience> {
   const { data, error } = await client
@@ -94,7 +94,7 @@ export async function createExperience(client: SupabaseClient, hotelId: string, 
   return data as Experience
 }
 
-export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
+export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & Pick<Experience, 'variants' | 'cancellation_terms'> & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
   await mutateOneOrThrow(client, 'experiences', 'id', id, 'update', changes)
 }
 
@@ -142,6 +142,7 @@ export function subscribeToReservations(client: SupabaseClient, hotelId: string,
 }
 
 export interface CreateReservationInput {
+  variant_id?: string | null
   experience_id: string
   room_number: string | null
   guest_name: string
@@ -153,14 +154,15 @@ export interface CreateReservationInput {
   staff_notes: string | null
 }
 
-export async function createReservation(client: SupabaseClient, hotelId: string, createdBy: string | null, input: CreateReservationInput): Promise<void> {
-  const { error } = await client.from('experience_reservation_requests').insert({
+export async function createReservation(client: SupabaseClient, hotelId: string, createdBy: string | null, input: CreateReservationInput): Promise<{ id: string; updated_at: string }> {
+  const { data, error } = await client.from('experience_reservation_requests').insert({
     ...input,
     hotel_id: hotelId,
     source: 'staff',
     created_by: createdBy,
-  })
+  }).select('id, updated_at').single()
   if (error) throw error
+  return data
 }
 
 // Plain field edits (notes, guest name, party size, date/time, booking

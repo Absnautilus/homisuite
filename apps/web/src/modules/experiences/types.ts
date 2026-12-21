@@ -1,3 +1,4 @@
+import type { AcceptedQuote, ExperienceOptions } from '@homisuite/ui'
 export interface ExperienceCategory {
   id: string
   hotel_id: string
@@ -9,7 +10,7 @@ export interface ExperienceCategory {
   sort_order: number
 }
 
-export interface Experience {
+export interface Experience extends ExperienceOptions {
   id: string
   hotel_id: string
   category_id: string
@@ -68,6 +69,8 @@ export const ASSIGNED_DEPARTMENT_LABELS: Record<AssignedDepartment, string> = {
 export interface ExperienceReservationRequest {
   id: string
   hotel_id: string
+  variant_id: string | null
+  accepted_quote: AcceptedQuote | null
   experience_id: string
   stay_id: string | null
   room_number: string | null

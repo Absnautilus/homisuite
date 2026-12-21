@@ -182,6 +182,15 @@ async function main() {
   )
   if (stayError) throw stayError
 
+  // The Partner Hub now routes using entitled, linked catalog entries.
+  const { data: dining, error: diningError } = await admin.from('modules').select('id').eq('slug', 'dining').single()
+  if (diningError) throw diningError
+  const { error: entitlementError } = await admin.from('property_modules').upsert(
+    { property_id: PROPERTY_A1_ID, module_id: dining.id, enabled: true },
+    { onConflict: 'property_id,module_id' },
+  )
+  if (entitlementError) throw entitlementError
+
   const { error: diningCategoryError } = await admin
     .from('dining_categories')
     .upsert({ id: DINING_CATEGORY_ID, hotel_id: HOTEL_ID, name: 'E2E Dining Category' }, { onConflict: 'id' })

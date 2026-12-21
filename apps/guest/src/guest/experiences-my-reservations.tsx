@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Card, CardBody } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
 import { cancelExperienceReservation, fetchExperiencesCatalog, isInvalidSessionError, listMyExperienceReservations } from '@/lib/guest-api'
+import { QuoteSummary } from '@homisuite/ui'
 import { useLocale } from '@/lib/i18n/locale-context'
 import type { Experience, ExperienceReservation, ExperienceReservationStatus } from '@/lib/types'
 
@@ -134,6 +135,7 @@ function ReservationCard({ reservation, experienceName, token, onSessionExpired,
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-foreground">{experienceName}</p>
+            <QuoteSummary quote={reservation.accepted_quote} locale={locale} />
             <p className="mt-0.5 text-xs text-muted">
               {formatDate(reservation.reservation_date, locale)} · {reservation.reservation_time.slice(0, 5)} · {t('experiences.pax')} {reservation.party_size}
             </p>

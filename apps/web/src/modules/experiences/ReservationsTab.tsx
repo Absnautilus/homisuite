@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
+import { Button, useUndo, QuoteSummary, experienceQuote, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Check, Plus, Search } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import {
   confirmExperienceReservation, createReservation, listExperiences, listReservations, setReservationCompleted,
-  subscribeToReservations, updateReservationPricing, type CreateReservationInput,
+  subscribeToExperiences, setReservationStatusDirect, subscribeToReservations, updateReservationPricing, type CreateReservationInput,
 } from './api'
 import type { Experience, ExperienceReservationRequest } from './types'
 import { EXPERIENCE_CONFIRMATION_STATUS_LABELS } from './types'
@@ -18,9 +18,9 @@ function formatEuro(value: number): string {
 
 // Unit price is per guest -- the total a reservation actually bills for is
 // the price × party_size, same reasoning as the mockup's own "×2 pax" note.
-function reservationTotal(reservation: Pick<ExperienceReservationRequest, 'unit_price' | 'discount_amount' | 'surcharge_amount' | 'party_size'>): number | null {
+function reservationTotal(reservation: Pick<ExperienceReservationRequest, 'accepted_quote' | 'unit_price' | 'discount_amount' | 'surcharge_amount' | 'party_size'>): number | null {
   if (reservation.unit_price == null) return null
-  return reservation.unit_price * reservation.party_size - reservation.discount_amount + reservation.surcharge_amount
+  return reservation.unit_price * (reservation.accepted_quote?.tier?.mode === 'group' ? 1 : reservation.party_size) - reservation.discount_amount + reservation.surcharge_amount
 }
 
 interface ReservationsTabProps {
@@ -29,6 +29,7 @@ interface ReservationsTabProps {
 }
 
 export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
+  const pushUndo = useUndo()
   const [reservations, setReservations] = useState<ExperienceReservationRequest[]>([])
   const [experiences, setExperiences] = useState<Experience[]>([])
   const [loading, setLoading] = useState(true)
@@ -71,7 +72,8 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
 
   useEffect(() => {
     const unsubscribe = subscribeToReservations(supabase, hotelId, () => void load())
-    return () => unsubscribe()
+    const catalog = subscribeToExperiences(supabase, hotelId, () => void load())
+    return () => { unsubscribe(); catalog() }
   }, [hotelId, load])
 
   const experienceName = (id: string) => experiences.find((e) => e.id === id)?.name ?? '—'
@@ -96,6 +98,10 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
     setRowError(null)
     try {
       await confirmExperienceReservation(supabase, reservation.id, status, null)
+      pushUndo({ message: 'Risposta salvata', undo: async () => {
+        await setReservationStatusDirect(supabase, reservation.id, 'pending', status)
+        await load()
+      } })
       await load()
     } catch (cause) {
       setRowError(readableExperiencesError(cause))
@@ -109,6 +115,10 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
     setRowError(null)
     try {
       await setReservationCompleted(supabase, reservation.id, !reservation.completed_at)
+      pushUndo({ message: 'Completamento aggiornato', undo: async () => {
+        await setReservationCompleted(supabase, reservation.id, !!reservation.completed_at)
+        await load()
+      } })
       await load()
     } catch (cause) {
       setRowError(readableExperiencesError(cause))
@@ -129,6 +139,11 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
   async function savePricing(reservation: ExperienceReservationRequest, changes: Partial<Pick<ExperienceReservationRequest, 'unit_price' | 'discount_amount' | 'surcharge_amount'>>) {
     try {
       await updateReservationPricing(supabase, reservation.id, changes)
+      pushUndo({ message: 'Prezzo aggiornato', undo: async () => {
+        const { unit_price, discount_amount, surcharge_amount } = reservation
+        await updateReservationPricing(supabase, reservation.id, { unit_price, discount_amount, surcharge_amount })
+        await load()
+      } })
       await load()
     } catch (cause) {
       setRowError(readableExperiencesError(cause))
@@ -182,12 +197,12 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
                     <td>{reservation.reservation_time.slice(0, 5)}</td>
                     <td>{reservation.room_number ?? '—'}</td>
                     <td>{reservation.guest_name}</td>
-                    <td>{experienceName(reservation.experience_id)}</td>
+                    <td>{experienceName(reservation.experience_id)} {reservation.accepted_quote?.variant?.name}</td>
                     <td>{reservation.party_size}</td>
                     <td><span className={`dining-pill status-${reservation.confirmation_status}`}>{EXPERIENCE_CONFIRMATION_STATUS_LABELS[reservation.confirmation_status]}</span></td>
                     <td onClick={(event) => event.stopPropagation()}>
                       {canManage ? (
-                        <button type="button" className={`price-pill${total != null ? ' is-set' : ''}`} onClick={() => togglePriceEditor(reservation.id)}>
+                        <button type="button" className={`price-pill${total != null ? ' is-set' : ''}`} disabled={!!reservation.variant_id} onClick={() => togglePriceEditor(reservation.id)}>
                           {total != null ? formatEuro(total) : '€ Aggiungi prezzo'}
                         </button>
                       ) : total != null ? formatEuro(total) : '—'}
@@ -263,7 +278,12 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pushUndo = useUndo()
   const [experienceId, setExperienceId] = useState('')
+  const [variant, setVariant] = useState('')
+  const [count, setCount] = useState(2)
+  const selected = experiences.find(x => x.id === experienceId)
+  const quote = selected && experienceQuote(selected, variant, count)
   const [reservationDate, setReservationDate] = useState('')
   const [reservationTime, setReservationTime] = useState('')
 
@@ -271,6 +291,8 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
     if (open) {
       setSaving(false)
       setError(null)
+      setCount(2)
+      setVariant('')
       setExperienceId(experiences[0]?.id ?? '')
       setReservationDate('')
       setReservationTime('')
@@ -294,6 +316,7 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
       const form = new FormData(event.currentTarget)
       const input: CreateReservationInput = {
         experience_id: experienceId,
+        variant_id: variant || null,
         room_number: String(form.get('room_number') || '') || null,
         guest_name: String(form.get('guest_name')),
         party_size: Number(form.get('party_size')),
@@ -303,7 +326,13 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
         special_requests: String(form.get('special_requests') || '') || null,
         staff_notes: String(form.get('staff_notes') || '') || null,
       }
-      await createReservation(supabase, hotelId, null, input)
+      const created = await createReservation(supabase, hotelId, null, input)
+      pushUndo({ message: 'Prenotazione creata', undo: async () => {
+        const { error } = await supabase.from('experience_reservation_requests').delete()
+          .eq('id', created.id).eq('updated_at', created.updated_at).select('id').single()
+        if (error) throw error
+        await onSaved()
+      } })
       await onSaved()
     } catch (cause) {
       setError(readableExperiencesError(cause))
@@ -321,13 +350,13 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>Annulla</Button>
-          <Button variant="primary" type="submit" form="experience-reservation-form" disabled={saving}>{saving ? 'Salvataggio…' : 'Salva'}</Button>
+          <Button variant="primary" type="submit" form="experience-reservation-form" disabled={saving || !quote}>{saving ? 'Salvataggio…' : 'Salva'}</Button>
         </>
       )}
     >
       <form className="modal-form" id="experience-reservation-form" onSubmit={submit}>
         <label className="form-field"><span>Esperienza *</span>
-          <Select id="reservation-experience" name="experience_id" value={experienceId} onChange={setExperienceId}>
+          <Select id="reservation-experience" name="experience_id" value={experienceId} onChange={id => { setExperienceId(id); setVariant('') }}>
             {experiences.map((experience) => <option key={experience.id} value={experience.id}>{experience.name}</option>)}
           </Select>
         </label>
@@ -336,7 +365,14 @@ function CreateReservationModal({ open, experiences, hotelId, onClose, onSaved }
         <label className="form-field"><span>Camera</span><input name="room_number" maxLength={20} /></label>
         <label className="form-field"><span>Data</span><DatePicker value={reservationDate} onChange={setReservationDate} ariaLabel="Data prenotazione" /></label>
         <label className="form-field"><span>Ora</span><TimePicker value={reservationTime} onChange={setReservationTime} ariaLabel="Ora prenotazione" /></label>
-        <label className="form-field"><span>Numero persone</span><input name="party_size" type="number" min={1} max={50} required defaultValue={2} /></label>
+        <label className="form-field"><span>Numero persone</span><input name="party_size" type="number" min={1} max={selected?.variants.find(v => v.id === variant)?.capacity ?? 50} required value={count || ''} onChange={event => setCount(+event.target.value)} /></label>
+        {selected?.variants.length ? <label className="form-field"><span>Variante</span>
+          <Select id="reservation-variant" name="variant_id" value={variant} onChange={setVariant}>
+            <option value="">Seleziona</option>
+            {selected.variants.map(v => <option key={v.id} value={v.id}>{v.name} · max {v.capacity}</option>)}
+          </Select></label> : null}
+        <QuoteSummary quote={quote} />
+        {!quote && variant && <p role="alert">Nessuna tariffa disponibile per questo numero di persone.</p>}
         <label className="form-field"><span>Richieste particolari</span><textarea name="special_requests" rows={2} maxLength={500} spellCheck={false} /></label>
         <label className="form-field"><span>Note interne</span><textarea name="staff_notes" rows={2} maxLength={500} spellCheck={false} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}

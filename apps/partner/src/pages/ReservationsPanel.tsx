@@ -44,7 +44,8 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
     setRespondingId(request.id)
     setError(null)
     try {
-      await respondToReservation(request.id, status, notes[request.id]?.trim() || null)
+      const undo = await respondToReservation(request.id, status, notes[request.id]?.trim() || null)
+      pushUndo({ message: 'Risposta inviata', undo: async () => { await undo(); await onReload() } })
       await onReload()
     } catch (cause) {
       const message = cause && typeof cause === 'object' && 'message' in cause ? String((cause as { message: unknown }).message) : String(cause)
@@ -118,7 +119,7 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
             {request.booking_reference ? <p className="partner-card-notes">Riferimento: {request.booking_reference}</p> : null}
             {request.confirmation_note ? <p className="partner-card-notes">Nota: {request.confirmation_note}</p> : null}
 
-            {subTab === 'history' && request.confirmation_status === 'confirmed' ? (
+            {subTab === 'history' && request.confirmation_status === 'confirmed' && request.attendance_status ? (
               <div className="partner-attendance-row">
                 <span className="muted">Presenza: {ATTENDANCE_LABELS[request.attendance_status]}</span>
                 <div className="partner-attendance-actions">

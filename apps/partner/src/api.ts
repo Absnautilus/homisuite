@@ -119,11 +119,16 @@ export async function listMyReservations(): Promise<PartnerReservation[]> {
   // simplified select with no embeds at all, so it never actually
   // exercised this exact query -- caught only once a real account hit the
   // live dashboard.
-  const { data, error } = await supabase
-    .from('restaurant_reservation_requests')
-    .select('id, guest_name, party_size, reservation_date, reservation_time, booking_reference, confirmation_status, attendance_status, confirmation_note, special_requests, source, created_at, restaurants!restaurant_reservation_requests_restaurant_id_fkey(name), hotels!restaurant_reservation_requests_hotel_id_fkey(name)')
+  const columns = 'id, guest_name, party_size, reservation_date, reservation_time, booking_reference, confirmation_status, attendance_status, confirmation_note, special_requests, source, created_at, restaurants!restaurant_reservation_requests_restaurant_id_fkey(name), hotels!restaurant_reservation_requests_hotel_id_fkey(name)'
+  const query = (fields: string) => supabase.from('restaurant_reservation_requests')
+    .select(fields)
     .order('reservation_date', { ascending: false })
     .order('reservation_time', { ascending: false })
+  // Fresh databases may not yet have the attendance migration from #246.
+  const result = await query(columns)
+  const { data, error } = result.error?.code === '42703' && result.error.message.includes('attendance_status')
+    ? await query(columns.replace('attendance_status, ', ''))
+    : result
   if (error) throw error
   return (data as unknown as RawReservationRow[]).map((row) => ({
     id: row.id,
@@ -143,13 +148,14 @@ export async function listMyReservations(): Promise<PartnerReservation[]> {
   }))
 }
 
-export async function respondToReservation(requestId: string, status: 'confirmed' | 'declined', note: string | null): Promise<void> {
-  const { error } = await supabase.rpc('partner_respond_to_reservation', {
-    p_request_id: requestId,
-    p_status: status,
-    p_note: note,
-  })
+export async function respondToReservation(requestId: string, status: 'confirmed' | 'declined', note: string | null): Promise<() => Promise<void>> {
+  const args = { p_module: 'dining', p_id: requestId, p_accept: status === 'confirmed', p_note: note }
+  const { data, error } = await supabase.rpc('partner_decide', args)
   if (error) throw error
+  return async () => {
+    const { error } = await supabase.rpc('partner_decide', { ...args, p_undo: data })
+    if (error) throw error
+  }
 }
 
 export async function setAttendance(requestId: string, status: PartnerReservation['attendance_status']): Promise<void> {
