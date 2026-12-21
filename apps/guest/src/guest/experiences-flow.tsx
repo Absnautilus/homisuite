@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, CheckCircle2, Minus, Plus } from 'lucide-react'
-import { useUndo } from '@homisuite/ui'
+import { supabase } from '@/lib/supabase'
+import { getHotelId } from '@/lib/env'
+import { Checkbox, Button as Choice, experienceQuote, QuoteSummary, useUndo } from '@homisuite/ui'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { FieldError, FieldGroup, Input, Label, Textarea } from '@/components/ui/field'
@@ -24,9 +26,13 @@ export function ExperiencesFlow({ token, onSessionExpired }: { token: string; on
   const [step, setStep] = useBackableStep<Step>({ name: 'discover' })
 
   useEffect(() => {
-    fetchExperiencesCatalog()
+    const load = () => fetchExperiencesCatalog()
       .then(setCatalog)
       .catch(() => setCatalogError(t('experiences.loadError')))
+    void load()
+    const channel = supabase.channel('experience-catalog')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'experiences', filter: 'hotel_id=eq.' + getHotelId() }, load).subscribe()
+    return () => { void supabase.removeChannel(channel) }
   }, [t])
 
   if (catalogError) return <p className="text-center text-sm text-bad-ink">{catalogError}</p>
@@ -56,7 +62,7 @@ export function ExperiencesFlow({ token, onSessionExpired }: { token: string; on
   if (step.name === 'detail') {
     return (
       <ExperienceDetail
-        experience={step.experience}
+        experience={catalog.experiences.find(x => x.id === step.experience.id) ?? step.experience}
         category={catalog.categories.find((c) => c.id === step.experience.category_id) ?? null}
         onBack={() => setStep({ name: 'discover' })}
         onRequest={() => setStep({ name: 'request', experience: step.experience })}
@@ -67,7 +73,7 @@ export function ExperiencesFlow({ token, onSessionExpired }: { token: string; on
   if (step.name === 'request') {
     return (
       <RequestWizard
-        experience={step.experience}
+        experience={catalog.experiences.find(x => x.id === step.experience.id) ?? step.experience}
         token={token}
         onBack={() => setStep({ name: 'detail', experience: step.experience })}
         onSessionExpired={onSessionExpired}
@@ -214,7 +220,9 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
   onSessionExpired: () => void
   onSubmitted: () => void
 }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
+  const [accepted, setAccepted] = useState('')
+  const [variant, setVariant] = useState('')
   const pushUndo = useUndo()
   const [date, setDate] = useState('')
   const [time, setTime] = useState('10:00')
@@ -223,11 +231,17 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const limit = experience.variants.find(v => v.id === variant)?.capacity ?? 20
+  const quote = experienceQuote(experience, variant, pax)
+  const agreement = JSON.stringify([quote, pax, date, time])
+  const needsAcceptance = !!quote && Object.values(quote.terms).some(text => text.trim())
+  const ready = !!quote && (!needsAcceptance || accepted === agreement)
   async function onConfirm() {
+    if (!quote || !ready) return
     setPending(true)
     setError(null)
     try {
-      const reservationId = await createExperienceReservationRequest(token, experience.id, date, time, pax, note.trim() || null)
+      const reservationId = await createExperienceReservationRequest(token, experience.id, date, time, pax, note.trim() || null, quote)
       onSubmitted()
       // A brand-new reservation is always in a cancellable state (see
       // cancelExperienceReservation's own comment) -- undoing the creation
@@ -269,7 +283,7 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
           <div className="flex items-center gap-3">
             <Button type="button" variant="outline" size="sm" disabled={pax <= 1} onClick={() => setPax((p) => Math.max(1, p - 1))} aria-label={t('flow.quantityDecrease')}><Minus size={14} /></Button>
             <span className="w-8 text-center text-sm font-medium tabular-nums">{pax}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => setPax((p) => Math.min(20, p + 1))} aria-label={t('flow.quantityIncrease')}><Plus size={14} /></Button>
+            <Button type="button" variant="outline" size="sm" disabled={pax >= limit} onClick={() => setPax((p) => Math.min(limit, p + 1))} aria-label={t('flow.quantityIncrease')}><Plus size={14} /></Button>
           </div>
         </FieldGroup>
         <FieldGroup>
@@ -277,7 +291,16 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
           <Textarea id="experiences-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('experiences.notesPlaceholder')} />
         </FieldGroup>
         <FieldError>{error ?? undefined}</FieldError>
-        <Button type="button" disabled={!date || pending} className="mt-2 w-full" onClick={onConfirm}>{pending ? t('flow.sendPending') : t('experiences.send')}</Button>
+        {experience.variants.map(v => <Choice key={v.id} type="button" aria-pressed={variant === v.id}
+          variant={variant === v.id ? 'primary' : 'secondary'} onClick={() => { setVariant(v.id); setPax(current => v.tiers.some(t => current >= t.min && current <= t.max) ? current : v.tiers[0]?.min ?? 1) }}>
+          {v.name} · {v.minutes} min · {t('experiences.pax')} {v.tiers.map(tier => tier.min + '–' + tier.max).join(', ')}
+        </Choice>)}
+        <QuoteSummary quote={quote} locale={locale} />
+        {needsAcceptance && <label htmlFor="accept-experience" className="flex items-center gap-2">
+          <Checkbox id="accept-experience" checked={accepted === agreement} onCheckedChange={checked => setAccepted(checked ? agreement : '')} />
+          {t('experiences.acceptTerms')}
+        </label>}
+        <Button type="button" disabled={!date || !time || pending || !ready} className="mt-2 w-full" onClick={onConfirm}>{pending ? t('flow.sendPending') : t('experiences.send')}</Button>
       </CardBody>
     </Card>
   )

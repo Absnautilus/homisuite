@@ -1,3 +1,4 @@
+import type { AcceptedQuote, ExperienceOptions } from '@homisuite/ui'
 export type RequestStatus = 'requested' | 'in_progress' | 'completed' | 'cancelled'
 export type Department = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
 // An operatore's own department is only ever 'housekeeping' or 'reception'
@@ -128,7 +129,7 @@ export interface ExperienceCategory {
   sort_order: number
 }
 
-export interface Experience {
+export interface Experience extends ExperienceOptions {
   id: string
   hotel_id: string
   category_id: string
@@ -151,6 +152,8 @@ export type ExperienceReservationStatus = 'pending' | 'confirmed' | 'declined' |
 export interface ExperienceReservation {
   id: string
   hotel_id: string
+  variant_id: string | null
+  accepted_quote: AcceptedQuote | null
   experience_id: string
   reservation_date: string
   reservation_time: string

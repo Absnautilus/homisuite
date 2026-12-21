@@ -1,0 +1,15 @@
+.ui-experience-terms { white-space: pre-line; overflow-wrap: anywhere; }
+.ui-experience-editor { grid-column: 1 / -1; }
+.ui-experience-editor, .ui-experience-editor fieldset, .ui-experience-editor label {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+}
+.ui-experience-editor fieldset { border: 1px solid var(--border, #aaa); border-radius: .75rem; }
+.ui-experience-editor input, .ui-experience-editor textarea {
+  color: inherit;
+  background: var(--surface, transparent);
+  padding: .5rem;
+  border: 1px solid var(--border, #aaa);
+  border-radius: .4rem;
+}

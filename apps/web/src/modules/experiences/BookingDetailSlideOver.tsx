@@ -1,3 +1,4 @@
+import { QuoteSummary } from '@homisuite/ui'
 import { useEffect, useState } from 'react'
 import { Button, DatePicker, TimePicker, useUndo } from '@homisuite/ui'
 import { Boxes, CalendarDays, Clock, Hash, Pencil, Trash2 } from 'lucide-react'
@@ -161,6 +162,11 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
         booking_reference: editBookingReference.trim() || null,
         special_requests: editSpecialRequests.trim() || null,
       })
+      pushUndo({ message: 'Prenotazione aggiornata', undo: async () => {
+        const { guest_name, room_number, party_size, reservation_date, reservation_time, booking_reference, special_requests } = reservation
+        await updateReservationFields(supabase, reservation.id, { guest_name, room_number, party_size, reservation_date, reservation_time, booking_reference, special_requests })
+        await onChanged()
+      } })
       setEditing(false)
       await onChanged()
     } catch (cause) {
@@ -208,6 +214,7 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
       <div>
         <p className="detail-hero-name">{reservation.guest_name}</p>
         <p className="detail-hero-item">{experienceName}</p>
+        <QuoteSummary quote={reservation.accepted_quote} />
         <div className="detail-hero-meta">
           <div className="m"><span className="m-icon"><Boxes size={14} /></span><span className="m-text"><span className="k">Camera</span><span className="v">{reservation.room_number ?? '—'}</span></span></div>
           <div className="m"><span className="m-icon"><Hash size={14} /></span><span className="m-text"><span className="k">Prenotazione</span><span className="v">{reservation.booking_reference ?? '—'}</span></span></div>
@@ -241,7 +248,7 @@ export function BookingDetailSlideOver({ reservation, experiences, canManage, on
               <label className="form-field"><span>Camera</span><input value={editRoomNumber} onChange={(e) => setEditRoomNumber(e.target.value)} /></label>
               <label className="form-field"><span>Data</span><DatePicker value={editDate} onChange={setEditDate} ariaLabel="Data prenotazione" /></label>
               <label className="form-field"><span>Ora</span><TimePicker value={editTime} onChange={setEditTime} ariaLabel="Ora prenotazione" /></label>
-              <label className="form-field"><span>Numero persone</span><input type="number" min={1} value={editPartySize} onChange={(e) => setEditPartySize(e.target.value)} /></label>
+              <label className="form-field"><span>Numero persone</span><input type="number" min={1} disabled={!!reservation.variant_id} value={editPartySize} onChange={(e) => setEditPartySize(e.target.value)} /></label>
               <label className="form-field"><span>N. prenotazione</span><input value={editBookingReference} onChange={(e) => setEditBookingReference(e.target.value)} /></label>
               <label className="form-field span2"><span>Richieste particolari</span><textarea rows={2} value={editSpecialRequests} onChange={(e) => setEditSpecialRequests(e.target.value)} /></label>
             </div>

@@ -9,11 +9,15 @@ import { CalendarPanel } from './CalendarPanel'
 import { TransfersPanel } from './TransfersPanel'
 import { SettingsPanel } from './SettingsPanel'
 
-type MainTab = 'prenotazioni' | 'calendario' | 'impostazioni'
+import { ServicesPanel, type Service, type RequestRow } from './ServicesPanel'
+
+type MainTab = 'experiences' | 'specials' | 'prenotazioni' | 'calendario' | 'impostazioni'
 
 export function Dashboard() {
   const [servicePartnerId, setServicePartnerId] = useState<string | null>(null)
   const [businessName, setBusinessName] = useState<string | null>(null)
+  const [catalog, setCatalog] = useState<Service[]>([])
+  const [requests, setRequests] = useState<RequestRow[]>([])
   const [kind, setKind] = useState<PartnerKind | null>(null)
   const [capacity, setCapacity] = useState<PartnerCapacity | null>(null)
   const [reservations, setReservations] = useState<PartnerReservation[] | null>(null)
@@ -30,10 +34,6 @@ export function Dashboard() {
     void supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null))
   }, [])
 
-  // The booking data lives in a different module's table depending on the
-  // partner's own kind (transfers for 'taxi_company', restaurant_reservation_requests
-  // for everything else today) -- only one of the two is ever fetched, since
-  // the other would just come back empty via RLS anyway.
   const load = useCallback(async () => {
     setError(null)
     try {
@@ -47,7 +47,14 @@ export function Dashboard() {
         setTransfers(transferList)
         setDrivers(driverList)
       } else {
-        setReservations(await listMyReservations())
+        const [services, bookings] = await Promise.all([
+          supabase.rpc('partner_catalog'), supabase.rpc('partner_requests'),
+        ])
+        if (services.error || bookings.error) throw services.error ?? bookings.error
+        const items = services.data as Service[]
+        setCatalog(items)
+        setRequests(bookings.data ?? [])
+        setReservations(items.some(c => c.module === 'dining') ? await listMyReservations() : [])
       }
     } catch (cause) {
       if (cause instanceof NoPartnerAccountError) {
@@ -68,9 +75,21 @@ export function Dashboard() {
       return subscribeToTransfers(() => { void listMyTransfers().then(setTransfers).catch(() => {}) })
     }
     if (kind !== null) {
-      return subscribeToReservations(() => { void listMyReservations().then(setReservations).catch(() => {}) })
+      const channel = supabase.channel('partner-services')
+        .on('postgres_changes', { schema: 'public', table: 'partner_refresh', event: '*' }, load)
+      let fallback: ReturnType<typeof setInterval> | undefined
+      channel.subscribe(status => {
+        if (status === 'SUBSCRIBED') {
+          clearInterval(fallback)
+          fallback = undefined
+        } else if (!fallback && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+          fallback = setInterval(load, 15000)
+        }
+      })
+      const stop = subscribeToReservations(load)
+      return () => { clearInterval(fallback); stop(); void supabase.removeChannel(channel) }
     }
-  }, [kind])
+  }, [kind, load])
 
   if (noAccount) {
     return (
@@ -98,11 +117,16 @@ export function Dashboard() {
         { value: 'impostazioni', label: 'Impostazioni' },
       ]
     : [
+        ...(catalog.some(c => c.module === 'dining') ? [
         { value: 'prenotazioni', label: `Prenotazioni${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
-        { value: 'calendario', label: 'Calendario' },
+        { value: 'calendario', label: 'Calendario' }] : []),
+        ...(['experiences','specials'] as const).filter(m => catalog.some(c => c.module === m))
+          .map(value => ({ value, label: value === 'experiences' ? 'Esperienze' : 'Specials' })),
         { value: 'impostazioni', label: 'Impostazioni' },
       ]
 
+  const current = tabItems.some(x => x.value === tab) ? tab : tabItems[0]?.value
+  const service = current === 'prenotazioni' ? 'dining' : current
   return (
     <div className="partner-app">
       <header className="partner-topbar">
@@ -122,22 +146,28 @@ export function Dashboard() {
         <Tabs
           aria-label="Sezioni area partner"
           items={tabItems}
-          value={tab}
+          value={current ?? 'impostazioni'}
           onValueChange={(value) => setTab(value as MainTab)}
         />
 
         {!loaded ? (
           <p className="muted">Caricamento…</p>
-        ) : tab === 'prenotazioni' ? (
+        ) : current === 'experiences' || current === 'specials' ? (
+          <ServicesPanel catalog={catalog.filter(c => c.module === service)} requests={requests.filter(r => r.module === service)} reload={load} />
+        ) : current === 'prenotazioni' ? (
           isTaxiCompany ? (
             <TransfersPanel transfers={transfers ?? []} drivers={drivers} onReload={load} />
           ) : (
-            <ReservationsPanel reservations={reservations ?? []} onReload={load} />
+            <>
+              <ServicesPanel catalog={catalog.filter(c => c.module === 'dining')} requests={[]} reload={load} />
+              <ReservationsPanel reservations={reservations ?? []} onReload={load} />
+            </>
           )
-        ) : tab === 'calendario' ? (
+        ) : current === 'calendario' ? (
           <CalendarPanel reservations={reservations ?? []} />
         ) : servicePartnerId && capacity ? (
           <SettingsPanel
+            dining={catalog.some(c => c.module === 'dining')}
             servicePartnerId={servicePartnerId}
             initialCapacity={capacity}
             onCapacitySaved={setCapacity}

@@ -124,7 +124,7 @@ export function RestaurantManagementSlideOver({ restaurant, categories, onClose,
       const [profile, nextStats, nextPartners] = await Promise.all([
         getOperationalProfile(supabase, restaurant.id),
         getRestaurantStats(supabase, restaurant.id),
-        listServicePartners(supabase, 'restaurant'),
+        listServicePartners(supabase, 'all'),
       ])
       if (thisLoad !== loadId.current) return
       setOpsForm(profile ?? { ...EMPTY_PROFILE, restaurant_id: restaurant.id })

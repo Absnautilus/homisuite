@@ -85,7 +85,7 @@ export async function createSpecial(client: SupabaseClient, hotelId: string, inp
   return data as Special
 }
 
-export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
+export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { partner_id: string | null; active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
   await mutateOneOrThrow(client, 'specials', 'id', id, 'update', changes)
 }
 
@@ -254,4 +254,10 @@ export async function setOrderStatus(client: SupabaseClient, id: string, status:
   await mutateOneOrThrow(client, 'special_orders', 'id', id, 'update', changes, {
     column: 'status', expected: previousStatus, conflictMessage: 'order_status_conflict',
   })
+}
+
+export async function specialPartnerOptions(client: SupabaseClient, hotelId: string): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await client.rpc('special_partner_options', { p_hotel: hotelId })
+  if (error) throw error
+  return data ?? []
 }

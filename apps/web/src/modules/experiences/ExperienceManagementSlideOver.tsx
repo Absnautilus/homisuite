@@ -1,3 +1,4 @@
+import { VariantEditor } from '@homisuite/ui'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
@@ -50,6 +51,8 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
       duration_minutes: experience.duration_minutes,
       max_participants: experience.max_participants,
       price: experience.price,
+      cancellation_terms: experience.cancellation_terms,
+      variants: experience.variants,
       partner_id: experience.partner_id,
       active: experience.active,
     })
@@ -61,7 +64,7 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
     setNameI18n(experience.name_i18n)
     setDescriptionI18n(experience.description_i18n)
     try {
-      setPartners(await listServicePartners(supabase, 'experience_operator'))
+      setPartners(await listServicePartners(supabase, 'all'))
     } catch (cause) {
       setError(readableExperiencesError(cause))
     }
@@ -126,10 +129,17 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
         duration_minutes: form.duration_minutes ?? null,
         max_participants: form.max_participants ?? null,
         price: form.price ?? null,
+        variants: form.variants,
+        cancellation_terms: form.cancellation_terms,
         active: form.active ?? experience.active,
         name_i18n: nameI18n,
         description_i18n: descriptionI18n,
       })
+      pushUndo({ message: 'Esperienza salvata', undo: async () => {
+        const { name, category_id, description, duration_minutes, max_participants, price, active, name_i18n, description_i18n, variants, cancellation_terms } = experience
+        await updateExperience(supabase, experience.id, { name, category_id, description, duration_minutes, max_participants, price, active, name_i18n, description_i18n, variants, cancellation_terms })
+        await onSaved()
+      } })
       await onSaved()
       onClose()
     } catch (cause) {
@@ -237,6 +247,10 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
           <Switch checked={form.active ?? experience.active} onChange={() => setForm((f) => ({ ...f, active: !(f.active ?? experience.active) }))} aria-label="Visibile" />
         </label>
         <label className="form-field span2"><span>Descrizione</span><textarea rows={3} value={form.description ?? ''} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value || null }))} /></label>
+        <VariantEditor value={form.variants ?? []} onChange={variants => setForm(f => ({ ...f, variants }))}
+          terms={form.cancellation_terms?.it ?? ''} onTerms={it => setForm(f => ({ ...f, cancellation_terms: { ...f.cancellation_terms, it } }))} />
+        <TranslationsEditor label="Traduzioni condizioni di cancellazione" multiline value={form.cancellation_terms ?? {}}
+          onChange={cancellation_terms => setForm(f => ({ ...f, cancellation_terms }))} />
         <TranslationsEditor label="Traduzioni nome" value={nameI18n} onChange={setNameI18n} />
         <TranslationsEditor label="Traduzioni descrizione" value={descriptionI18n} onChange={setDescriptionI18n} multiline />
       </div>

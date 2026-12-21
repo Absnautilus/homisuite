@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { Button } from '@homisuite/ui'
+import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { TranslationsEditor } from '../../components/TranslationsEditor'
 import { supabase } from '../../core/client'
-import { updateSpecial } from './api'
+import { specialPartnerOptions, updateSpecial } from './api'
 import type { Special, SpecialCategory } from './types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { SlideOver } from '../dining/SlideOver'
@@ -21,11 +21,9 @@ interface SpecialManagementSlideOverProps {
   onSaved: () => Promise<void>
 }
 
-// No partner-linking section here, unlike Experiences' own
-// ExperienceManagementSlideOver: specials.partner_id exists in the schema
-// for a future partner-fulfilled item, but no partner account/UI exists
-// yet -- see the backend migration's own header.
 export function SpecialManagementSlideOver({ special, categories, hotelId, onClose, onSaved }: SpecialManagementSlideOverProps) {
+  const pushUndo = useUndo()
+  const [partners, setPartners] = useState<{ id: string; name: string }[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<Partial<Special>>({})
@@ -41,18 +39,20 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
     setError(null)
     setForm({
       name: special.name,
+      partner_id: special.partner_id,
       category_id: special.category_id,
       description: special.description,
       allows_quantity: special.allows_quantity,
       price: special.price,
       active: special.active,
     })
+    void specialPartnerOptions(supabase, hotelId).then(setPartners).catch(() => setError('Impossibile caricare i partner.'))
     setPhotoBusy(false)
     setPhotoError(null)
     setPhotoUrl(special.image_url)
     setNameI18n(special.name_i18n)
     setDescriptionI18n(special.description_i18n)
-  }, [special])
+  }, [special, hotelId])
 
   useEffect(() => { load() }, [load])
 
@@ -108,6 +108,7 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
     try {
       await updateSpecial(supabase, special.id, {
         name: form.name.trim(),
+        partner_id: form.partner_id ?? null,
         category_id: form.category_id,
         description: form.description || null,
         allows_quantity: form.allows_quantity ?? special.allows_quantity,
@@ -119,6 +120,11 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         name_i18n: nameI18n,
         description_i18n: descriptionI18n,
       })
+      pushUndo({ message: 'Special salvato', undo: async () => {
+        const { name, category_id, description, allows_quantity, price, active, name_i18n, description_i18n, partner_id } = special
+        await updateSpecial(supabase, special.id, { name, category_id, description, allows_quantity, price, active, name_i18n, description_i18n, partner_id })
+        await onSaved()
+      } })
       await onSaved()
       onClose()
     } catch (cause) {
@@ -161,6 +167,12 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         {photoError ? <p className="form-error" role="alert">{photoError}</p> : null}
       </div>
       <div className="dining-field-grid">
+        <label className="form-field span2"><span>Partner</span>
+          <Select id="special-partner" name="partner_id" value={form.partner_id ?? ''} onChange={id => setForm(f => ({ ...f, partner_id: id || null }))}>
+            <option value="">Gestione interna</option>
+            {partners.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </label>
         <label className="form-field span2"><span>Nome</span><input required value={form.name ?? ''} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
         <label className="form-field"><span>Categoria</span>
           <Select id="special-category" name="category_id" value={form.category_id ?? ''} onChange={(v) => setForm((f) => ({ ...f, category_id: v }))}>

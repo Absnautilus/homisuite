@@ -19,11 +19,6 @@ export const TERMINAL_RESERVATION_STATUSES: ReservationConfirmationStatus[] = ['
 
 export type AttendanceStatus = 'pending' | 'arrived' | 'no_show'
 
-// service_partners.kind -- decides which panel(s) the dashboard shows,
-// since each kind's booking data lives in its own module tables
-// (restaurant_reservation_requests for 'restaurant', transfers for
-// 'taxi_company'; 'experience_operator'/'spa'/'other' have no partner-side
-// booking surface yet).
 export type PartnerKind = 'restaurant' | 'experience_operator' | 'taxi_company' | 'spa' | 'other'
 
 export type TransferStatus =
