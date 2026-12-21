@@ -20,7 +20,9 @@ create function partner_requests() returns table(
   quote jsonb, total numeric, note text
 ) language sql stable security definer set search_path=public,pg_temp as $$
   select 'experiences',e.id,r.id,r.guest_name,r.party_size,r.reservation_date,r.reservation_time,
-    r.confirmation_status,r.accepted_quote,r.unit_price*r.party_size,r.special_requests
+    r.confirmation_status,r.accepted_quote,
+    r.unit_price * case when r.accepted_quote#>>'{tier,mode}'='group' then 1 else r.party_size end
+      - r.discount_amount + r.surcharge_amount,r.special_requests
   from experience_reservation_requests r join experiences e on (e.hotel_id,e.id)=(r.hotel_id,r.experience_id)
   where is_active_partner_user(e.partner_id) and hotel_has_module(e.hotel_id,'experiences')
   union all

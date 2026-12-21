@@ -12,6 +12,8 @@ do $$
 begin
   assert (select count(*)=1 from partner_catalog() where module='experiences' and rate=12);
   assert (select count(*)=3 from partner_requests());
+  assert (select total=70 from partner_requests() where amount=3);
+  assert (select total=50 from partner_requests() where amount=2);
   assert not exists(select from restaurant_reservation_requests);
   assert not exists(select from special_orders);
   assert not exists(select from service_partner_terms);

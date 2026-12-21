@@ -16,9 +16,10 @@ Le due migration del 20 dicembre sono additive. Non modificano le migration dei 
 
 ## Verifica riproducibile
 
-- Usare un database locale usa e getta, migrato senza seed operativo. Creare tre utenti confermati con Auth Admin createUser e password casuali distinte. Conservare password e chiavi solo nel gestore di segreti locale.
-- Eseguire `psql "$LOCAL_DATABASE_URL" -v restaurant_user="$R_ID" -v experience_user="$E_ID" -v special_user="$S_ID" -f scripts/partner-demo.sql`. Lo script rifiuta database con hotel già presenti. Popola una struttura, tre cataloghi, tre contratti e nove prenotazioni.
-- Eseguire `psql "$LOCAL_DATABASE_URL" -f scripts/check-experience-quotes.sql` e `psql "$LOCAL_DATABASE_URL" -f scripts/check-partner-services.sql`. Entrambi eseguono rollback. Il secondo richiede le fixture demo iniziali.
+Da un clone dedicato con Docker, Supabase CLI nel PATH e npm ci completato, avviare uno stack locale vuoto senza seed (impostare temporaneamente `[db.seed]` con `enabled = false` nella configurazione locale prima di `supabase start`). Dalla radice del repository eseguire `node scripts/provision-partner-demo.mjs`. Lo script richiede l’API locale sulla porta 54321 e il container del progetto hotsflow-core. Verifica che hotel, partner e utenti siano assenti prima di usare Auth Admin. Crea tre account con password casuali, una struttura e nove richieste. Scrive le credenziali con permessi 0600 in `../partner-demo.json`. Si può indicare un percorso privato esterno al repository come primo argomento. Un file esistente ripete solo i controlli. Dopo la dismissione del sandbox eliminare anche il file privato.
+
+Lo script esegue entrambi i test SQL con rollback e accede con ciascun account via Auth e PostgREST. Controlla catalogo, commissione, richieste e isolamento degli eventi WebSocket aggiornando le revisioni dei partner demo. In caso di provisioning interrotto ripartire con un sandbox vuoto e un nuovo percorso privato.
+
 - Verificare in browser il login dei tre account, due richieste in ingresso e una nello storico per ciascuno, commissione 12%, conferma, rifiuto e Ctrl+Z. Il test SQL ricollega temporaneamente tutti i servizi a un solo partner e verifica la revoca dell'accesso.
 - Dopo npm ci eseguire in ordine build, typecheck, lint e test. I moduli workspace generano dichiarazioni necessarie a Web durante la build.
 
@@ -27,3 +28,9 @@ Le due migration del 20 dicembre sono additive. Non modificano le migration dei 
 Build, typecheck e test superati (164 test). Lint senza errori, tre warning React Hooks preesistenti. Entrambi gli script SQL superati su PostgreSQL 15 isolato. Auth GoTrue e PostgREST verificati con tre sessioni distinte. Chromium ha verificato login, routing, commissioni, conferma e Ctrl+Z. Per l'editor varianti e il flusso guest in inglese è stato usato un harness Chromium con risposte simulate.
 
 Lo spazio disco ha impedito di avviare lo stack Supabase completo. Il database ridotto non include pg_cron, pg_net, Storage completo o il server Realtime. Restano da verificare pgTAP integrale, eventi WebSocket tra dispositivi e percorso staff/guest completo su staging. Nessuna migration, operazione su dati o distribuzione in produzione. Per dismettere la demo eliminare esclusivamente il sandbox dedicato. Non importare gli account in un progetto operativo.
+
+## Verifica aggiuntiva del 21 dicembre
+
+Verificati i totali partner di 50 EUR per due persone e 70 EUR per un gruppo di tre. Su PostgreSQL 17 locale con GoTrue, PostgREST e Realtime separati sono passati entrambi gli script SQL e i tre controlli di accesso e isolamento WebSocket. Il test locale ha adattato il recupero della configurazione e il comando psql ai processi separati. La procedura con Supabase CLI completo resta da verificare.
+
+In un secondo database con le modifiche SQL della #246 e il test 105 aggiornato di main sono passate 1.334 asserzioni su 116 file. Schema Storage e permessi ricostruiti, cron e chiamate HTTP simulati. Ripetere la CI dopo l’integrazione della #246 e verificare su staging il percorso completo staff e guest.
