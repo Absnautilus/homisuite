@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Button, Modal, useUndo } from '@homisuite/ui'
+import { Button, Modal, useUndo, VariantEditor, type Variant } from '@homisuite/ui'
 import { Compass, Plus, Search, Settings2, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
@@ -125,7 +125,7 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
               <span className="muted" style={{ fontSize: 12 }}>
                 {categoryName(experience.category_id)}
                 {experience.max_participants != null ? ` · max ${experience.max_participants} partecipanti` : ''}
-                {experience.price != null ? ` · € ${experience.price.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
+                {experience.variants.length ? ` · ${experience.variants.length} opzioni` : experience.price != null ? ` · € ${experience.price.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
               </span>
             </div>
             <div className="dining-switch-cell" onClick={canManage ? (event) => event.stopPropagation() : undefined}>
@@ -147,7 +147,16 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
         categories={categories}
         hotelId={hotelId}
         onClose={() => setCreating(false)}
-        onSaved={async (experience) => { setCreating(false); await load(); setManaging(experience) }}
+        onSaved={async (experience) => {
+          setCreating(false)
+          await load()
+          setManaging(experience)
+          pushUndo({ message: 'Esperienza creata', undo: async () => {
+            await deleteExperience(supabase, experience.id)
+            setManaging(null)
+            await load()
+          } })
+        }}
       />
       <ExperienceManagementSlideOver
         experience={managing}
@@ -172,12 +181,16 @@ function CreateExperienceModal({ open, categories, hotelId, onClose, onSaved }: 
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [variants, setVariants] = useState<Variant[]>([])
+  const [terms, setTerms] = useState('')
 
   useEffect(() => {
     if (open) {
       setSaving(false)
       setError(null)
       setName('')
+      setVariants([])
+      setTerms('')
       setCategoryId(categories[0]?.id ?? '')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -196,6 +209,8 @@ function CreateExperienceModal({ open, categories, hotelId, onClose, onSaved }: 
         description: null,
         duration_minutes: null,
         max_participants: null,
+        variants,
+        cancellation_terms: terms.trim() ? { it: terms.trim() } : {},
       })
       await onSaved(experience)
     } catch (cause) {
@@ -225,7 +240,8 @@ function CreateExperienceModal({ open, categories, hotelId, onClose, onSaved }: 
           </Select>
         </label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
-        <p className="muted">Potrai aggiungere descrizione, durata, capienza e collegare un operatore partner dopo la creazione.</p>
+        <VariantEditor value={variants} onChange={setVariants} terms={terms} onTerms={setTerms} />
+        <p className="muted">Potrai aggiungere descrizione, capienza complessiva e collegare un operatore partner dopo la creazione.</p>
       </form>
     </Modal>
   )

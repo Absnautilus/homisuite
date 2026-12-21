@@ -84,7 +84,7 @@ export async function listExperiences(client: SupabaseClient, hotelId: string): 
 // category photo flow.
 export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price' | 'variants' | 'cancellation_terms'>
 
-export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput): Promise<Experience> {
+export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput & Partial<Pick<Experience, 'variants' | 'cancellation_terms'>>): Promise<Experience> {
   const { data, error } = await client
     .from('experiences')
     .insert({ ...input, hotel_id: hotelId })

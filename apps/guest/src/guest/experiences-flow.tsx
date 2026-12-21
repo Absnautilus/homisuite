@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, CheckCircle2, Minus, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { getHotelId } from '@/lib/env'
-import { Checkbox, Button as Choice, experienceQuote, QuoteSummary, useUndo } from '@homisuite/ui'
+import { Checkbox, ExperienceChoices, experienceQuote, QuoteSummary, useUndo } from '@homisuite/ui'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { FieldError, FieldGroup, Input, Label, Textarea } from '@/components/ui/field'
@@ -16,7 +16,7 @@ type Step =
   | { name: 'discover' }
   | { name: 'category'; category: ExperienceCategory }
   | { name: 'detail'; experience: Experience }
-  | { name: 'request'; experience: Experience }
+  | { name: 'request'; experience: Experience; variant: string }
   | { name: 'confirmed'; experience: Experience }
 
 export function ExperiencesFlow({ token, onSessionExpired }: { token: string; onSessionExpired: () => void }) {
@@ -65,7 +65,7 @@ export function ExperiencesFlow({ token, onSessionExpired }: { token: string; on
         experience={catalog.experiences.find(x => x.id === step.experience.id) ?? step.experience}
         category={catalog.categories.find((c) => c.id === step.experience.category_id) ?? null}
         onBack={() => setStep({ name: 'discover' })}
-        onRequest={() => setStep({ name: 'request', experience: step.experience })}
+        onRequest={variant => setStep({ name: 'request', experience: step.experience, variant })}
       />
     )
   }
@@ -73,6 +73,7 @@ export function ExperiencesFlow({ token, onSessionExpired }: { token: string; on
   if (step.name === 'request') {
     return (
       <RequestWizard
+        variant={step.variant}
         experience={catalog.experiences.find(x => x.id === step.experience.id) ?? step.experience}
         token={token}
         onBack={() => setStep({ name: 'detail', experience: step.experience })}
@@ -156,7 +157,7 @@ function CategoryList({ category, experiences, onBack, onSelect }: {
 
 function ExperienceRow({ experience, onSelect }: { experience: Experience; onSelect: (e: Experience) => void }) {
   const { t } = useLocale()
-  const meta = experience.duration_minutes ? t('experiences.durationMinutes', { minutes: experience.duration_minutes }) : null
+  const meta = !experience.variants.length && experience.duration_minutes ? t('experiences.durationMinutes', { minutes: experience.duration_minutes }) : null
   return (
     <button
       type="button"
@@ -180,9 +181,9 @@ function ExperienceDetail({ experience, category, onBack, onRequest }: {
   experience: Experience
   category: ExperienceCategory | null
   onBack: () => void
-  onRequest: () => void
+  onRequest: (id: string) => void
 }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-muted hover:text-foreground">
@@ -201,20 +202,30 @@ function ExperienceDetail({ experience, category, onBack, onRequest }: {
         <h2 className="text-lg font-bold text-foreground">{experience.name}</h2>
         {(category?.name || experience.duration_minutes) && (
           <p className="text-xs text-muted">
-            {[category?.name, experience.duration_minutes ? t('experiences.durationMinutes', { minutes: experience.duration_minutes }) : null].filter(Boolean).join(' · ')}
+            {[category?.name, !experience.variants.length && experience.duration_minutes ? t('experiences.durationMinutes', { minutes: experience.duration_minutes }) : null].filter(Boolean).join(' · ')}
           </p>
         )}
       </div>
 
       {experience.description && <p className="text-sm text-foreground/80">{experience.description}</p>}
 
-      <Button type="button" className="w-full" onClick={onRequest}>{t('experiences.requestBooking')}</Button>
+      {experience.variants.length ? (
+        <ExperienceChoices options={experience.variants} onSelect={onRequest} locale={locale}
+          labels={{ heading: t('experiences.chooseOption'), participants: t('experiences.pax'),
+            person: t('experiences.perPerson'), group: t('experiences.perGroup') }} />
+      ) : (
+        <>
+          {experience.price != null && <strong>{new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(experience.price)} {t('experiences.perPerson')}</strong>}
+          <Button type="button" className="w-full" onClick={() => onRequest('')}>{t('experiences.requestBooking')}</Button>
+        </>
+      )}
     </div>
   )
 }
 
-function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitted }: {
+function RequestWizard({ experience, variant, token, onBack, onSessionExpired, onSubmitted }: {
   experience: Experience
+  variant: string
   token: string
   onBack: () => void
   onSessionExpired: () => void
@@ -222,20 +233,26 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
 }) {
   const { t, locale } = useLocale()
   const [accepted, setAccepted] = useState('')
-  const [variant, setVariant] = useState('')
+  const option = experience.variants.find(v => v.id === variant)
   const pushUndo = useUndo()
   const [date, setDate] = useState('')
   const [time, setTime] = useState('10:00')
-  const [pax, setPax] = useState(2)
+  const [pax, setPax] = useState(() => option
+    ? option.tiers.some(t => t.min <= 2 && t.max >= 2) ? 2 : option.tiers[0]?.min ?? 1
+    : Math.min(2, experience.max_participants ?? 20))
   const [note, setNote] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const limit = experience.variants.find(v => v.id === variant)?.capacity ?? 20
+  const limit = Math.min(option?.capacity ?? 20, experience.max_participants ?? Infinity)
+  const lower = option ? option.tiers.filter(t => t.min < pax).at(-1) : null
+  const upper = option ? option.tiers.find(t => t.max > pax) : null
+  const previous = option ? Math.min(pax - 1, lower?.max ?? pax) : pax - 1
+  const next = option ? Math.max(pax + 1, upper?.min ?? pax) : pax + 1
   const quote = experienceQuote(experience, variant, pax)
   const agreement = JSON.stringify([quote, pax, date, time])
   const needsAcceptance = !!quote && Object.values(quote.terms).some(text => text.trim())
-  const ready = !!quote && (!needsAcceptance || accepted === agreement)
+  const ready = pax <= limit && !!quote && (!needsAcceptance || accepted === agreement)
   async function onConfirm() {
     if (!quote || !ready) return
     setPending(true)
@@ -270,6 +287,7 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
         <h2 className="text-sm font-semibold text-foreground">{t('experiences.requestFor', { name: experience.name })}</h2>
       </CardHeader>
       <CardBody>
+        <QuoteSummary quote={quote} locale={locale} />
         <FieldGroup>
           <Label htmlFor="experiences-date">{t('experiences.date')}</Label>
           <Input id="experiences-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -281,9 +299,9 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
         <FieldGroup>
           <Label>{t('experiences.pax')}</Label>
           <div className="flex items-center gap-3">
-            <Button type="button" variant="outline" size="sm" disabled={pax <= 1} onClick={() => setPax((p) => Math.max(1, p - 1))} aria-label={t('flow.quantityDecrease')}><Minus size={14} /></Button>
+            <Button type="button" variant="outline" size="sm" disabled={option ? !lower : pax <= 1} onClick={() => setPax(previous)} aria-label={t('flow.quantityDecrease')}><Minus size={14} /></Button>
             <span className="w-8 text-center text-sm font-medium tabular-nums">{pax}</span>
-            <Button type="button" variant="outline" size="sm" disabled={pax >= limit} onClick={() => setPax((p) => Math.min(limit, p + 1))} aria-label={t('flow.quantityIncrease')}><Plus size={14} /></Button>
+            <Button type="button" variant="outline" size="sm" disabled={next > limit || (!!option && !upper)} onClick={() => setPax(next)} aria-label={t('flow.quantityIncrease')}><Plus size={14} /></Button>
           </div>
         </FieldGroup>
         <FieldGroup>
@@ -291,11 +309,6 @@ function RequestWizard({ experience, token, onBack, onSessionExpired, onSubmitte
           <Textarea id="experiences-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('experiences.notesPlaceholder')} />
         </FieldGroup>
         <FieldError>{error ?? undefined}</FieldError>
-        {experience.variants.map(v => <Choice key={v.id} type="button" aria-pressed={variant === v.id}
-          variant={variant === v.id ? 'primary' : 'secondary'} onClick={() => { setVariant(v.id); setPax(current => v.tiers.some(t => current >= t.min && current <= t.max) ? current : v.tiers[0]?.min ?? 1) }}>
-          {v.name} · {v.minutes} min · {t('experiences.pax')} {v.tiers.map(tier => tier.min + '–' + tier.max).join(', ')}
-        </Choice>)}
-        <QuoteSummary quote={quote} locale={locale} />
         {needsAcceptance && <label htmlFor="accept-experience" className="flex items-center gap-2">
           <Checkbox id="accept-experience" checked={accepted === agreement} onCheckedChange={checked => setAccepted(checked ? agreement : '')} />
           {t('experiences.acceptTerms')}
