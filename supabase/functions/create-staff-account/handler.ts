@@ -1,8 +1,15 @@
 // Creates a staff account (auth user + staff_profiles row): an admin for a
-// hotel or an operatore. Embedded properties must create identities through
-// Hotsflow Team instead; this handler therefore depends on the shared Core
-// RPC legacy_hotel_is_embedded(). The legacy Housekeeping backend is frozen
-// and does not own that RPC. RPC errors are intentionally fail-closed.
+// hotel or an operatore. Embedded properties must create *admin* identities
+// through Hotsflow Team instead -- grant-housekeeping-access always inserts
+// role: 'admin' with no login_username, by design (a Team member already
+// has a real Hotsflow login and needs full internal visibility, not a
+// PIN-scoped line-worker account). Team has no equivalent for 'operatore'
+// at all, so that branch stays open regardless of embedded status -- an
+// embedded hotel's line staff (housekeeping/reception/maintenance) would
+// otherwise have no way to get a PIN login. This handler therefore depends
+// on the shared Core RPC legacy_hotel_is_embedded(); the legacy Housekeeping
+// backend is frozen and does not own that RPC. RPC errors are intentionally
+// fail-closed.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -55,13 +62,18 @@ export function createCreateStaffAccountHandler({ createClient, getEnv }: Create
       if (!name || !hotelId) return json({ error: 'invalid_input' }, 400)
 
       // This read-only Core check must happen before authorization and before
-      // constructing any service-role client. A mapped hotel can only be
-      // managed by Hotsflow Team, even when the caller has staff permission.
-      const { data: embedded, error: embeddedError } = await callerClient.rpc('legacy_hotel_is_embedded', {
-        p_hotel_id: hotelId,
-      })
-      if (embeddedError) return json({ error: 'forbidden' }, 403)
-      if (embedded) return json({ error: 'hotel_managed_by_hotsflow_team' }, 409)
+      // constructing any service-role client. A mapped hotel's *admin*
+      // identities can only be managed by Hotsflow Team, even when the
+      // caller has staff permission -- but Team has no PIN-login equivalent
+      // for 'operatore', so that role stays creatable here regardless (see
+      // this file's own header comment).
+      if (role === 'admin') {
+        const { data: embedded, error: embeddedError } = await callerClient.rpc('legacy_hotel_is_embedded', {
+          p_hotel_id: hotelId,
+        })
+        if (embeddedError) return json({ error: 'forbidden' }, 403)
+        if (embedded) return json({ error: 'hotel_managed_by_hotsflow_team' }, 409)
+      }
 
       const { data: allowed, error: allowedError } = await callerClient.rpc('guest_requests_staff_manage_allowed', {
         p_hotel_id: hotelId,

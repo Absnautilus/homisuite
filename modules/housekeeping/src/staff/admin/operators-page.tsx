@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Plus } from 'lucide-react'
+import { Modal, useUndo } from '@homisuite/ui'
 import { Card, CardBody } from '@/components/ui/card'
-import { LinkButton } from '@/components/ui/button'
+import { Button, LinkButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableFrame, TableHead, TableHeaderCell, TableRow } from '@/components/ui/table'
-import { listStaff, setStaffActive, type OperatorSummary } from '@/lib/admin-api'
+import { FieldError, FieldGroup, Input, Label, Select } from '@/components/ui/field'
+import { createOperatorAccount, listStaff, setStaffActive, type OperatorSummary } from '@/lib/admin-api'
 import { subscribeToRoster } from '@/lib/staff-api'
 import { useLocale } from '@/lib/i18n/locale-context'
 import type { TranslationKey } from '@/lib/i18n/dictionaries'
-import type { StaffRole } from '@/lib/types'
+import type { StaffDepartment, StaffRole } from '@/lib/types'
 import type { StaffProfile } from '@/lib/staff-types'
 import { useConfirm } from '@/components/confirm-dialog'
 import { useToast } from '@/components/toast-context'
-import { useUndo } from '@homisuite/ui'
 import type { PlatformStaffManagementLink } from '@/public/HousekeepingModule'
 
 const ROLE_KEY: Record<StaffRole, TranslationKey> = {
@@ -43,6 +45,7 @@ export function OperatorsPage({
   const [error, setError] = useState<string | null>(null)
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
+  const [createOpen, setCreateOpen] = useState(false)
 
   async function reload() {
     setStaff(await listStaff(hotelId))
@@ -119,6 +122,20 @@ export function OperatorsPage({
         </CardBody>
       </Card>
 
+      {/* Unlike admin accounts above (Team-only on an embedded hotel, hence
+          the card above), create-staff-account's 'operatore' branch stays
+          open regardless of embedded status -- Team has no PIN-login
+          equivalent for line staff. So this button is never gated on
+          platformStaffManagement, only on a resolved hotelId: standalone
+          mode's own master-wide roster has no single hotel to create into
+          here (see this page's own doc comment), and is unreachable today
+          regardless. */}
+      {hotelId && (
+        <div className="flex justify-end">
+          <Button onClick={() => setCreateOpen(true)}><Plus size={16} />{t('staff.operators.newAccount')}</Button>
+        </div>
+      )}
+
       {error && <p role="alert" className="text-sm text-bad-ink">{error}</p>}
 
       {staff === null ? (
@@ -184,6 +201,120 @@ export function OperatorsPage({
         </Table>
       </TableFrame>
       )}
+
+      <CreateOperatorModal
+        open={createOpen}
+        hotelId={hotelId}
+        onClose={() => setCreateOpen(false)}
+        onCreated={() => {
+          push(t('staff.operators.createSuccess'), 'success')
+          void reload()
+        }}
+      />
     </div>
+  )
+}
+
+function CreateOperatorModal({ open, hotelId, onClose, onCreated }: {
+  open: boolean
+  hotelId?: string
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const { t } = useLocale()
+  const [name, setName] = useState('')
+  const [department, setDepartment] = useState<StaffDepartment>('housekeeping')
+  const [username, setUsername] = useState('')
+  const [pin, setPin] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Resets the form each time the modal opens rather than on close -- a
+  // close-triggered reset would flash the empty state during the closing
+  // transition, same reasoning as every other create modal in this module.
+  useEffect(() => {
+    if (!open) return
+    setName('')
+    setDepartment('housekeeping')
+    setUsername('')
+    setPin('')
+    setError(null)
+    setPending(false)
+  }, [open])
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!name.trim() || !username.trim() || !/^\d{6}$/.test(pin)) {
+      setError(t('staff.operators.createInvalid'))
+      return
+    }
+    setPending(true)
+    setError(null)
+    try {
+      await createOperatorAccount({ hotelId, name: name.trim(), department, username: username.trim(), pin })
+      onCreated()
+      onClose()
+    } catch (cause) {
+      // create-staff-account's own username-taken case surfaces as Supabase
+      // Auth's raw "User already registered" (English, untranslatable
+      // reliably) -- matched loosely here instead of threading a
+      // dedicated error code through the Edge Function for one message.
+      const message = cause instanceof Error ? cause.message : ''
+      setError(/already/i.test(message) ? t('staff.operators.createUsernameTaken') : t('staff.operators.createError'))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      title={t('staff.operators.newAccountTitle')}
+      description={t('staff.operators.newAccountDesc')}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t('staff.confirm.cancel')}</Button>
+          <Button variant="primary" type="submit" form="create-operator-form" disabled={pending}>
+            {pending ? t('staff.operators.creating') : t('staff.operators.create')}
+          </Button>
+        </>
+      }
+    >
+      <form id="create-operator-form" onSubmit={onSubmit} className="space-y-4">
+        <FieldGroup className="mb-0">
+          <Label htmlFor="operator-name" required>{t('staff.operators.fieldName')}</Label>
+          <Input id="operator-name" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+        </FieldGroup>
+        <FieldGroup className="mb-0">
+          <Label htmlFor="operator-department" required>{t('staff.operators.fieldDepartment')}</Label>
+          <Select id="operator-department" required value={department} onChange={(e) => setDepartment(e.target.value as StaffDepartment)}>
+            <option value="housekeeping">{t('department.housekeeping')}</option>
+            <option value="reception">{t('department.reception')}</option>
+            <option value="maintenance">{t('department.maintenance')}</option>
+          </Select>
+        </FieldGroup>
+        <FieldGroup className="mb-0">
+          <Label htmlFor="operator-username" required>{t('staff.operators.fieldUsername')}</Label>
+          <Input id="operator-username" required autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <p className="mt-1 text-xs text-muted">{t('staff.operators.usernameHint')}</p>
+        </FieldGroup>
+        <FieldGroup className="mb-0">
+          <Label htmlFor="operator-pin" required>{t('staff.operators.fieldPin')}</Label>
+          <Input
+            id="operator-pin"
+            required
+            inputMode="numeric"
+            pattern="\d{6}"
+            maxLength={6}
+            autoComplete="off"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          />
+          <p className="mt-1 text-xs text-muted">{t('staff.operators.pinHint')}</p>
+        </FieldGroup>
+        <FieldError>{error ?? undefined}</FieldError>
+      </form>
+    </Modal>
   )
 }

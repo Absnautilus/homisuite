@@ -98,6 +98,54 @@ export async function listStaff(hotelId?: string): Promise<OperatorSummary[]> {
   return hotelId ? (data ?? []).filter((person) => person.role !== 'master') : (data ?? [])
 }
 
+// create-staff-account's own 'operatore' branch stays open on an embedded
+// hotel (unlike 'admin', which Team now owns exclusively) -- see that
+// function's header comment. hotelId is only needed for a master's
+// standalone, cross-hotel view; an embedded caller's own hotel is resolved
+// server-side from their staff_profiles row regardless of what's sent here.
+export interface CreateOperatorAccountInput {
+  hotelId?: string
+  name: string
+  department: StaffDepartment
+  username: string
+  pin: string
+}
+
+export async function createOperatorAccount(input: CreateOperatorAccountInput): Promise<void> {
+  const { error } = await supabase.functions.invoke('create-staff-account', {
+    body: {
+      role: 'operatore',
+      hotelId: input.hotelId,
+      name: input.name,
+      department: input.department,
+      username: input.username,
+      pin: input.pin,
+    },
+  })
+  if (error) throw await invokeErrorMessage(error)
+}
+
+// client.functions.invoke()'s error on a non-2xx response is a
+// FunctionsHttpError whose own .message is always the fixed string "Edge
+// Function returned a non-2xx status code" -- the function's actual JSON
+// error body (e.g. { error: "invalid_input" }) lives on .context, the raw
+// Response, unread by default. Mirrors packages/core-sdk/src/team.ts's own
+// invokeErrorMessage (this module doesn't depend on core-sdk).
+async function invokeErrorMessage(error: unknown): Promise<Error> {
+  const context = (error as { context?: unknown } | null)?.context
+  if (context instanceof Response) {
+    try {
+      const body = await context.clone().json()
+      if (body && typeof (body as { error?: unknown }).error === 'string') {
+        return new Error((body as { error: string }).error)
+      }
+    } catch {
+      // response body wasn't JSON (or already consumed) -- fall through
+    }
+  }
+  return error instanceof Error ? error : new Error(String(error))
+}
+
 export async function setStaffActive(id: string, active: boolean): Promise<void> {
   const { data, error } = await supabase.from('staff_profiles').update({ active }).eq('id', id).select('id').maybeSingle()
   if (error) throw error
