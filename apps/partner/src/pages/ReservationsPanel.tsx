@@ -23,10 +23,11 @@ type SubTab = 'pending' | 'history'
 
 interface ReservationsPanelProps {
   reservations: PartnerReservation[]
+  single?: boolean
   onReload: () => Promise<void>
 }
 
-export function ReservationsPanel({ reservations, onReload }: ReservationsPanelProps) {
+export function ReservationsPanel({ reservations, onReload, single }: ReservationsPanelProps) {
   const [subTab, setSubTab] = useState<SubTab>('pending')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [respondingId, setRespondingId] = useState<string | null>(null)
@@ -38,7 +39,7 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
   const history = reservations
     .filter((r) => TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status))
     .sort((a, b) => `${b.reservation_date}${b.reservation_time}`.localeCompare(`${a.reservation_date}${a.reservation_time}`))
-  const visible = subTab === 'pending' ? pending : history
+  const visible = single ? reservations : subTab === 'pending' ? pending : history
 
   async function respond(request: PartnerReservation, status: 'confirmed' | 'declined') {
     setRespondingId(request.id)
@@ -87,14 +88,14 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
     <div className="partner-panel">
       {error ? <p className="login-error" role="alert">{error}</p> : null}
 
-      <div className="partner-subtabs">
+      {!single && <div className="partner-subtabs">
         <button type="button" className={`partner-subtab${subTab === 'pending' ? ' is-active' : ''}`} onClick={() => setSubTab('pending')}>
           Da confermare{pending.length > 0 ? ` (${pending.length})` : ''}
         </button>
         <button type="button" className={`partner-subtab${subTab === 'history' ? ' is-active' : ''}`} onClick={() => setSubTab('history')}>
           Storico
         </button>
-      </div>
+      </div>}
 
       {visible.length === 0 ? (
         <div className="partner-empty">
@@ -119,7 +120,7 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
             {request.booking_reference ? <p className="partner-card-notes">Riferimento: {request.booking_reference}</p> : null}
             {request.confirmation_note ? <p className="partner-card-notes">Nota: {request.confirmation_note}</p> : null}
 
-            {subTab === 'history' && request.confirmation_status === 'confirmed' && request.attendance_status ? (
+            {(single || subTab === 'history') && request.confirmation_status === 'confirmed' && request.attendance_status ? (
               <div className="partner-attendance-row">
                 <span className="muted">Presenza: {ATTENDANCE_LABELS[request.attendance_status]}</span>
                 <div className="partner-attendance-actions">
@@ -145,7 +146,7 @@ export function ReservationsPanel({ reservations, onReload }: ReservationsPanelP
               </div>
             ) : null}
 
-            {subTab === 'pending' ? (
+            {!TERMINAL_RESERVATION_STATUSES.includes(request.confirmation_status) ? (
               <>
                 <textarea
                   className="partner-note-input"

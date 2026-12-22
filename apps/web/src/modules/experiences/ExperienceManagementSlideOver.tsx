@@ -64,7 +64,7 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
     setNameI18n(experience.name_i18n)
     setDescriptionI18n(experience.description_i18n)
     try {
-      setPartners(await listServicePartners(supabase, 'all'))
+      setPartners(await listServicePartners(supabase, 'experience_partners'))
     } catch (cause) {
       setError(readableExperiencesError(cause))
     }

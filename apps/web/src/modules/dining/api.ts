@@ -151,12 +151,12 @@ export function subscribeToRestaurants(client: SupabaseClient, hotelId: string, 
 // any staff with dining.manage on any property can read/link/create one,
 // enforced by has_permission_anywhere() rather than the usual per-hotel
 // check every other function in this file relies on.
-export async function listServicePartners(client: SupabaseClient, kind: ServicePartner['kind'] | 'all' = 'restaurant'): Promise<ServicePartner[]> {
+export async function listServicePartners(client: SupabaseClient, kind: ServicePartner['kind'] | 'all' | 'experience_partners' = 'restaurant'): Promise<ServicePartner[]> {
   const query = client
     .from('service_partners')
     .select('id, kind, name, notes')
     .order('name')
-  const { data, error } = await (kind === 'all' ? query.neq('kind', 'taxi_company') : query.eq('kind', kind))
+  const { data, error } = await (kind === 'experience_partners' ? query : kind === 'all' ? query.neq('kind', 'taxi_company') : query.eq('kind', kind))
   if (error) throw error
   return data as ServicePartner[]
 }
