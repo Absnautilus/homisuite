@@ -1,5 +1,6 @@
 import { VariantEditor } from '@homisuite/ui'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { Trash2 } from 'lucide-react'
 import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
@@ -226,7 +227,7 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
             <Button type="button" variant="secondary" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>
               {photoBusy ? 'Attendere…' : photoUrl ? 'Cambia foto' : 'Carica foto'}
             </Button>
-            {photoUrl ? <button className="link-button" type="button" onClick={() => void onPhotoRemove()} disabled={photoBusy}>Rimuovi</button> : null}
+            {photoUrl ? <button className="dining-activity-btn" type="button" title="Rimuovi foto" aria-label="Rimuovi foto" onClick={() => void onPhotoRemove()} disabled={photoBusy}><Trash2 size={15} /></button> : null}
             <input ref={photoInputRef} type="file" accept={ITEM_PHOTO_ACCEPT} hidden onChange={onPhotoChange} />
           </div>
         </div>

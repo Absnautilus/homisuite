@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button, Modal, useUndo } from '@homisuite/ui'
-import { Gift, Pencil, Plus } from 'lucide-react'
+import { Gift, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Switch } from '../../components/Switch'
 import { TranslationsEditor } from '../../components/TranslationsEditor'
@@ -277,7 +277,7 @@ function CategoryModal({ category, hotelId, onClose, onSaved, onRefresh, onDelet
                 <Button type="button" variant="secondary" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>
                   {photoBusy ? 'Attendere…' : photoUrl ? 'Cambia foto' : 'Carica foto'}
                 </Button>
-                {photoUrl ? <button className="link-button" type="button" onClick={() => void onPhotoRemove()} disabled={photoBusy}>Rimuovi</button> : null}
+                {photoUrl ? <button className="dining-activity-btn" type="button" title="Rimuovi foto" aria-label="Rimuovi foto" onClick={() => void onPhotoRemove()} disabled={photoBusy}><Trash2 size={15} /></button> : null}
                 <input ref={photoInputRef} type="file" accept={CATEGORY_PHOTO_ACCEPT} hidden onChange={onPhotoChange} />
               </div>
             </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Trash2 } from 'lucide-react'
 import { Button, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
@@ -216,7 +217,7 @@ export function SettingsTab({ hotelId, canManage }: SettingsTabProps) {
           <div className="section-heading" style={{ padding: '16px 20px 0' }}>
             <h2>{company.name}</h2>
             {canManage ? (
-              <Button variant="ghost" size="sm" onClick={() => void removeCompany(company)}>Rimuovi</Button>
+              <button type="button" className="dining-activity-btn" title={`Rimuovi ${company.name}`} aria-label={`Rimuovi ${company.name}`} onClick={() => void removeCompany(company)}><Trash2 size={15} /></button>
             ) : null}
           </div>
 

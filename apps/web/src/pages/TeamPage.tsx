@@ -963,7 +963,7 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
             <Button variant="secondary" onClick={() => logoInputRef.current?.click()} disabled={logoBusy}>
               {logoBusy ? 'Attendere…' : logoUrl ? 'Cambia logo' : 'Carica logo'}
             </Button>
-            {logoUrl ? <button className="link-button" type="button" onClick={onLogoRemove} disabled={logoBusy}>Rimuovi</button> : null}
+            {logoUrl ? <button className="dining-activity-btn" type="button" title="Rimuovi logo" aria-label="Rimuovi logo" onClick={onLogoRemove} disabled={logoBusy}><Trash2 size={15} /></button> : null}
             <input ref={logoInputRef} type="file" accept="image/png" hidden onChange={onLogoChange} />
           </div>
         </div>
