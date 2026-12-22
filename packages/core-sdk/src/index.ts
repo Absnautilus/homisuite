@@ -14,6 +14,7 @@ export type {
   InviteTeamMemberInput,
   CreateTeamMemberWithCredentialsInput,
   CreateTeamMemberWithCredentialsResult,
+  CreateOperatorStaffAccountInput,
   ResetTeamMemberPasswordInput,
   UpdateTeamMemberInput,
   ArchiveTeamMemberInput,

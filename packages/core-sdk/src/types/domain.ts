@@ -98,6 +98,23 @@ export interface CreateTeamMemberWithCredentialsResult {
   loginIdentifier: string
 }
 
+// The standalone staff app (apps/staff, for Cameriera/Facchino) logs in
+// with a username + 6-digit PIN, not a Hotsflow password -- deliberately
+// simpler than createTeamMemberWithCredentials' own flow, for staff with
+// low digital literacy. This creates a native staff_profiles row (the
+// legacy Housekeeping/Room Request identity table, still the one apps/
+// staff and its Core bridge read), not a Core membership -- there's no
+// Core-native equivalent of a PIN login today. See create-staff-account's
+// own header comment for why this works from Team on any property,
+// embedded or not.
+export interface CreateOperatorStaffAccountInput {
+  propertyId: string
+  fullName: string
+  department: HousekeepingDepartment
+  username: string
+  pin: string
+}
+
 export interface ResetTeamMemberPasswordInput {
   membershipId: string
   newPassword: string

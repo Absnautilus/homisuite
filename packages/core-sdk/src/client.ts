@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './types/database'
-import type { ArchiveTeamMemberInput, CoreRole, CreatePlatformTeamMemberInput, CreatePlatformTeamMemberResult, CreateTeamMemberWithCredentialsInput, CreateTeamMemberWithCredentialsResult, GrantHousekeepingAccessInput, InviteTeamMemberInput, JobTitle, MemberPermissionStatus, Membership, ModuleEntitlement, PlatformAdminStatus, PlatformAuditLogEntry, PlatformOperationalSession, PlatformOperationalSessionRecord, PlatformOrganization, PlatformProperty, PlatformPropertyModule, PlatformPropertyOption, PlatformTeamMember, Profile, Property, ResetPlatformTeamMemberPasswordInput, ResetTeamMemberPasswordInput, RevokeHousekeepingAccessInput, TeamMember, UpdatePlatformTeamMemberInput, UpdateTeamMemberInput } from './types/domain'
+import type { ArchiveTeamMemberInput, CoreRole, CreateOperatorStaffAccountInput, CreatePlatformTeamMemberInput, CreatePlatformTeamMemberResult, CreateTeamMemberWithCredentialsInput, CreateTeamMemberWithCredentialsResult, GrantHousekeepingAccessInput, InviteTeamMemberInput, JobTitle, MemberPermissionStatus, Membership, ModuleEntitlement, PlatformAdminStatus, PlatformAuditLogEntry, PlatformOperationalSession, PlatformOperationalSessionRecord, PlatformOrganization, PlatformProperty, PlatformPropertyModule, PlatformPropertyOption, PlatformTeamMember, Profile, Property, ResetPlatformTeamMemberPasswordInput, ResetTeamMemberPasswordInput, RevokeHousekeepingAccessInput, TeamMember, UpdatePlatformTeamMemberInput, UpdateTeamMemberInput } from './types/domain'
 import { getCurrentProfile, updateCurrentProfile } from './profile'
 import { deleteDevicePushSubscription, isDevicePushSubscribed, saveDevicePushSubscription, type DevicePushSubscriptionKeys } from './devicePush'
 import { getAccessibleProperties, getMembership, updateProperty } from './memberships'
@@ -8,7 +8,7 @@ import { hasPermission } from './permissions'
 import { getEnabledModules } from './modules'
 import { getGuestRequestsLegacyHotelId, getGuestRequestsSlugForProperty } from './guestRequests'
 import { getDiningLegacyHotelId } from './dining'
-import { archiveTeamMember, createJobTitle, createTeamMemberWithCredentials, getHousekeepingAccessStatus, getJobTitles, getMemberModuleAccessStatus, getMemberPermissionStatus, getPropertyRoles, getTeamMembers, grantHousekeepingAccess, grantMemberPermission, inviteTeamMember, resetTeamMemberPassword, revokeHousekeepingAccess, revokeMemberPermission, setMemberModuleAccess, updateJobTitle, updateTeamMember } from './team'
+import { archiveTeamMember, createJobTitle, createOperatorStaffAccount, createTeamMemberWithCredentials, getHousekeepingAccessStatus, getJobTitles, getMemberModuleAccessStatus, getMemberPermissionStatus, getPropertyRoles, getTeamMembers, grantHousekeepingAccess, grantMemberPermission, inviteTeamMember, resetTeamMemberPassword, revokeHousekeepingAccess, revokeMemberPermission, setMemberModuleAccess, updateJobTitle, updateTeamMember } from './team'
 import { archivePlatformTeamMember, closePlatformOperationalSession, completeGuestRequestAsPlatformImpersonation, createPlatformOrganization, createPlatformProperty, createPlatformTeamMember, getMyPlatformOperationalSession, getPlatformAdminSelfStatus, getPlatformAllProperties, getPlatformAuditLog, getPlatformOperationalSessions, getPlatformOrganizations, getPlatformProperties, getPlatformPropertyModules, getPlatformPropertyTeam, logPlatformConsoleAccess, logPlatformOperationalView, openPlatformImpersonationSession, openPlatformOperationalSession, resetPlatformTeamMemberPassword, revokePlatformOperationalSession, setPlatformPropertyModule, updatePlatformOrganization, updatePlatformProperty, updatePlatformTeamMember } from './platformAdmin'
 
 export interface CoreClient {
@@ -31,6 +31,7 @@ export interface CoreClient {
   updateJobTitle: (id: string, changes: { name?: string; active?: boolean }) => Promise<void>
   inviteTeamMember: (input: InviteTeamMemberInput) => Promise<void>
   createTeamMemberWithCredentials: (input: CreateTeamMemberWithCredentialsInput) => Promise<CreateTeamMemberWithCredentialsResult>
+  createOperatorStaffAccount: (input: CreateOperatorStaffAccountInput) => Promise<void>
   resetTeamMemberPassword: (input: ResetTeamMemberPasswordInput) => Promise<void>
   grantHousekeepingAccess: (input: GrantHousekeepingAccessInput) => Promise<void>
   revokeHousekeepingAccess: (input: RevokeHousekeepingAccessInput) => Promise<void>
@@ -93,6 +94,7 @@ export function createCoreClient(supabaseUrl: string, supabaseAnonKey: string): 
     updateJobTitle: (id, changes) => updateJobTitle(raw, id, changes),
     inviteTeamMember: (input) => inviteTeamMember(raw, input),
     createTeamMemberWithCredentials: (input) => createTeamMemberWithCredentials(raw, input),
+    createOperatorStaffAccount: (input) => createOperatorStaffAccount(raw, input),
     resetTeamMemberPassword: (input) => resetTeamMemberPassword(raw, input),
     grantHousekeepingAccess: (input) => grantHousekeepingAccess(raw, input),
     revokeHousekeepingAccess: (input) => revokeHousekeepingAccess(raw, input),

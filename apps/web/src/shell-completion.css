@@ -194,6 +194,7 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .brand-color-picker input[type="text"] { width: 110px; font-family: var(--mono); text-transform: uppercase; }
 
 .form-error { margin: 0; color: var(--red-ink); font-size: 12px; }
+.form-hint { margin: 0; color: var(--ink-2); font-size: 12px; }
 
 .flag-icon { display: inline-flex; width: 22px; height: 22px; border-radius: 999px; overflow: hidden; flex: 0 0 auto; box-shadow: 0 0 0 1px var(--line); }
 .lang-toggle { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }

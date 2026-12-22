@@ -10,6 +10,21 @@
 // on the shared Core RPC legacy_hotel_is_embedded(); the legacy Housekeeping
 // backend is frozen and does not own that RPC. RPC errors are intentionally
 // fail-closed.
+//
+// This is called from Team (apps/web), the single, module-agnostic place
+// staff accounts are managed -- a Team caller is a Core profile and very
+// often has no staff_profiles row of their own at all (that row only
+// exists for someone bridged into the legacy Housekeeping/Room Request
+// world via grant-housekeeping-access). So the caller's own hotelId isn't
+// assumed to come from staff_profiles: a Team caller instead sends
+// propertyId (the Core property they're already managing), resolved to a
+// legacy hotelId via core_hotel_id_for_property() -- the same RPC
+// apps/web's own housekeeping-ops module already uses for this exact
+// mapping, permission-checked on its own terms (any of
+// core.property.manage/core.staff.manage/core.rooms.read/core.stays.read).
+// Resolving an id this way grants nothing by itself: core_staff_manage_
+// allowed() below is what actually authorizes the write, and it still
+// requires core.staff.manage specifically.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -44,12 +59,17 @@ export function createCreateStaffAccountHandler({ createClient, getEnv }: Create
       const { data: { user } } = await callerClient.auth.getUser()
       if (!user) return json({ error: 'invalid_session' }, 401)
 
+      // A query error here fails closed (403); a caller simply having no
+      // staff_profiles row at all (a plain Team admin, never bridged into
+      // the legacy world) is a normal, expected case now -- see this file's
+      // header comment -- so it falls through to the propertyId path below
+      // instead of being rejected here.
       const { data: caller, error: callerError } = await callerClient
         .from('staff_profiles')
         .select('id, hotel_id')
         .eq('auth_user_id', user.id)
         .maybeSingle()
-      if (callerError || !caller) return json({ error: 'forbidden' }, 403)
+      if (callerError) return json({ error: 'forbidden' }, 403)
 
       const { data: isOrgWide, error: orgWideError } = await callerClient.rpc('current_staff_is_master')
       if (orgWideError) return json({ error: 'forbidden' }, 403)
@@ -58,7 +78,19 @@ export function createCreateStaffAccountHandler({ createClient, getEnv }: Create
       const name = String(body.name ?? '').trim()
       const requestedRole = body.role === 'admin' ? 'admin' : 'operatore'
       const role: 'admin' | 'operatore' = isOrgWide ? requestedRole : 'operatore'
-      const hotelId = isOrgWide ? String(body.hotelId ?? '') : caller.hotel_id
+
+      let hotelId: string | null = null
+      if (isOrgWide) {
+        hotelId = String(body.hotelId ?? '') || null
+      } else if (caller) {
+        hotelId = caller.hotel_id
+      } else if (body.propertyId) {
+        const { data: mappedHotelId, error: mapError } = await callerClient.rpc('core_hotel_id_for_property', {
+          p_property_id: String(body.propertyId),
+        })
+        if (mapError) return json({ error: 'forbidden' }, 403)
+        hotelId = (mappedHotelId as string | null) ?? null
+      }
       if (!name || !hotelId) return json({ error: 'invalid_input' }, 400)
 
       // This read-only Core check must happen before authorization and before
@@ -75,7 +107,12 @@ export function createCreateStaffAccountHandler({ createClient, getEnv }: Create
         if (embedded) return json({ error: 'hotel_managed_by_hotsflow_team' }, 409)
       }
 
-      const { data: allowed, error: allowedError } = await callerClient.rpc('guest_requests_staff_manage_allowed', {
+      // core_staff_manage_allowed(), not guest_requests_staff_manage_allowed():
+      // the latter also requires current_staff_active() -- the caller
+      // having their own active staff_profiles row, a legacy-bridged-world
+      // assumption this function no longer makes (see this file's own
+      // header comment and core_staff_manage_allowed's own).
+      const { data: allowed, error: allowedError } = await callerClient.rpc('core_staff_manage_allowed', {
         p_hotel_id: hotelId,
       })
       if (allowedError || !allowed) return json({ error: 'forbidden' }, 403)

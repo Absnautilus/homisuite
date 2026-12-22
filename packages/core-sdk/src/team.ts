@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './types/database'
 import type {
   CoreRole,
+  CreateOperatorStaffAccountInput,
   CreateTeamMemberWithCredentialsInput,
   CreateTeamMemberWithCredentialsResult,
   EmploymentStatus,
@@ -174,6 +175,25 @@ export async function createTeamMemberWithCredentials(client: SupabaseClient<Dat
 
 export async function resetTeamMemberPassword(client: SupabaseClient<Database>, input: ResetTeamMemberPasswordInput): Promise<void> {
   const { error } = await client.functions.invoke('reset-team-member-password', { body: input })
+  if (error) throw await invokeErrorMessage(error)
+}
+
+// create-staff-account itself speaks 'hotelId' (the legacy identity table's
+// own key), not Core's propertyId -- it resolves the mapping itself from
+// propertyId when the caller has no staff_profiles row (the normal case
+// from here), so this just passes propertyId straight through alongside
+// role: 'operatore'.
+export async function createOperatorStaffAccount(client: SupabaseClient<Database>, input: CreateOperatorStaffAccountInput): Promise<void> {
+  const { error } = await client.functions.invoke('create-staff-account', {
+    body: {
+      role: 'operatore',
+      propertyId: input.propertyId,
+      name: input.fullName,
+      department: input.department,
+      username: input.username,
+      pin: input.pin,
+    },
+  })
   if (error) throw await invokeErrorMessage(error)
 }
 

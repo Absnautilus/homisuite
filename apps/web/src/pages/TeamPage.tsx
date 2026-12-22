@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import type { CoreRole, JobTitle, MemberPermissionStatus, ModuleEntitlement, TeamMember } from '@homisuite/core-sdk'
+import type { CoreRole, HousekeepingDepartment, JobTitle, MemberPermissionStatus, ModuleEntitlement, TeamMember } from '@homisuite/core-sdk'
 import { Button, Modal, ModuleNav, Tabs, useRememberedState, useUndo } from '@homisuite/ui'
 import { Boxes, BriefcaseBusiness, Building2, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { GuestLinkRow } from '../components/GuestLinkRow'
@@ -310,22 +310,34 @@ export function TeamPage() {
   )
 }
 
+// Reparto options for the 'pin' mode's staff_profiles.department column --
+// the same three values create-staff-account accepts (and the same ones
+// HousekeepingDepartment's own type excludes 'porter' from; see that
+// type's comment). Labels match DEPARTMENT_LABELS' own wording elsewhere
+// in this app (homeAggregation.ts).
+const STAFF_PIN_DEPARTMENTS: { value: HousekeepingDepartment; label: string }[] = [
+  { value: 'housekeeping', label: 'Housekeeping' },
+  { value: 'reception', label: 'Reception' },
+  { value: 'maintenance', label: 'Maintenance' },
+]
+
 function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCreated }: { open: boolean; propertyId: string; roles: CoreRole[]; jobTitles: JobTitle[]; onClose: () => void; onCreated: () => Promise<void> }) {
-  const [mode, setMode] = useState<'email' | 'credentials'>('email')
+  const [mode, setMode] = useState<'email' | 'credentials' | 'pin'>('email')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [roleId, setRoleId] = useState('')
   const [jobId, setJobId] = useState('')
-  const [created, setCreated] = useState<{ username: string; password: string } | null>(null)
-  useEffect(() => { if (open) { setMode('email'); setSaving(false); setError(null); setRoleId(''); setJobId(''); setCreated(null) } }, [open])
+  const [department, setDepartment] = useState<HousekeepingDepartment>('housekeeping')
+  const [created, setCreated] = useState<{ username: string; password: string; label: string } | null>(null)
+  useEffect(() => { if (open) { setMode('email'); setSaving(false); setError(null); setRoleId(''); setJobId(''); setDepartment('housekeeping'); setCreated(null) } }, [open])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!roleId) { setError('Seleziona un ruolo.'); return }
     const form = new FormData(event.currentTarget)
     const fullName = String(form.get('name'))
 
     if (mode === 'email') {
+      if (!roleId) { setError('Seleziona un ruolo.'); return }
       setSaving(true); setError(null)
       try {
         await core.inviteTeamMember({ propertyId, fullName, email: String(form.get('email')), roleId, jobTitleId: jobId || null })
@@ -335,6 +347,20 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
       return
     }
 
+    if (mode === 'pin') {
+      const username = String(form.get('username'))
+      const pin = String(form.get('pin'))
+      if (!/^\d{6}$/.test(pin)) { setError('Il PIN deve avere esattamente 6 cifre.'); return }
+      setSaving(true); setError(null)
+      try {
+        await core.createOperatorStaffAccount({ propertyId, fullName, department, username, pin })
+        await onCreated()
+        setCreated({ username, password: pin, label: 'PIN' })
+      } catch (cause) { setError(readableError(cause)); setSaving(false) }
+      return
+    }
+
+    if (!roleId) { setError('Seleziona un ruolo.'); return }
     const password = String(form.get('password'))
     const passwordConfirm = String(form.get('passwordConfirm'))
     if (password !== passwordConfirm) { setError('Le due password non coincidono.'); return }
@@ -343,7 +369,7 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
     try {
       await core.createTeamMemberWithCredentials({ propertyId, fullName, username, password, roleId, jobTitleId: jobId || null })
       await onCreated()
-      setCreated({ username, password })
+      setCreated({ username, password, label: 'Password' })
     } catch (cause) { setError(readableError(cause)); setSaving(false) }
   }
 
@@ -351,18 +377,19 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
     return <Modal open={open} title="Profilo creato" description="Comunica queste credenziali alla persona: non verranno mostrate di nuovo." onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Chiudi</Button>}>
       <div className="modal-form">
         <Field label="Identificativo di accesso"><input readOnly value={created.username} onFocus={(event) => event.currentTarget.select()} /></Field>
-        <Field label="Password"><input readOnly value={created.password} onFocus={(event) => event.currentTarget.select()} /></Field>
+        <Field label={created.label}><input readOnly value={created.password} onFocus={(event) => event.currentTarget.select()} /></Field>
       </div>
     </Modal>
   }
 
-  return <Modal open={open} title="Crea profilo" description="Crea un unico account Homisuite e collegalo alla struttura." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="create-profile-form" disabled={saving || roles.length === 0}>{saving ? 'Creazione…' : mode === 'email' ? 'Invia invito' : 'Crea profilo'}</Button></>}>
+  return <Modal open={open} title="Crea profilo" description="Crea un unico account Homisuite e collegalo alla struttura." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="create-profile-form" disabled={saving || (mode !== 'pin' && roles.length === 0)}>{saving ? 'Creazione…' : mode === 'email' ? 'Invia invito' : mode === 'pin' ? 'Crea account' : 'Crea profilo'}</Button></>}>
     <div style={{ marginBottom: 4 }}>
       <Tabs
         aria-label="Modalità di creazione"
         items={[
           { value: 'email', label: 'Invito email' },
           { value: 'credentials', label: 'Credenziali' },
+          { value: 'pin', label: 'App Staff (PIN)' },
         ]}
         value={mode}
         onValueChange={(next) => { setMode(next as typeof mode); setError(null) }}
@@ -372,6 +399,16 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
       <Field label="Nome e cognome"><input name="name" required minLength={2} maxLength={120} autoComplete="name" /></Field>
       {mode === 'email' ? (
         <Field label="Email"><input name="email" type="email" required autoComplete="email" /></Field>
+      ) : mode === 'pin' ? (
+        <>
+          <Field label="Reparto" htmlFor="create-pin-department">
+            <Select id="create-pin-department" name="department" value={department} onChange={(value) => setDepartment(value as HousekeepingDepartment)}>
+              {STAFF_PIN_DEPARTMENTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          </Field>
+          <Field label="Username"><input name="username" required minLength={3} maxLength={32} pattern="[a-z0-9][a-z0-9_-]{1,30}[a-z0-9]" title="Solo lettere minuscole, numeri, trattini e underscore" autoComplete="off" /></Field>
+          <Field label="PIN (6 cifre)"><input name="pin" required inputMode="numeric" pattern="\d{6}" maxLength={6} autoComplete="off" /></Field>
+        </>
       ) : (
         <>
           <Field label="Username"><input name="username" required minLength={3} maxLength={32} pattern="[a-z0-9][a-z0-9_-]{1,30}[a-z0-9]" title="Solo lettere minuscole, numeri, trattini e underscore" autoComplete="off" /></Field>
@@ -379,8 +416,14 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
           <Field label="Conferma password"><PasswordField name="passwordConfirm" required minLength={8} maxLength={72} autoComplete="new-password" /></Field>
         </>
       )}
-      <Field label="Accesso Homisuite" htmlFor="create-role"><Select id="create-role" name="role" value={roleId} onChange={setRoleId}><option value="" disabled>Seleziona ruolo</option>{roles.map((role) => <option key={role.id} value={role.id}>{roleLabel(role.slug, role.displayName)}</option>)}</Select></Field>
-      <Field label="Mansione" htmlFor="create-job"><Select id="create-job" name="job" value={jobId} onChange={setJobId}><option value="">Da assegnare</option>{jobTitles.map((job) => <option key={job.id} value={job.id}>{job.name}</option>)}</Select></Field>
+      {mode === 'pin' ? (
+        <p className="form-hint">Username e PIN per accedere all'app Staff (Cameriera/Facchino) -- nessun accesso a Homisuite né a Mansione/Ruolo, che riguardano solo i profili Homisuite.</p>
+      ) : (
+        <>
+          <Field label="Accesso Homisuite" htmlFor="create-role"><Select id="create-role" name="role" value={roleId} onChange={setRoleId}><option value="" disabled>Seleziona ruolo</option>{roles.map((role) => <option key={role.id} value={role.id}>{roleLabel(role.slug, role.displayName)}</option>)}</Select></Field>
+          <Field label="Mansione" htmlFor="create-job"><Select id="create-job" name="job" value={jobId} onChange={setJobId}><option value="">Da assegnare</option>{jobTitles.map((job) => <option key={job.id} value={job.id}>{job.name}</option>)}</Select></Field>
+        </>
+      )}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </form>
   </Modal>
