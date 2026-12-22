@@ -1,4 +1,4 @@
-import { Users, ReceiptText } from 'lucide-react'
+import { Users, ReceiptText, Inbox } from 'lucide-react'
 import { Administration } from './Administration'
 import { FleetPanel, type Vehicle } from './FleetPanel'
 import { Truck } from 'lucide-react'
@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Hub } from './Hub'
 import { ProfilePanel } from './ProfilePanel'
 import { LayoutDashboard, Car, CalendarDays, Utensils, Compass, Gift, Hotel, Store, Settings } from 'lucide-react'
-import { Button, ModuleNav } from '@homisuite/ui'
+import { Button } from '@homisuite/ui'
 import {
   getMyPartner,
   listMyDrivers,
@@ -26,7 +26,10 @@ import { SettingsPanel } from './SettingsPanel'
 
 import { ServicesPanel, type Service, type RequestRow } from './ServicesPanel'
 
+import { PartnerMenu } from './PartnerMenu'
+
 type MainTab =
+  | 'inbox'
   | 'team'
   | 'statement'
   | 'profile'
@@ -160,7 +163,12 @@ export function Dashboard() {
   const pendingCount = (reservations ?? []).filter(
     (r) => !TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status),
   ).length
+  const incoming =
+    pendingCount +
+    (transfers ?? []).filter((t) => t.status === 'awaiting_taxi').length +
+    requests.filter((r) => ['pending', 'requested'].includes(r.status)).length
   const tabItems = [
+    { value: 'inbox', label: 'Nuove richieste', count: incoming },
     { value: 'hub', label: 'Panoramica' },
     ...(isTaxiCompany
       ? [
@@ -170,7 +178,7 @@ export function Dashboard() {
       : []),
     ...(catalog.some((c) => c.module === 'dining')
       ? [
-          { value: 'prenotazioni', label: `Prenotazioni${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
+          { value: 'prenotazioni', label: 'Prenotazioni', count: pendingCount },
           { value: 'calendario', label: 'Calendario' },
         ]
       : []),
@@ -186,6 +194,7 @@ export function Dashboard() {
 
   const icons: Record<string, typeof Car> = {
     hub: LayoutDashboard,
+    inbox: Inbox,
     transfer: Car,
     fleet: Truck,
     prenotazioni: Utensils,
@@ -198,21 +207,18 @@ export function Dashboard() {
     statement: ReceiptText,
     impostazioni: Settings,
   }
-  const current = tabItems.some((x) => x.value === tab) ? tab : tabItems[0]?.value
+  const current = tabItems.some((x) => x.value === tab) ? tab : 'hub'
   const service = current === 'prenotazioni' ? 'dining' : current
   return (
     <div className="partner-app">
-      <header className="partner-topbar">
-        <div className="partner-topbar-brand">
-          <img className="mark" src="/icon-192.png" alt="" width={30} height={30} />
-          <div>
-            <strong>Homisuite Partner</strong>
-          </div>
-        </div>
-        <Button variant="secondary" size="sm" onClick={() => void supabase.auth.signOut()}>
-          Esci
-        </Button>
-      </header>
+      <PartnerMenu
+        name={businessName ?? 'Homisuite'}
+        role={role === 'manager' ? 'Responsabile' : role === 'accounts' ? 'Contabilità' : 'Operatore'}
+        current={current}
+        items={tabItems.map((item) => ({ ...item, icon: icons[item.value] ?? LayoutDashboard }))}
+        select={(value) => setTab(value as MainTab)}
+        logout={() => void supabase.auth.signOut()}
+      />
 
       <main className="partner-main">
         {error ? (
@@ -220,18 +226,6 @@ export function Dashboard() {
             {error}
           </p>
         ) : null}
-
-        <ModuleNav
-          propertyName={businessName ?? 'Homisuite'}
-          moduleName="Partner Hub"
-          ariaLabel="Sezioni area partner"
-          items={tabItems.map((item) => {
-            const Icon = icons[item.value] ?? LayoutDashboard
-            return { ...item, icon: <Icon size={16} /> }
-          })}
-          value={current ?? 'impostazioni'}
-          onValueChange={(value) => setTab(value as MainTab)}
-        />
 
         {!loaded ? (
           <p className="muted">Caricamento…</p>
@@ -245,8 +239,10 @@ export function Dashboard() {
             name={businessName ?? ''}
             modules={[...catalog.map((c) => c.module), ...(isTaxiCompany ? ['transfer' as const] : [])]}
           />
-        ) : current === 'hub' || current === 'agreements' ? (
+        ) : current === 'inbox' || current === 'hub' || current === 'agreements' ? (
           <Hub
+            key={current}
+            inbox={current === 'inbox'}
             catalog={catalog}
             requests={requests}
             reservations={reservations ?? []}

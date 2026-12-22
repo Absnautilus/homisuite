@@ -30,6 +30,7 @@ export function Hub({
   vehicles,
   drivers,
   reload,
+  inbox,
   agreements,
 }: {
   catalog: Service[]
@@ -39,6 +40,7 @@ export function Hub({
   vehicles: Vehicle[]
   drivers: PartnerDriver[]
   reload: () => Promise<void>
+  inbox: boolean
   agreements: boolean
 }) {
   const [hotel, H] = useState('')
@@ -111,6 +113,7 @@ export function Hub({
   ]
   const base = rows.filter(
     (r) =>
+      (!inbox || r.pending) &&
       (!hotel || hotel === r.hotel) &&
       (!module || module === r.module) &&
       (!day || day === r.day) &&
@@ -172,8 +175,10 @@ export function Hub({
   return (
     <>
       <PageHeader
-        title="Panoramica"
-        description="Seleziona un indicatore per filtrare le prenotazioni."
+        title={inbox ? 'Nuove richieste' : 'Panoramica'}
+        description={
+          inbox ? 'Richieste in attesa di risposta.' : 'Seleziona un indicatore per filtrare le prenotazioni.'
+        }
         actions={
           <Button variant="secondary" disabled={!visible.length} onClick={download}>
             Esporta CSV
@@ -222,27 +227,29 @@ export function Hub({
           Azzera
         </Button>
       </div>
-      <div className="hub-metrics">
-        {metrics
-          .filter(
-            (m) =>
-              m.key === filter ||
-              ((m.key !== 'dispatch' || modules.includes('transfer')) &&
-                (m.key !== 'attendance' || modules.includes('dining'))),
-          )
-          .map(({ key, label, Icon, match }) => (
-            <button
-              className="partner-card"
-              key={key}
-              aria-pressed={key === filter}
-              onClick={() => F(key === filter ? '' : key)}
-            >
-              <Icon size={18} />
-              {label}
-              <strong>{base.filter(match).length}</strong>
-            </button>
-          ))}
-      </div>
+      {!inbox && (
+        <div className="hub-metrics">
+          {metrics
+            .filter(
+              (m) =>
+                m.key === filter ||
+                ((m.key !== 'dispatch' || modules.includes('transfer')) &&
+                  (m.key !== 'attendance' || modules.includes('dining'))),
+            )
+            .map(({ key, label, Icon, match }) => (
+              <button
+                className="partner-card"
+                key={key}
+                aria-pressed={key === filter}
+                onClick={() => F(key === filter ? '' : key)}
+              >
+                <Icon size={18} />
+                {label}
+                <strong>{base.filter(match).length}</strong>
+              </button>
+            ))}
+        </div>
+      )}
       <section className="partner-card">
         <h2>
           {metrics.find((m) => m.key === filter)?.label} · {visible.length}
