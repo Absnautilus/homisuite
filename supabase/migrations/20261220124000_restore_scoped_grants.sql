@@ -10,7 +10,7 @@ grant update (assigned_to,is_urgent,stay_month,notes,stay_id)
   on public.smart_inbox_conversations to authenticated;
 grant insert (property_id,reply_signature,tone,auto_draft,ignored_senders,signature_template,
               allow_property_signature,show_translation,enabled_sources,monthly_ai_budget_usd),
-      update (reply_signature,tone,auto_draft,ignored_senders,signature_template,
+      update (property_id,reply_signature,tone,auto_draft,ignored_senders,signature_template,
               allow_property_signature,show_translation,enabled_sources,monthly_ai_budget_usd)
   on public.smart_inbox_settings to authenticated;
 

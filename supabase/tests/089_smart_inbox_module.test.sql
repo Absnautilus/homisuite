@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(54);
+select plan(55);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: A and B are entitled properties in different organizations;
@@ -327,6 +327,12 @@ select lives_ok(
 select lives_ok(
   $$update smart_inbox_settings set tone = 'formale' where property_id = '00000089-0000-0000-0000-000000000011'$$,
   'manager can change settings'
+);
+select lives_ok(
+  $$insert into smart_inbox_settings(property_id,tone)
+    values ('00000089-0000-0000-0000-000000000011','formale')
+    on conflict(property_id) do update set property_id=excluded.property_id,tone=excluded.tone$$,
+  'PostgREST upsert can include the unchanged conflict key'
 );
 select is(
   (select updated_by from smart_inbox_settings where property_id = '00000089-0000-0000-0000-000000000011'),
