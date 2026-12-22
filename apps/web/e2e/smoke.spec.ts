@@ -250,6 +250,6 @@ test('organization admin manages Core rooms and stays independently of Housekeep
   await expect(stayRow.getByText(/\b20\/\d{2}\/\d{4}/)).toBeVisible()
 
   await stayRow.getByRole('button', { name: 'Annulla soggiorno di CoreUpdated', exact: true }).click()
-  await page.getByRole('button', { name: 'Annulla soggiorno' }).click()
+  await page.getByRole('button', { name: 'Annulla soggiorno', exact: true }).click()
   await expect(page.getByText(`Camera ${roomNumber} · CoreUpdated`)).toHaveCount(0)
 })
