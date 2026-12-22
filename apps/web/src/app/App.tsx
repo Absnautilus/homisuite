@@ -6,6 +6,7 @@ import { HomePage } from '../pages/HomePage'
 import { HomeOrPlatformRedirect } from './HomeOrPlatformRedirect'
 import { ModulesPage } from '../pages/ModulesPage'
 import { TeamPage } from '../pages/TeamPage'
+import { PartnerPage } from '../pages/PartnerPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { CoreRoomsPage, CoreStaysPage } from '../pages/HotelCorePages'
 import { ResetPasswordPage } from '../pages/ResetPasswordPage'
@@ -115,6 +116,7 @@ export function App() {
         <Route path="transfer" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Transfer…" />}><TransfersModuleGate /></Suspense>} />
         <Route path="modules" element={<ModulesPage />} />
         <Route path="team" element={<TeamPage />} />
+        <Route path="partner" element={<PartnerPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/rooms" element={<CoreRoomsPage />} />
         <Route path="settings/stays" element={<CoreStaysPage />} />

@@ -1,4 +1,4 @@
-import { Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Home, Hotel, Mail, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -23,5 +23,10 @@ export const shellNavigation: ShellNavItem[] = [
   // its own tab bar (see HotelCorePages' useStructureNav) -- not three
   // separate sidebar entries.
   { label: 'Struttura e Team', path: '/team', icon: Users, kind: 'platform' },
+  // Same reasoning: one sidebar entry for partner management across every
+  // module that has its own partner/commission concept (Transfer today;
+  // Dining/Esperienze follow the same shape in a later pass), instead of
+  // duplicating "Account partner" inside each module's own settings.
+  { label: 'Partner', path: '/partner', icon: Handshake, kind: 'platform' },
   { label: 'Impostazioni', path: '/settings', icon: Settings, kind: 'platform' },
 ]

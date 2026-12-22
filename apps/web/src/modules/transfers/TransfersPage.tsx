@@ -1,9 +1,8 @@
 import { ModuleNav, useRememberedTab } from '@homisuite/ui'
-import { CarFront, ListTree, Settings, Inbox } from 'lucide-react'
+import { CarFront, ListTree, Inbox } from 'lucide-react'
 import { RequestsTab } from './RequestsTab'
 import { RoutesTab } from './RoutesTab'
 import { TransfersTab } from './TransfersTab'
-import { SettingsTab } from './SettingsTab'
 
 interface TransfersPageProps {
   hotelId: string
@@ -11,11 +10,15 @@ interface TransfersPageProps {
   canManage: boolean
 }
 
+// No more 'impostazioni' tab here -- that was entirely the taxi-company/
+// commercial-terms/account-partner management now moved to the shell's
+// own Partner page (apps/web/src/pages/PartnerPage.tsx), the single place
+// partner accounts are managed across every module, instead of duplicated
+// per module. See PartnerTab.tsx (same content, now there).
 const TABS = [
   { value: 'richieste', label: 'Richieste', icon: <Inbox /> },
   { value: 'transfer', label: 'Transfer', icon: <CarFront /> },
   { value: 'tratte', label: 'Tratte', icon: <ListTree /> },
-  { value: 'impostazioni', label: 'Impostazioni', icon: <Settings /> },
 ]
 
 export function TransfersPage({ hotelId, hotelName, canManage }: TransfersPageProps) {
@@ -36,13 +39,12 @@ export function TransfersPage({ hotelId, hotelName, canManage }: TransfersPagePr
         onValueChange={setTab}
         ariaLabel="Sezioni Transfer"
       />
-      {/* All four panels stay mounted, same reasoning as every other
+      {/* All three panels stay mounted, same reasoning as every other
           module's own page: unmounting a tab would discard whatever the
           person had open there. */}
       <div hidden={tab !== 'richieste'}><RequestsTab hotelId={hotelId} hotelName={hotelName} canManage={canManage} /></div>
       <div hidden={tab !== 'transfer'}><TransfersTab hotelId={hotelId} canManage={canManage} /></div>
       <div hidden={tab !== 'tratte'}><RoutesTab hotelId={hotelId} canManage={canManage} /></div>
-      <div hidden={tab !== 'impostazioni'}><SettingsTab hotelId={hotelId} canManage={canManage} /></div>
     </div>
   )
 }
