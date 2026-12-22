@@ -29,16 +29,37 @@ export function Administration({ team }: { team: boolean }) {
   useEffect(() => {
     let live = true
     L(true)
-    void supabase.rpc(team ? 'partner_team' : 'partner_statement').then(({ data, error }) => {
-      if (!live) return
-      L(false)
-      if (error) {
-        E('Caricamento non riuscito.')
-        return
+    async function readAll() {
+      const entries: Entry[] = []
+      const members: Member[] = []
+      const size = 500
+      for (let offset = 0; live; offset += size) {
+        const query = team
+          ? supabase.rpc('partner_team').order('display_name').order('member')
+          : supabase
+              .rpc('partner_statement')
+              .order('day', { ascending: false, nullsFirst: false })
+              .order('module')
+              .order('booking')
+        const { data, error } = await query.range(offset, offset + size - 1)
+        if (!live) return
+        if (error || !Array.isArray(data)) {
+          E('Caricamento non riuscito.')
+          setEntries([])
+          setMembers([])
+          L(false)
+          return
+        }
+        if (team) members.push(...data)
+        else entries.push(...data)
+        if (data.length < size) break
       }
-      if (team) setMembers(data ?? [])
-      else setEntries(data ?? [])
-    })
+      if (!live) return
+      setMembers(members)
+      setEntries(entries)
+      L(false)
+    }
+    void readAll()
     return () => {
       live = false
     }

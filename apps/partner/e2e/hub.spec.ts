@@ -156,3 +156,36 @@ test('manager can preview a listing and record a balance without sending money',
   await expect(page.getByRole('dialog')).toContainText('Servizio aeroportuale')
   await expect(page.getByRole('dialog')).not.toContainText('Numero di mezzi')
 })
+
+test('statement includes older movements beyond the API row limit', async ({ page }) => {
+  await page.route('**/rest/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    const offset = Number(url.searchParams.get('offset'))
+    const key = url.pathname.split('/').pop()
+    if (key === 'partner_statement') {
+      const json = Array.from({ length: offset < 1000 ? 500 : 1 }, (_, i) => ({
+        booking: String(offset + i),
+        module: 'transfers',
+        hotel: offset === 1000 ? 'Old Hotel' : 'Hotel A',
+        day: '2030-01-21',
+        amount: 1,
+        paid_at: null,
+      }))
+      return route.fulfill({ json })
+    }
+    return route.fulfill({
+      json:
+        key === 'service_partner_users'
+          ? [{ service_partner_id: 'p', service_partners: { name: 'Company', kind: 'taxi_company' } }]
+          : key === 'partner_capability'
+            ? 'accounts'
+            : [],
+    })
+  })
+  await page.goto('/e2e/hub.html', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('tab', { name: 'Collaboratori' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Rendiconto' }).click()
+  await expect(page.getByText('Movimenti · 1001')).toBeVisible()
+  await page.getByLabel('Struttura').selectOption('Old Hotel')
+  await expect(page.getByText('Movimenti · 1', { exact: true })).toBeVisible()
+})

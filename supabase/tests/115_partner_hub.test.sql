@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(16);
+select plan(18);
 insert into hotels(id,name,timezone,active) values ('11500000-0000-0000-0000-000000000001','Test fleet','Europe/Rome',true);
 select backfill_legacy_property_mapping();
 insert into property_modules(property_id,module_id,enabled)
@@ -53,5 +53,16 @@ update service_partner_users set active=false where id='11500000-0000-0000-0000-
 select is((select count(*) from partner_capabilities where member_id='11500000-0000-0000-0000-000000000011'),0::bigint,'suspension removes capability');
 set local role authenticated;
 select is((select amount from partner_statement()),15::numeric,'recorded amount survives rate changes');
+reset role;
+insert into partner_capabilities select id,service_partner_id,auth_user_id,'manager'
+ from service_partner_users where auth_user_id='11500000-0000-0000-0000-000000000003';
+insert into service_partner_terms(service_partner_id,hotel_id,active,commercial_agreement,commission_rate)
+ values('11500000-0000-0000-0000-000000000005','11500000-0000-0000-0000-000000000001',true,'partner_commission',12);
+update transfers set taxi_company_id='11500000-0000-0000-0000-000000000005'
+ where id='11500000-0000-0000-0000-000000000008';
+set local role authenticated;
+set local request.jwt.claim.sub='11500000-0000-0000-0000-000000000003';
+select is((select count(*) from partner_statement()),0::bigint,'reassignment neither discloses nor reopens a settled item');
+select throws_ok($$select partner_record_receipt('transfers','11500000-0000-0000-0000-000000000008',15,'ref2')$$,'P0001','statement_changed','a new partner cannot record the same settlement');
 select * from finish();
 rollback;

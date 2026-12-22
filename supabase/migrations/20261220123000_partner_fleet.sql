@@ -30,7 +30,9 @@ begin
   if tg_op='UPDATE' and new.taxi_company_id is distinct from old.taxi_company_id then new.vehicle_id:=null; end if;
   -- The old driver-only endpoint and the trip start endpoint also pass through this guard.
   if new.driver_id is not null and new.status in ('assigned','in_progress') then
-    perform 1 from public.transfer_drivers where id=new.driver_id for update;
+    perform 1 from public.transfer_drivers where id=new.driver_id and active
+      and service_partner_id=new.taxi_company_id for update;
+    if not found then raise exception 'driver_unavailable'; end if;
     if exists(select from public.transfers t where t.driver_id=new.driver_id and t.id<>new.id
       and t.status in ('assigned','in_progress') and (
         (t.transfer_date,t.transfer_time)=(new.transfer_date,new.transfer_time)

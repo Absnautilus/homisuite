@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(10);
+select plan(11);
 insert into hotels(id,name,timezone,active) values ('11400000-0000-0000-0000-000000000001','Test fleet','Europe/Rome',true);
 select backfill_legacy_property_mapping();
 insert into property_modules(property_id,module_id,enabled)
@@ -34,6 +34,10 @@ select throws_ok($$update partner_vehicles set active=false where label='Van'$$,
 select throws_ok($$select partner_dispatch('11400000-0000-0000-0000-000000000009','11400000-0000-0000-0000-000000000006',null)$$,'P0001','driver_busy','driver collision');
 select throws_ok($$select partner_dispatch('11400000-0000-0000-0000-000000000009','11400000-0000-0000-0000-000000000007',(select id from partner_vehicles where label='Van'))$$,'23505',null,'vehicle collision');
 select is((select status from transfers where id='11400000-0000-0000-0000-000000000009'),'confirmed','failed dispatch is atomic');
+reset role;
+update transfer_drivers set active=false where id='11400000-0000-0000-0000-000000000006';
+set local role authenticated;
+select throws_ok($$select partner_update_trip_status('11400000-0000-0000-0000-000000000008','in_progress')$$,'P0001','driver_unavailable','a suspended driver cannot start a trip');
 set local request.jwt.claim.sub='11400000-0000-0000-0000-000000000003';
 select is((select count(*) from partner_vehicles),0::bigint,'fleet isolation');
 select is((select count(*) from partner_route_prices()),0::bigint,'route isolation');

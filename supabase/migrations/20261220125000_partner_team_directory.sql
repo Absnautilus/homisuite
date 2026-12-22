@@ -81,4 +81,28 @@ begin
 end $$;
 revoke all on function public.partner_capability(uuid),public.partner_team(),public.partner_set_capability(uuid,text),public.partner_publish(uuid,jsonb) from public,anon;
 grant execute on function public.partner_capability(uuid),public.partner_team(),public.partner_set_capability(uuid,text),public.partner_publish(uuid,jsonb) to authenticated;
+-- The original attendance RPC is already deployed. Recheck ownership and
+-- confirmation while holding locks until the attendance update commits.
+create or replace function public.partner_set_attendance(p_request_id uuid,p_attendance text)
+returns public.restaurant_reservation_requests
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare reservation restaurant_reservation_requests%rowtype;
+begin
+ if p_attendance is null or p_attendance not in ('pending','arrived','no_show')
+ then raise exception 'invalid_attendance' using errcode='22023'; end if;
+ select b.* into reservation from restaurant_reservation_requests b
+ join restaurants r on (r.id,r.hotel_id)=(b.restaurant_id,b.hotel_id)
+ join service_partner_users u on u.service_partner_id=r.partner_id
+ where b.id=p_request_id and u.auth_user_id=auth.uid() and u.active
+ and hotel_has_module(r.hotel_id,'dining') for update of b for share of r,u;
+ if not found then raise exception 'forbidden' using errcode='42501';end if;
+ if reservation.confirmation_status<>'confirmed' then
+   raise exception 'reservation_not_confirmed' using errcode='22023';
+ end if;
+ update restaurant_reservation_requests set attendance_status=p_attendance
+ where id=p_request_id returning * into reservation;
+ return reservation;
+end $$;
+revoke all on function public.partner_set_attendance(uuid,text) from public,anon;
+grant execute on function public.partner_set_attendance(uuid,text) to authenticated;
 commit;

@@ -5,7 +5,7 @@ create table public.partner_receipts (
  module text not null, booking uuid not null, hotel text not null, day date,
  amount numeric(14,2) not null check(amount>0), paid_at timestamptz not null default now(),
  recorded_by uuid not null, reference text not null check(length(btrim(reference)) between 1 and 120),
- primary key(partner_id,module,booking)
+ primary key(module,booking)
 );
 alter table public.partner_receipts enable row level security;
 revoke all on public.partner_receipts from public,anon,authenticated;
@@ -44,7 +44,7 @@ create function public.partner_statement() returns table(
    left join service_partner_terms t on t.hotel_id=e.hotel_id and t.service_partner_id=e.partner_id
      and t.commercial_agreement='partner_commission' and t.active
    where hotel_has_module(e.hotel_id,e.module) and coalesce(r.commission_rate,t.commission_rate) is not null
-     and not exists(select from partner_receipts p where (p.partner_id,p.module,p.booking)=(e.partner_id,e.module,e.booking))
+     and not exists(select from partner_receipts p where (p.module,p.booking)=(e.module,e.booking))
  )
  select a.module,a.booking,a.hotel,a.day,round(case when a.method='percentage' then a.gross*a.rate/100
    when a.basis='per_guest' then a.rate*a.qty else a.rate end,2),null::timestamptz,null::text from rates a
