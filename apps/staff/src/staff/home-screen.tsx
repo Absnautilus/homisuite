@@ -3,9 +3,10 @@ import { Bell, ChevronRight, Wrench } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
-import { listOpenMaintenanceTickets, listTodayRoomTasks, subscribeToMaintenanceTickets, subscribeToRoomTasks } from '@/lib/staff-api'
+import { listOpenMaintenanceTickets, listTodayRoomTasks, listTodayStayBadges, subscribeToMaintenanceTickets, subscribeToRoomTasks, type StayBadge as StayBadgeValue } from '@/lib/staff-api'
 import { roomStatusTone, ticketStatusTone } from '@/lib/status-colors'
 import { StatusCircle, StatusPill } from '@/components/status-pill'
+import { StayBadge } from '@/components/stay-badge'
 import { LanguageToggle } from '@/components/language-toggle'
 import { TextSizeToggle } from '@/components/text-size-toggle'
 import type { MaintenanceTicket, RoomTask } from '@/lib/types'
@@ -20,6 +21,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
   const { t } = useLocale()
   const [rooms, setRooms] = useState<RoomTask[]>([])
   const [tickets, setTickets] = useState<MaintenanceTicket[]>([])
+  const [stayBadges, setStayBadges] = useState<Map<string, StayBadgeValue>>(new Map())
   const [error, setError] = useState<string | null>(null)
 
   const showRooms = staff?.profile.department === 'housekeeping' || staff?.profile.role === 'admin'
@@ -40,6 +42,16 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
         if (!active) return
         setRooms(roomRows)
         setTickets(ticketRows.filter((ticket) => ticket.status !== 'risolto'))
+        // Best-effort only -- a failure here is a missing badge, not a
+        // reason to hide the whole room list, so it's outside the main
+        // try/catch's error path entirely.
+        if (showRooms) {
+          listTodayStayBadges(supabase, propertyId)
+            .then((badges) => { if (active) setStayBadges(badges) })
+            .catch(() => {})
+        } else {
+          setStayBadges(new Map())
+        }
       } catch {
         if (active) setError(t('home.loadError'))
       }
@@ -97,8 +109,9 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
                 className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left"
               >
                 <StatusCircle label={room.room_number} tone={roomStatusTone(room.status)} />
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                   <StatusPill label={t(`status.${room.status}` as const)} tone={roomStatusTone(room.status)} />
+                  {stayBadges.has(room.room_number) ? <StayBadge value={stayBadges.get(room.room_number)!} /> : null}
                 </div>
                 <ChevronRight size={18} className="shrink-0 text-muted" />
               </button>

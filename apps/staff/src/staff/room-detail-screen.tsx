@@ -3,9 +3,10 @@ import { ArrowLeft, Check } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
-import { claimRoomTask, completeRoomTask, getRoomTask, listChecklistItemsForTemplate, toggleRoomTaskChecklistItem, updateRoomTaskNote } from '@/lib/staff-api'
+import { claimRoomTask, completeRoomTask, getRoomTask, listChecklistItemsForTemplate, listTodayStayBadges, toggleRoomTaskChecklistItem, updateRoomTaskNote, type StayBadge as StayBadgeValue } from '@/lib/staff-api'
 import { roomStatusTone } from '@/lib/status-colors'
 import { StatusControl, type StatusOption } from '@/components/status-control'
+import { StayBadge } from '@/components/stay-badge'
 import { AttachmentsSection } from '@/components/attachments-section'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/field'
@@ -21,12 +22,19 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [stayBadge, setStayBadge] = useState<StayBadgeValue | null>(null)
 
   async function load() {
     const row = await getRoomTask(supabase, roomTaskId)
     setTask(row)
     setNote(row.note)
     setItems(row.checklist_template_id ? await listChecklistItemsForTemplate(supabase, row.property_id, row.checklist_template_id) : [])
+    // Best-effort, same reasoning as home-screen.tsx's own fetch: a
+    // failure here is a missing badge, not a reason to fail the whole
+    // room detail load.
+    listTodayStayBadges(supabase, row.property_id)
+      .then((badges) => setStayBadge(badges.get(row.room_number) ?? null))
+      .catch(() => {})
   }
 
   useEffect(() => {
@@ -96,6 +104,7 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
           <ArrowLeft size={18} />
         </button>
         <h1 className="text-lg font-extrabold text-foreground">{task.room_number}</h1>
+        {stayBadge ? <StayBadge value={stayBadge} /> : null}
       </div>
 
       {error ? <p className="mx-5 mt-3 text-sm font-semibold text-bad-ink">{error}</p> : null}

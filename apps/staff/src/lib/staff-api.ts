@@ -65,6 +65,42 @@ export async function listTodayRoomTasks(client: SupabaseClient, propertyId: str
   return data as RoomTask[]
 }
 
+export type StayBadge = 'departure' | 'staying'
+
+// housekeeping_staff_today_stays() is a narrow, purpose-built RPC, not a
+// straight RLS bridge onto rooms/stays: those carry guest_last_name/
+// guest_pin and other guest-identity fields a cleaning/maintenance round
+// has no reason to see. It returns only room_number + the two timestamps
+// needed to tell "leaving today" from "still here" -- classified into one
+// badge per room here, not server-side, so a same-day back-to-back
+// turnover (one stay ending today, another starting today, same room)
+// prefers 'departure': that's the one that actually changes today's
+// cleaning round, same reasoning apps/web's own "genera da oggi" shortcut
+// (listTodayCheckouts) has for surfacing checkouts first.
+export async function listTodayStayBadges(client: SupabaseClient, propertyId: string): Promise<Map<string, StayBadge>> {
+  const now = new Date()
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+
+  const { data, error } = await client.rpc('housekeeping_staff_today_stays', {
+    p_property_id: propertyId,
+    p_start: start.toISOString(),
+    p_end: end.toISOString(),
+  })
+  if (error) throw error
+
+  const badges = new Map<string, StayBadge>()
+  for (const row of (data ?? []) as { room_number: string; check_in_at: string; check_out_at: string }[]) {
+    const checkOut = new Date(row.check_out_at)
+    const isDeparture = checkOut >= start && checkOut < end
+    if (isDeparture || !badges.has(row.room_number)) {
+      badges.set(row.room_number, isDeparture ? 'departure' : 'staying')
+    }
+  }
+  return badges
+}
+
 export async function getRoomTask(client: SupabaseClient, id: string): Promise<RoomTask> {
   const { data, error } = await client.from('housekeeping_room_tasks').select('*').eq('id', id).single()
   if (error) throw error

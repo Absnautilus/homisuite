@@ -389,7 +389,7 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
         items={[
           { value: 'email', label: 'Invito email' },
           { value: 'credentials', label: 'Credenziali' },
-          { value: 'pin', label: 'App Staff (PIN)' },
+          { value: 'pin', label: 'Accesso con PIN' },
         ]}
         value={mode}
         onValueChange={(next) => { setMode(next as typeof mode); setError(null) }}
@@ -417,7 +417,7 @@ function CreateProfileModal({ open, propertyId, roles, jobTitles, onClose, onCre
         </>
       )}
       {mode === 'pin' ? (
-        <p className="form-hint">Username e PIN per accedere all'app Staff (Cameriera/Facchino) -- nessun accesso a Homisuite né a Mansione/Ruolo, che riguardano solo i profili Homisuite.</p>
+        <p className="form-hint">Un accesso con username e PIN, pensato per chi ha poca familiarità con la tecnologia -- housekeeping e manutenzione lo usano oggi per l'app Staff; reception resta disponibile per usi futuri. Nessun accesso a Homisuite né a Mansione/Ruolo, che riguardano solo i profili Homisuite.</p>
       ) : (
         <>
           <Field label="Accesso Homisuite" htmlFor="create-role"><Select id="create-role" name="role" value={roleId} onChange={setRoleId}><option value="" disabled>Seleziona ruolo</option>{roles.map((role) => <option key={role.id} value={role.id}>{roleLabel(role.slug, role.displayName)}</option>)}</Select></Field>
