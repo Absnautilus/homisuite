@@ -1,3 +1,4 @@
+import { Publication } from './Directory'
 import { useEffect, useState } from 'react'
 import { Button, Checkbox, PageHeader } from '@homisuite/ui'
 import { supabase } from '../lib/supabase'
@@ -10,7 +11,17 @@ const sections = {
 }
 type Module = keyof typeof sections
 type Draft = Record<string, string>
-export function ProfilePanel({ id, name, modules }: { id: string; name: string; modules: Module[] }) {
+export function ProfilePanel({
+  manager,
+  id,
+  name,
+  modules,
+}: {
+  manager: boolean
+  id: string
+  name: string
+  modules: Module[]
+}) {
   const [fields, set] = useState<Draft | null>(null)
   const [error, E] = useState(false)
   const [busy, B] = useState(false)
@@ -54,6 +65,7 @@ export function ProfilePanel({ id, name, modules }: { id: string; name: string; 
       </label>
     )
   }
+  const draft: Draft = { ...Object.fromEntries(modules.map((k) => [k, 'yes'])), ...fields }
   return (
     <>
       <PageHeader
@@ -65,7 +77,7 @@ export function ProfilePanel({ id, name, modules }: { id: string; name: string; 
           e.preventDefault()
           B(true)
           E(false)
-          const { error } = await supabase.from('partner_profile_drafts').upsert({ partner_id: id, fields })
+          const { error } = await supabase.from('partner_profile_drafts').upsert({ partner_id: id, fields: draft })
           B(false)
           E(!!error)
           S(!error)
@@ -114,6 +126,7 @@ export function ProfilePanel({ id, name, modules }: { id: string; name: string; 
           {saved && <p role="status">Bozza salvata</p>}
         </fieldset>
       </form>
+      {manager && <Publication name={name} id={id} fields={draft} />}
     </>
   )
 }

@@ -1,0 +1,207 @@
+import { useEffect, useState } from 'react'
+import { Button, Modal, PageHeader } from '@homisuite/ui'
+import { supabase } from '../lib/supabase'
+
+const roles = { operator: 'Operatività', accounts: 'Operatività e contabilità', manager: 'Responsabile' }
+type Member = { member: string; display_name: string; capability: keyof typeof roles; active: boolean; me: boolean }
+const modules = { dining: 'Ristoranti', experiences: 'Experiences', specials: 'Specials', transfers: 'Transfer' }
+type Entry = {
+  booking: string
+  module: keyof typeof modules
+  day: string | null
+  hotel: string
+  amount: number | null
+  reference: string | null
+  paid_at: string | null
+}
+const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
+export function Administration({ team }: { team: boolean }) {
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [members, setMembers] = useState<Member[]>([])
+  const [version, refresh] = useState(0)
+  const [hotel, H] = useState(''),
+    [month, M] = useState(''),
+    [status, S] = useState('')
+  const [selected, select] = useState<Entry | null>(null)
+  const [loading, L] = useState(true),
+    [busy, B] = useState(false),
+    [error, E] = useState('')
+  useEffect(() => {
+    let live = true
+    L(true)
+    void supabase.rpc(team ? 'partner_team' : 'partner_statement').then(({ data, error }) => {
+      if (!live) return
+      L(false)
+      if (error) {
+        E('Caricamento non riuscito.')
+        return
+      }
+      if (team) setMembers(data ?? [])
+      else setEntries(data ?? [])
+    })
+    return () => {
+      live = false
+    }
+  }, [team, version])
+  async function apply(rpc: string, args: Record<string, unknown>) {
+    B(true)
+    E('')
+    const { error } = await supabase.rpc(rpc, args)
+    B(false)
+    if (error) {
+      E('Modifica non salvata. Controlla i permessi e aggiorna la pagina.')
+      return
+    }
+    select(null)
+    refresh((n) => n + 1)
+  }
+  const list = entries.filter(
+    (e) =>
+      (!hotel || e.hotel === hotel) &&
+      (!month || e.day?.startsWith(month)) &&
+      (!status || (status === 'paid' ? e.paid_at : !e.paid_at)),
+  )
+  const sum = (paid: boolean) =>
+    euro.format(
+      list.filter((e) => !!e.paid_at === paid).reduce((n, e) => n + Math.round((e.amount ?? 0) * 100), 0) / 100,
+    )
+  if (loading) return <p role="status">Caricamento…</p>
+  return (
+    <>
+      {error && !selected && <p role="alert">{error}</p>}
+      {team ? (
+        <>
+          <PageHeader
+            title="Collaboratori"
+            description="Gli hotel gestiscono inviti e accessi. La contabilità può registrare saldi esterni. I responsabili possono anche assegnare ruoli e pubblicare il profilo."
+          />
+          <section className="partner-card">
+            {members.map((m) => (
+              <div className="hub-filters" key={m.member}>
+                <strong>
+                  {m.display_name}
+                  {m.me ? ' · Tu' : !m.active ? ' · Disattivato' : ''}
+                </strong>
+                <select
+                  aria-label={'Ruolo di ' + m.display_name}
+                  disabled={busy || m.me || !m.active}
+                  value={m.capability}
+                  onChange={(e) => {
+                    const role = e.target.value as keyof typeof roles
+                    if (window.confirm('Assegnare il ruolo «' + roles[role] + '» a ' + m.display_name + '?'))
+                      void apply('partner_set_capability', { p_member: m.member, p_capability: role })
+                  }}
+                >
+                  {Object.entries(roles).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </section>
+        </>
+      ) : (
+        <>
+          <PageHeader
+            title="Rendiconto commissioni"
+            description="Stime sugli accordi attuali per servizi completati e presenze registrate. I saldi registrati mantengono l’importo originale. Gli importi non calcolabili sono esclusi dai totali."
+          />
+          <div className="hub-filters">
+            <select aria-label="Struttura" value={hotel} onChange={(e) => H(e.target.value)}>
+              <option value="">Tutti gli hotel</option>
+              {[...new Set(entries.map((e) => e.hotel))].map((h) => (
+                <option key={h}>{h}</option>
+              ))}
+            </select>
+            <input aria-label="Mese del servizio" type="month" value={month} onChange={(e) => M(e.target.value)} />
+            <select aria-label="Saldo" value={status} onChange={(e) => S(e.target.value)}>
+              <option value="">Tutti i saldi</option>
+              <option value="due">Aperti</option>
+              <option value="paid">Saldati</option>
+            </select>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                M('')
+                S('')
+                H('')
+              }}
+            >
+              Azzera
+            </Button>
+          </div>
+          <div className="hub-metrics">
+            <article className="partner-card">
+              Da saldare<strong>{sum(false)}</strong>
+            </article>
+            <article className="partner-card">
+              Saldato<strong>{sum(true)}</strong>
+            </article>
+          </div>
+          <section className="partner-card">
+            <h2>Movimenti · {list.length}</h2>
+            {list.map((e) => (
+              <div className="hub-agreement" key={e.module + e.booking}>
+                <span>
+                  {e.hotel} · {modules[e.module]} · {e.day?.split('-').reverse().join('/') ?? 'Data assente'}
+                  <br />
+                  <small>{e.booking.slice(0, 8)}</small>
+                </span>
+                <strong>{e.amount == null ? 'Importo non disponibile' : euro.format(e.amount)}</strong>
+                {e.paid_at ? (
+                  <span>
+                    Saldo del {new Date(e.paid_at).toLocaleDateString('it-IT')} · {e.reference}
+                  </span>
+                ) : (
+                  <Button disabled={!e.amount || e.amount < 0} variant="secondary" onClick={() => select(e)}>
+                    Registra saldo
+                  </Button>
+                )}
+              </div>
+            ))}
+          </section>
+          {selected && (
+            <Modal
+              open
+              title="Registra saldo esterno"
+              onClose={() => {
+                if (!busy) {
+                  select(null)
+                  E('')
+                }
+              }}
+            >
+              <p>
+                {selected.hotel} · {euro.format(selected.amount ?? 0)}
+              </p>
+              <p>Confermi un pagamento già avvenuto. Non verrà inviato denaro. La registrazione è definitiva.</p>
+              <form
+                className="partner-card"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void apply('partner_record_receipt', {
+                    p_module: selected.module,
+                    p_booking: selected.booking,
+                    p_expected: selected.amount,
+                    p_reference: new FormData(e.currentTarget).get('ref'),
+                  })
+                }}
+              >
+                <label className="partner-field">
+                  Riferimento contabile
+                  <input required name="ref" maxLength={120} pattern=".*\S.*" />
+                </label>
+                {error && <p role="alert">{error}</p>}
+                <Button type="submit" disabled={busy}>
+                  Conferma registrazione
+                </Button>
+              </form>
+            </Modal>
+          )}
+        </>
+      )}
+    </>
+  )
+}

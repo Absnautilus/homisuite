@@ -1,3 +1,5 @@
+import { Users, ReceiptText } from 'lucide-react'
+import { Administration } from './Administration'
 import { FleetPanel, type Vehicle } from './FleetPanel'
 import { Truck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -25,6 +27,8 @@ import { SettingsPanel } from './SettingsPanel'
 import { ServicesPanel, type Service, type RequestRow } from './ServicesPanel'
 
 type MainTab =
+  | 'team'
+  | 'statement'
   | 'profile'
   | 'hub'
   | 'agreements'
@@ -37,6 +41,7 @@ type MainTab =
   | 'impostazioni'
 
 export function Dashboard() {
+  const [role, setRole] = useState('operator')
   const [servicePartnerId, setServicePartnerId] = useState<string | null>(null)
   const [businessName, setBusinessName] = useState<string | null>(null)
   const [catalog, setCatalog] = useState<Service[]>([])
@@ -67,13 +72,16 @@ export function Dashboard() {
       setBusinessName(partner.businessName)
       setKind(partner.kind)
       setCapacity(partner.capacity)
+      const capability = await supabase.rpc('partner_capability', { p_partner: partner.servicePartnerId })
+      setRole(capability.data === 'manager' || capability.data === 'accounts' ? capability.data : 'operator')
       if (partner.kind === 'taxi_company') {
         const [transferList, driverList] = await Promise.all([listMyTransfers(), listMyDrivers()])
         setTransfers(transferList)
         setDrivers(driverList)
         const fleet = await supabase.from('partner_vehicles').select('id,label,seats,active').order('label')
         setFleetReady(!fleet.error)
-        if (fleet.error && !['PGRST205','42P01'].includes(fleet.error.code)) setError('Flotta non disponibile. Riprova più tardi.')
+        if (fleet.error && !['PGRST205', '42P01'].includes(fleet.error.code))
+          setError('Flotta non disponibile. Riprova più tardi.')
         setVehicles(fleet.data ?? [])
       }
       {
@@ -170,6 +178,8 @@ export function Dashboard() {
       .filter((m) => catalog.some((c) => c.module === m))
       .map((value) => ({ value, label: value === 'experiences' ? 'Esperienze' : 'Specials' })),
     { value: 'agreements', label: 'Hotel e commissioni' },
+    ...(role === 'manager' ? [{ value: 'team', label: 'Collaboratori' }] : []),
+    ...(role !== 'operator' ? [{ value: 'statement', label: 'Rendiconto' }] : []),
     { value: 'profile', label: 'Profilo' },
     { value: 'impostazioni', label: 'Impostazioni' },
   ]
@@ -184,6 +194,8 @@ export function Dashboard() {
     specials: Gift,
     agreements: Hotel,
     profile: Store,
+    team: Users,
+    statement: ReceiptText,
     impostazioni: Settings,
   }
   const current = tabItems.some((x) => x.value === tab) ? tab : tabItems[0]?.value
@@ -223,8 +235,11 @@ export function Dashboard() {
 
         {!loaded ? (
           <p className="muted">Caricamento…</p>
+        ) : current === 'team' || current === 'statement' ? (
+          <Administration key={current} team={current === 'team'} />
         ) : current === 'profile' && servicePartnerId ? (
           <ProfilePanel
+            manager={role === 'manager'}
             key={servicePartnerId}
             id={servicePartnerId}
             name={businessName ?? ''}

@@ -42,7 +42,10 @@ test('shows the login form when signed out', async ({ page }) => {
 test('organization admin logs in, switches property, and logs out', async ({ page }) => {
   const consoleErrors: string[] = []
   page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text())
+    if (message.type() === 'error') {
+      const url = message.location().url
+      consoleErrors.push(message.text() + (url.startsWith('http') ? ' ' + new URL(url).pathname : ''))
+    }
   })
 
   await login(page, ORG_ADMIN_EMAIL)
@@ -246,7 +249,7 @@ test('organization admin manages Core rooms and stays independently of Housekeep
   await extendDialog.getByRole('button', { name: 'Salva' }).click()
   await expect(stayRow.getByText(/\b20\/\d{2}\/\d{4}/)).toBeVisible()
 
-  await stayRow.getByRole('button', { name: 'Annulla', exact: true }).click()
+  await stayRow.getByRole('button', { name: 'Annulla soggiorno di CoreUpdated', exact: true }).click()
   await page.getByRole('button', { name: 'Annulla soggiorno' }).click()
   await expect(page.getByText(`Camera ${roomNumber} · CoreUpdated`)).toHaveCount(0)
 })

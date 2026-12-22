@@ -102,3 +102,57 @@ test('taxi account can handle linked experiences and transfers together', async 
   await page.getByRole('button', { name: 'Salva bozza' }).click()
   await expect(page.getByText('Bozza salvata')).toBeVisible()
 })
+
+test('manager can preview a listing and record a balance without sending money', async ({ page }) => {
+  let paid = false
+  await page.route('**/rest/v1/**', async (route) => {
+    const key = new URL(route.request().url()).pathname.split('/').pop()!
+    if (key === 'partner_record_receipt') paid = true
+    const fixtures: Record<string, unknown> = {
+      service_partner_users: [
+        { service_partner_id: 'p', service_partners: { name: 'Laguna Mobility', kind: 'taxi_company' } },
+      ],
+      partner_capability: 'manager',
+      partner_profile_drafts: [{ fields: { transfer: 'yes', description: 'Servizio aeroportuale', transfer0: '4' } }],
+      partner_team: [
+        { member: '1', display_name: 'Anna Rossi', capability: 'manager', active: true, me: true },
+        { member: '2', display_name: 'Andrea Riva', capability: 'accounts', active: true, me: false },
+      ],
+      partner_statement: [
+        {
+          module: 'transfers',
+          booking: '11223344',
+          hotel: 'Hotel Laguna',
+          day: '2030-01-21',
+          amount: 15,
+          paid_at: paid ? '2030-01-23' : null,
+          reference: paid ? 'R-12' : null,
+        },
+        {
+          module: 'experiences',
+          booking: '11992244',
+          hotel: 'Palazzo delle Arti',
+          day: '2030-01-20',
+          amount: 28,
+          paid_at: '2030-01-22',
+          reference: 'R-11',
+        },
+      ],
+    }
+    await route.fulfill({ json: fixtures[key] ?? [] })
+  })
+  await page.goto('/e2e/hub.html', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('tab', { name: 'Collaboratori' }).click()
+  await expect(page.getByLabel('Ruolo di Anna Rossi')).toBeDisabled()
+  await expect(page.getByLabel('Ruolo di Andrea Riva')).toBeEnabled()
+  await page.getByRole('tab', { name: 'Rendiconto' }).click()
+  await expect(page.getByText('Movimenti · 2')).toBeVisible()
+  await page.getByRole('button', { name: 'Registra saldo' }).click()
+  await page.getByLabel('Riferimento contabile').fill('R-12')
+  await page.getByRole('button', { name: 'Conferma registrazione' }).click()
+  await expect(page.getByText(/R-12/)).toBeVisible()
+  await page.getByRole('tab', { name: 'Profilo' }).click()
+  await page.getByRole('button', { name: 'Anteprima pubblica' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Servizio aeroportuale')
+  await expect(page.getByRole('dialog')).not.toContainText('Numero di mezzi')
+})
