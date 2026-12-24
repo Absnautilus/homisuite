@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import { useLayoutEffect, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 
 interface FullscreenableCardProps extends Omit<ComponentPropsWithoutRef<'section'>, 'className'> {
@@ -7,6 +7,10 @@ interface FullscreenableCardProps extends Omit<ComponentPropsWithoutRef<'section
   // Named for the aria-label only ("Espandi Ordini a schermo intero") --
   // the card's own heading stays wherever it already is in `children`.
   label: string
+}
+
+function storageKey(label: string) {
+  return `shell-card-fullscreen:${window.location.pathname}:${label}`
 }
 
 // Drop-in replacement for <section className="shell-card">: same card,
@@ -21,28 +25,49 @@ export function FullscreenableCard({ children, className, label, style, ...rest 
   // Where the card already sits (viewport-relative) the moment it expands --
   // whatever a page renders above it (a ModuleNav bar, a page title) stays
   // exactly where it is instead of being covered: the card grows downward
-  // from its own current top, never upward over page content. Captured in
-  // the click handler itself, while the card is still in normal flow, not
-  // in an effect (which would run after the fixed positioning already applied).
+  // from its own current top, never upward over page content. Captured
+  // while the card is still in normal flow, not in an effect that runs
+  // after the fixed positioning already applied.
   const sectionRef = useRef<HTMLElement>(null)
   const [fullscreenTop, setFullscreenTop] = useState(16)
 
+  // Several pages swap this card's own tab via a `hidden` attribute (no
+  // remount) but others swap it via an actual route or conditional render
+  // (a real remount, which would otherwise reset the plain useState above).
+  // Restoring from sessionStorage here, before paint, re-expands the card
+  // on remount with no visible flash: the card still mounts in normal flow
+  // for this one layout pass, so its real pre-fullscreen position is there
+  // to capture, same as a fresh click would do.
+  useLayoutEffect(() => {
+    if (sessionStorage.getItem(storageKey(label)) !== '1' || !sectionRef.current) return
+    setFullscreenTop(Math.max(16, sectionRef.current.getBoundingClientRect().top))
+    setFullscreen(true)
+    // Only on mount -- `label` identifies this card for its whole lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     if (!fullscreen) return
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setFullscreen(false) }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setFullscreenState(false) }
     document.addEventListener('keydown', onKeyDown)
     document.body.classList.add('shell-card-fullscreen-open')
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       document.body.classList.remove('shell-card-fullscreen-open')
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullscreen])
 
-  function toggleFullscreen() {
-    if (!fullscreen && sectionRef.current) {
+  function setFullscreenState(next: boolean) {
+    if (next && sectionRef.current) {
       setFullscreenTop(Math.max(16, sectionRef.current.getBoundingClientRect().top))
     }
-    setFullscreen((value) => !value)
+    setFullscreen(next)
+    sessionStorage.setItem(storageKey(label), next ? '1' : '0')
+  }
+
+  function toggleFullscreen() {
+    setFullscreenState(!fullscreen)
   }
 
   return (
