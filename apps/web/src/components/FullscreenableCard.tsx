@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { Maximize2, Minimize2 } from 'lucide-react'
 
 interface FullscreenableCardProps {
@@ -13,9 +12,10 @@ interface FullscreenableCardProps {
 // Drop-in replacement for <section className="shell-card">: same card,
 // plus a desktop-only expand/collapse icon (hidden on narrow viewports via
 // .shell-card-fullscreen-toggle's own media query -- a touch screen has no
-// use for "more room", it's already full-width). Fullscreen is positioning,
-// not a route or a portal: the card stays exactly where it is in the tree,
-// just promoted to position:fixed so it visually covers the sidebar too.
+// use for "more room", it's already full-width). Not a true fullscreen:
+// the sidebar stays visible and reachable -- this only gives a dense
+// table/grid room to show itself whole without its own scrollbar, bounded
+// to the content area (see .shell-card-fullscreen's own comment).
 export function FullscreenableCard({ children, className, label }: FullscreenableCardProps) {
   const [fullscreen, setFullscreen] = useState(false)
 
@@ -30,29 +30,18 @@ export function FullscreenableCard({ children, className, label }: Fullscreenabl
     }
   }, [fullscreen])
 
-  const toggle = (
-    <button
-      type="button"
-      className="shell-card-fullscreen-toggle"
-      title={fullscreen ? 'Riduci' : 'Schermo intero'}
-      aria-label={fullscreen ? `Riduci ${label}` : `Espandi ${label} a schermo intero`}
-      onClick={() => setFullscreen((value) => !value)}
-    >
-      {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-    </button>
-  )
-
-  const card = (
+  return (
     <section className={`shell-card${fullscreen ? ' shell-card-fullscreen' : ''}${className ? ` ${className}` : ''}`}>
-      {toggle}
+      <button
+        type="button"
+        className="shell-card-fullscreen-toggle"
+        title={fullscreen ? 'Riduci' : 'Schermo intero'}
+        aria-label={fullscreen ? `Riduci ${label}` : `Espandi ${label} a schermo intero`}
+        onClick={() => setFullscreen((value) => !value)}
+      >
+        {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+      </button>
       {children}
     </section>
   )
-
-  // Portaled to <body> while open, same reason Modal does it (see its own
-  // comment): .shell-content sits inside .app-shell's isolated stacking
-  // context, so no z-index on a descendant can ever paint above .sidebar
-  // (z-index 30, a *sibling* of .shell-content in that same context) --
-  // only escaping the context entirely does.
-  return fullscreen ? createPortal(card, document.body) : card
 }
