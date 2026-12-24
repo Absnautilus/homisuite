@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
-import { Button, useUndo } from '@homisuite/ui'
+import { Button, Tabs, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
-import { createServicePartnerUserCredentials, setServicePartnerUserActive } from '../dining/api'
+import { createServicePartnerUserCredentials, inviteServicePartnerUser, setServicePartnerUserActive } from '../dining/api'
 import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS } from '../dining/types'
 import type { CommissionBasis, CommissionType, ServicePartnerUser } from '../dining/types'
 import {
@@ -17,7 +17,8 @@ interface PartnerTabProps {
   canManage: boolean
 }
 
-const EMPTY_USER_FORM = { fullName: '', email: '', password: '' }
+const EMPTY_CREDENTIALS_FORM = { fullName: '', email: '', password: '' }
+const EMPTY_INVITE_FORM = { fullName: '', email: '' }
 
 // Moved here from the old Transfer-only SettingsTab (see Partner's own
 // header comment): a hotel can have several taxi companies active at once
@@ -35,9 +36,12 @@ export function PartnerTab({ hotelId, canManage }: PartnerTabProps) {
   const [addingExistingId, setAddingExistingId] = useState('')
   const [addingCompany, setAddingCompany] = useState(false)
   const [creatingUserFor, setCreatingUserFor] = useState<string | null>(null)
-  const [userForm, setUserForm] = useState(EMPTY_USER_FORM)
+  const [userCreateMode, setUserCreateMode] = useState<'credentials' | 'email'>('credentials')
+  const [credentialsForm, setCredentialsForm] = useState(EMPTY_CREDENTIALS_FORM)
+  const [inviteForm, setInviteForm] = useState(EMPTY_INVITE_FORM)
   const [userCreating, setUserCreating] = useState(false)
   const [userError, setUserError] = useState<string | null>(null)
+  const [inviteSentFor, setInviteSentFor] = useState<string | null>(null)
   const pushUndo = useUndo()
 
   const load = useCallback(async () => {
@@ -144,15 +148,38 @@ export function PartnerTab({ hotelId, canManage }: PartnerTabProps) {
     setActive((prev) => prev?.map((c) => (c.id === companyId ? { ...c, terms: { ...c.terms, ...patch } } : c)) ?? null)
   }
 
-  async function submitNewUser(event: FormEvent<HTMLFormElement>, companyId: string) {
+  function openCreateUserForm(companyId: string) {
+    setCreatingUserFor(companyId)
+    setUserCreateMode('credentials')
+    setCredentialsForm(EMPTY_CREDENTIALS_FORM)
+    setInviteForm(EMPTY_INVITE_FORM)
+    setUserError(null)
+    setInviteSentFor(null)
+  }
+
+  async function submitCredentials(event: FormEvent<HTMLFormElement>, companyId: string) {
     event.preventDefault()
     setUserCreating(true)
     setUserError(null)
     try {
-      await createServicePartnerUserCredentials(supabase, companyId, userForm.fullName.trim(), userForm.email.trim(), userForm.password)
+      await createServicePartnerUserCredentials(supabase, companyId, credentialsForm.fullName.trim(), credentialsForm.email.trim(), credentialsForm.password)
       setCreatingUserFor(null)
-      setUserForm(EMPTY_USER_FORM)
       await load()
+    } catch (cause) {
+      setUserError(readableTransfersError(cause))
+    } finally {
+      setUserCreating(false)
+    }
+  }
+
+  async function submitInvite(event: FormEvent<HTMLFormElement>, companyId: string) {
+    event.preventDefault()
+    setUserCreating(true)
+    setUserError(null)
+    try {
+      await inviteServicePartnerUser(supabase, companyId, inviteForm.fullName.trim(), inviteForm.email.trim())
+      setInviteSentFor(companyId)
+      setInviteForm(EMPTY_INVITE_FORM)
     } catch (cause) {
       setUserError(readableTransfersError(cause))
     } finally {
@@ -279,18 +306,42 @@ export function PartnerTab({ hotelId, canManage }: PartnerTabProps) {
 
               {canManage ? (
                 creatingUserFor === company.id ? (
-                  <form onSubmit={(e) => void submitNewUser(e, company.id)} style={{ display: 'grid', gap: 8 }}>
-                    <input required autoComplete="off" placeholder="Nome e cognome" value={userForm.fullName} onChange={(e) => setUserForm((f) => ({ ...f, fullName: e.target.value }))} />
-                    <input required type="email" autoComplete="off" placeholder="Email" value={userForm.email} onChange={(e) => setUserForm((f) => ({ ...f, email: e.target.value }))} />
-                    <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={userForm.password} onChange={(e) => setUserForm((f) => ({ ...f, password: e.target.value }))} />
-                    {userError ? <p className="form-error" role="alert">{userError}</p> : null}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Button type="submit" disabled={userCreating}>{userCreating ? 'Creazione…' : 'Crea account'}</Button>
-                      <Button type="button" variant="ghost" onClick={() => setCreatingUserFor(null)}>Annulla</Button>
-                    </div>
-                  </form>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <Tabs
+                      aria-label="Modalità di creazione account"
+                      items={[
+                        { value: 'credentials', label: 'Credenziali' },
+                        { value: 'email', label: 'Invito email' },
+                      ]}
+                      value={userCreateMode}
+                      onValueChange={(next) => { setUserCreateMode(next as typeof userCreateMode); setUserError(null) }}
+                    />
+                    {userCreateMode === 'credentials' ? (
+                      <form onSubmit={(e) => void submitCredentials(e, company.id)} style={{ display: 'grid', gap: 8 }}>
+                        <input required autoComplete="off" placeholder="Nome e cognome" value={credentialsForm.fullName} onChange={(e) => setCredentialsForm((f) => ({ ...f, fullName: e.target.value }))} />
+                        <input required type="email" autoComplete="off" placeholder="Email" value={credentialsForm.email} onChange={(e) => setCredentialsForm((f) => ({ ...f, email: e.target.value }))} />
+                        <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={credentialsForm.password} onChange={(e) => setCredentialsForm((f) => ({ ...f, password: e.target.value }))} />
+                        {userError ? <p className="form-error" role="alert">{userError}</p> : null}
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <Button type="submit" disabled={userCreating}>{userCreating ? 'Creazione…' : 'Crea account'}</Button>
+                          <Button type="button" variant="ghost" onClick={() => setCreatingUserFor(null)}>Annulla</Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <form onSubmit={(e) => void submitInvite(e, company.id)} style={{ display: 'grid', gap: 8 }}>
+                        <input required autoComplete="off" placeholder="Nome e cognome" value={inviteForm.fullName} onChange={(e) => setInviteForm((f) => ({ ...f, fullName: e.target.value }))} />
+                        <input required type="email" autoComplete="off" placeholder="Email" value={inviteForm.email} onChange={(e) => setInviteForm((f) => ({ ...f, email: e.target.value }))} />
+                        {userError ? <p className="form-error" role="alert">{userError}</p> : null}
+                        {inviteSentFor === company.id ? <p className="dining-visibility-note" style={{ marginBottom: 0 }}>Invito inviato.</p> : null}
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <Button type="submit" disabled={userCreating || !inviteForm.fullName.trim() || !inviteForm.email.trim()}>{userCreating ? 'Invio…' : 'Invia invito'}</Button>
+                          <Button type="button" variant="ghost" onClick={() => setCreatingUserFor(null)}>Annulla</Button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 ) : (
-                  <Button variant="secondary" onClick={() => { setCreatingUserFor(company.id); setUserForm(EMPTY_USER_FORM); setUserError(null) }}>+ Crea account</Button>
+                  <Button variant="secondary" onClick={() => openCreateUserForm(company.id)}>+ Crea account</Button>
                 )
               ) : null}
             </div>
