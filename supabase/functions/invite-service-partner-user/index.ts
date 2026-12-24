@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.116.0'
+import { escapeHtml, sendTransactionalEmail } from '../_shared/resendEmail.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -81,16 +82,43 @@ Deno.serve(async (request: Request) => {
     // left unset, the invite still works, it just lands on whatever "Site
     // URL" the Supabase project has configured (apps/web's, today).
     const partnerAppUrl = Deno.env.get('PARTNER_APP_URL')
-    const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: fullName },
-      ...(partnerAppUrl ? { redirectTo: `${partnerAppUrl}/reimposta-password` } : {}),
+
+    // generateLink (type 'invite') does the exact same thing
+    // inviteUserByEmail did -- creates the auth user, returns a one-time
+    // link -- but, unlike inviteUserByEmail, never sends an email itself.
+    // Supabase's own built-in mailer has a very low send quota (meant for
+    // local development), which is what made this flow fail generically
+    // once that quota was hit; sending the email ourselves via Resend below
+    // is the fix.
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'invite',
+      email,
+      options: {
+        data: { full_name: fullName },
+        ...(partnerAppUrl ? { redirectTo: `${partnerAppUrl}/reimposta-password` } : {}),
+      },
     })
-    if (inviteError || !invited.user) {
-      const duplicate = /already|registered|exists/i.test(inviteError?.message ?? '')
+    if (linkError || !linkData.user || !linkData.properties?.action_link) {
+      const duplicate = /already|registered|exists/i.test(linkError?.message ?? '')
       return json({ error: duplicate ? 'account_already_exists' : 'invite_failed' }, duplicate ? 409 : 400)
     }
 
-    const authUserId = invited.user.id
+    const authUserId = linkData.user.id
+
+    const emailFrom = Deno.env.get('EMAIL_FROM')
+    if (!emailFrom) {
+      await admin.auth.admin.deleteUser(authUserId)
+      return json({ error: 'server_not_configured' }, 500)
+    }
+
+    try {
+      const message = buildInviteEmail(fullName, linkData.properties.action_link)
+      await sendTransactionalEmail({ from: emailFrom, to: email, subject: message.subject, text: message.text, html: message.html })
+    } catch (emailError) {
+      console.error('invite-service-partner-user: email send failed', emailError instanceof Error ? emailError.message : emailError)
+      await admin.auth.admin.deleteUser(authUserId)
+      return json({ error: 'invite_failed' }, 400)
+    }
 
     const { data: partnerUser, error: partnerUserError } = await caller
       .from('service_partner_users')
@@ -117,6 +145,28 @@ function readUuid(value: unknown): string | null {
 
 function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254
+}
+
+function buildInviteEmail(fullName: string, actionLink: string): { subject: string; text: string; html: string } {
+  const safeName = escapeHtml(fullName)
+  const subject = 'Sei stato invitato su Homisuite Partner'
+  const text = [
+    `Ciao ${fullName},`,
+    '',
+    'sei stato invitato ad accedere a Homisuite Partner per gestire le prenotazioni della tua attività.',
+    '',
+    'Imposta la tua password da questo link:',
+    actionLink,
+    '',
+    'Se non ti aspettavi questo invito, puoi ignorare questa email.',
+  ].join('\n')
+  const html = [
+    `<p>Ciao ${safeName},</p>`,
+    '<p>sei stato invitato ad accedere a <strong>Homisuite Partner</strong> per gestire le prenotazioni della tua attività.</p>',
+    `<p><a href="${actionLink}">Imposta la tua password</a></p>`,
+    '<p>Se non ti aspettavi questo invito, puoi ignorare questa email.</p>',
+  ].join('\n')
+  return { subject, text, html }
 }
 
 function json(body: unknown, status: number): Response {
