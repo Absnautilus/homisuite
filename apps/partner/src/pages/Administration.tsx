@@ -1,6 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Button, Modal, PageHeader } from '@homisuite/ui'
 import { supabase } from '../lib/supabase'
+import { InviteTeamMemberError, inviteTeamMember } from '../api'
+
+const inviteErrors: Record<string, string> = {
+  account_already_exists: 'Esiste già un account con questa email.',
+  invalid_input: 'Controlla nome ed email inseriti.',
+  forbidden: 'Non hai i permessi per invitare un nuovo collaboratore.',
+  partner_not_found: 'Attività non trovata. Aggiorna la pagina e riprova.',
+  server_not_configured: 'Invio email non disponibile al momento. Riprova più tardi.',
+}
+function readableInviteError(error: unknown): string {
+  const code = error instanceof InviteTeamMemberError ? error.code : null
+  return (code && inviteErrors[code]) || 'Invito non riuscito. Riprova tra poco.'
+}
 
 const roles = { operator: 'Operatività', accounts: 'Operatività e contabilità', manager: 'Responsabile' }
 type Member = { member: string; display_name: string; capability: keyof typeof roles; active: boolean; me: boolean }
@@ -15,10 +28,16 @@ type Entry = {
   paid_at: string | null
 }
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
-export function Administration({ team }: { team: boolean }) {
+export function Administration({ team, servicePartnerId }: { team: boolean; servicePartnerId: string | null }) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [members, setMembers] = useState<Member[]>([])
   const [version, refresh] = useState(0)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteName, setInviteName] = useState('')
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteError, setInviteError] = useState('')
+  const [inviteSentFor, setInviteSentFor] = useState<string | null>(null)
   const [hotel, H] = useState(''),
     [month, M] = useState(''),
     [status, S] = useState('')
@@ -64,6 +83,23 @@ export function Administration({ team }: { team: boolean }) {
       live = false
     }
   }, [team, version])
+  async function submitInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!servicePartnerId) return
+    setInviteBusy(true)
+    setInviteError('')
+    try {
+      await inviteTeamMember(servicePartnerId, inviteName.trim(), inviteEmail.trim())
+      setInviteSentFor(inviteEmail.trim())
+      setInviteName('')
+      setInviteEmail('')
+      refresh((n) => n + 1)
+    } catch (cause) {
+      setInviteError(readableInviteError(cause))
+    } finally {
+      setInviteBusy(false)
+    }
+  }
   async function apply(rpc: string, args: Record<string, unknown>) {
     B(true)
     E('')
@@ -94,8 +130,52 @@ export function Administration({ team }: { team: boolean }) {
         <>
           <PageHeader
             title="Collaboratori"
-            description="Gli hotel gestiscono inviti e accessi. La contabilità può registrare saldi esterni. I responsabili possono anche assegnare ruoli e pubblicare il profilo."
+            description="Un responsabile può invitare nuovi collaboratori e assegnare ruoli. La contabilità può registrare saldi esterni. I responsabili possono anche pubblicare il profilo."
           />
+          <section className="partner-card">
+            <div className="hub-filters">
+              <strong>Invita un collaboratore</strong>
+              <Button
+                variant="secondary"
+                disabled={!servicePartnerId}
+                onClick={() => {
+                  setInviteOpen(true)
+                  setInviteError('')
+                  setInviteSentFor(null)
+                }}
+              >
+                + Invita
+              </Button>
+            </div>
+          </section>
+          {inviteOpen && (
+            <Modal
+              open
+              title="Invita un collaboratore"
+              onClose={() => {
+                if (!inviteBusy) setInviteOpen(false)
+              }}
+            >
+              {inviteSentFor ? (
+                <p role="status">Invito inviato a {inviteSentFor}.</p>
+              ) : (
+                <form className="partner-card" onSubmit={(e) => { void submitInvite(e) }}>
+                  <label className="partner-field">
+                    Nome e cognome
+                    <input required value={inviteName} onChange={(e) => setInviteName(e.target.value)} maxLength={120} />
+                  </label>
+                  <label className="partner-field">
+                    Email
+                    <input required type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+                  </label>
+                  {inviteError && <p role="alert">{inviteError}</p>}
+                  <Button type="submit" disabled={inviteBusy}>
+                    {inviteBusy ? 'Invio…' : 'Invia invito'}
+                  </Button>
+                </form>
+              )}
+            </Modal>
+          )}
           <section className="partner-card">
             {members.map((m) => (
               <div className="hub-filters" key={m.member}>

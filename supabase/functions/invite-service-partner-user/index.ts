@@ -26,6 +26,17 @@ type InviteBody = {
 // blocked an experiences/transfers-only staff member from inviting their
 // own partner's users even though service_partners_manage's RLS already
 // covers them.
+//
+// Two different callers can reach this now: hotel staff (unchanged, the
+// permission check below) AND, since
+// 20261224170000_partner_self_service_invite.sql, the partner's own
+// manager inviting a teammate (a driver, say) straight from apps/partner --
+// checked second, only once the staff check fails, since it's the rarer
+// path. Either way the insert further down still runs as the caller, so
+// it's that migration's new RLS policy (not this check) that is the real
+// authority over who can actually create the row; this is only the early,
+// friendlier rejection plus "don't even try generateLink for a forbidden
+// caller".
 function permissionForPartnerKind(kind: string): string {
   if (kind === 'restaurant') return 'dining.manage'
   if (kind === 'experience_operator') return 'experiences.manage'
@@ -73,10 +84,15 @@ Deno.serve(async (request: Request) => {
       .maybeSingle()
     if (partnerError || !partner) return json({ error: 'partner_not_found' }, 404)
 
-    const { data: canManage, error: permissionError } = await caller.rpc('has_permission_anywhere', {
+    const { data: canManageAsStaff } = await caller.rpc('has_permission_anywhere', {
       p_permission_slug: permissionForPartnerKind((partner as { kind: string }).kind),
     })
-    if (permissionError || !canManage) return json({ error: 'forbidden' }, 403)
+    let authorized = Boolean(canManageAsStaff)
+    if (!authorized) {
+      const { data: capability } = await caller.rpc('partner_capability', { p_partner: servicePartnerId })
+      authorized = capability === 'manager'
+    }
+    if (!authorized) return json({ error: 'forbidden' }, 403)
 
     // PARTNER_APP_URL is a secret set once apps/partner has a real domain --
     // left unset, the invite still works, it just lands on whatever "Site
@@ -127,6 +143,7 @@ Deno.serve(async (request: Request) => {
       .single()
 
     if (partnerUserError || !partnerUser) {
+      console.error('invite-service-partner-user: partner user creation failed', partnerUserError)
       await admin.auth.admin.deleteUser(authUserId)
       return json({ error: 'partner_user_creation_failed' }, 400)
     }

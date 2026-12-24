@@ -302,6 +302,30 @@ export async function setDriverActive(driverId: string, active: boolean): Promis
 // Same reasoning as subscribeToReservations: no hotel_id filter, RLS
 // (transfers_partner_read) is what actually scopes this to the caller's
 // own taxi company.
+// Mirrors apps/web's own InvitePartnerUserError/inviteServicePartnerUser
+// (modules/dining/api.ts) exactly, duplicated rather than imported --
+// apps/partner doesn't depend on apps/web. Same edge function, now
+// authorizing either caller (see its own updated check): a manager here
+// invites straight into their own service_partner_id, no hotel step.
+export class InviteTeamMemberError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'invite_failed')
+  }
+}
+
+export async function inviteTeamMember(servicePartnerId: string, fullName: string, email: string): Promise<void> {
+  const { error } = await supabase.functions.invoke('invite-service-partner-user', { body: { servicePartnerId, fullName, email } })
+  if (error) {
+    let code: string | null = null
+    const context = (error as { context?: unknown }).context
+    if (context instanceof Response) {
+      const payload = await context.json().catch(() => null) as { error?: unknown } | null
+      code = typeof payload?.error === 'string' ? payload.error : null
+    }
+    throw new InviteTeamMemberError(code)
+  }
+}
+
 export function subscribeToTransfers(onChange: () => void) {
   const channel = supabase
     .channel(`partner-transfers-${crypto.randomUUID()}`)
