@@ -86,7 +86,9 @@ export function FullscreenableCard({ children, className, label, style, ...rest 
       >
         {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
       </button>
-      {children}
+      <div className={fullscreen ? 'shell-card-fullscreen-body' : undefined}>
+        {children}
+      </div>
     </section>
   )
 }

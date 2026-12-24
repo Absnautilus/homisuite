@@ -65,11 +65,17 @@
    only a fallback: FullscreenableCard sets it inline to the card's own
    pre-fullscreen position so the card grows down from where it already
    sits (a page's ModuleNav/title above it stays visible), never covering
-   whatever a page renders above the card. */
+   whatever a page renders above the card. No overflow here, on purpose:
+   setting overflow-y makes overflow-x computed as auto too (CSS overflow
+   spec), which would clip the toggle button poking out -13px to the right
+   of this same box -- invisible/unclickable the moment the card expands.
+   Scrolling instead happens on .shell-card-fullscreen-body below, a plain
+   sibling of the toggle that the card's own overflow can't reach. */
 .shell-card-fullscreen {
   position: fixed; top: 16px; bottom: 16px; left: 252px; right: 16px; z-index: 5;
-  max-height: none; overflow-y: auto;
+  max-height: none;
 }
+.shell-card-fullscreen-body { height: 100%; overflow-y: auto; }
 body.shell-card-fullscreen-open { overflow: hidden; }
 
 @media (min-width: 900px) {
