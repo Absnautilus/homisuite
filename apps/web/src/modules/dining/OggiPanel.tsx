@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Clock3, History, Inbox } from 'lucide-react'
 import { Button, useUndo } from '@homisuite/ui'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { supabase } from '../../core/client'
 import { updateReservation } from './api'
 import type { ConfirmationStatus, ReservationRequest, Restaurant } from './types'
@@ -157,7 +158,7 @@ export function OggiPanel({ reservations, restaurants, timezone, canManage, onOp
         </div>
       </section>
 
-      <section className="shell-card" data-tour="dining-today">
+      <FullscreenableCard label="Programma di oggi" data-tour="dining-today">
         <div className="section-heading split" style={{ padding: '16px 20px 0' }}>
           <div><h2>Programma di oggi</h2></div>
         </div>
@@ -202,7 +203,7 @@ export function OggiPanel({ reservations, restaurants, timezone, canManage, onOp
           </table>
           {todayReservations.length === 0 ? <p className="muted" style={{ padding: '20px' }}>Nessuna prenotazione per oggi.</p> : null}
         </div>
-      </section>
+      </FullscreenableCard>
     </div>
   )
 }

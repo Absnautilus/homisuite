@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Checkbox, Modal } from '@homisuite/ui'
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
@@ -227,7 +228,7 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
         <div className="hk-stat tone-slate"><span className="n">{stats.dnd}</span><span className="l">Non disturbare</span></div>
       </div>
 
-      <div className="shell-card">
+      <FullscreenableCard label="Camere di oggi">
         <div className="dining-grid-toolbar">
           <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Camere di oggi</h2>
           {canManage && pendingCheckouts.length > 0 ? (
@@ -385,7 +386,7 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
             </table>
           </div>
         )}
-      </div>
+      </FullscreenableCard>
 
       {taskModal ? (
         <RoomTaskModal

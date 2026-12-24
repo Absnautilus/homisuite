@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal } from '@homisuite/ui'
 import { ArrowDown, ArrowUp, Mail, Pencil, Phone, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
@@ -132,7 +133,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
             <div className="hk-stat tone-amber"><span className="n">{lowStockCount}</span><span className="l">Sotto scorta</span></div>
             <div className="hk-stat"><span className="n">{items.length}</span><span className="l">Articoli totali</span></div>
           </div>
-          <div className="shell-card">
+          <FullscreenableCard label="Articoli e scorte">
             <div className="dining-grid-toolbar">
               <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Articoli e scorte</h2>
               {canManage ? <Button variant="secondary" onClick={() => setItemModal('new')}><Plus size={15} /> Nuovo articolo</Button> : null}
@@ -169,12 +170,12 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                 </table>
               </div>
             )}
-          </div>
+          </FullscreenableCard>
         </>
       ) : null}
 
       {subtab === 'ordini' ? (
-        <div className="shell-card">
+        <FullscreenableCard label="Ordini">
           <div className="dining-grid-toolbar">
             <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Ordini</h2>
             {canManage ? <Button variant="primary" onClick={() => setOrderModal('new')}><Plus size={15} /> Nuovo ordine</Button> : null}
@@ -236,11 +237,11 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
               </table>
             </div>
           )}
-        </div>
+        </FullscreenableCard>
       ) : null}
 
       {subtab === 'anagrafica' ? (
-        <div className="shell-card">
+        <FullscreenableCard label="Fornitori">
           <div className="dining-grid-toolbar">
             <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Fornitori</h2>
             {canManage ? <Button variant="secondary" onClick={() => setSupplierModal('new')}><Plus size={15} /> Nuovo fornitore</Button> : null}
@@ -275,7 +276,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
               </table>
             </div>
           )}
-        </div>
+        </FullscreenableCard>
       ) : null}
 
       {subtab === 'categorie' ? (
@@ -586,7 +587,7 @@ function CategoriesPanel({ propertyId, canManage, categories, confirm, onChanged
   }
 
   return (
-    <div className="shell-card">
+    <FullscreenableCard label="Categorie articoli">
       <div className="dining-grid-toolbar">
         <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Categorie articoli</h2>
         {canManage ? <Button variant="secondary" onClick={() => setCategoryModal('new')}><Plus size={15} /> Nuova categoria</Button> : null}
@@ -628,7 +629,7 @@ function CategoriesPanel({ propertyId, canManage, categories, confirm, onChanged
           onSaved={() => { setCategoryModal(null); onChanged() }}
         />
       ) : null}
-    </div>
+    </FullscreenableCard>
   )
 }
 

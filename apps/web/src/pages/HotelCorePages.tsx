@@ -6,6 +6,7 @@ import { BedDouble, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Mail, Penci
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
+import { FullscreenableCard } from '../components/FullscreenableCard'
 import { PageState } from '../components/PageState'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
@@ -163,7 +164,7 @@ function CoreOperaImport({ hotelId, rooms, timezone, onImported }: { hotelId: st
   }
 
   return (
-    <section className="shell-card">
+    <FullscreenableCard label="Importa soggiorni da Opera">
       <div
         className="section-heading split"
         style={{ cursor: 'pointer' }}
@@ -220,7 +221,7 @@ function CoreOperaImport({ hotelId, rooms, timezone, onImported }: { hotelId: st
           {error ? <p className="form-error" role="alert">{error}</p> : null}
         </div>
       ) : null}
-    </section>
+    </FullscreenableCard>
   )
 }
 
@@ -317,7 +318,7 @@ export function CoreRoomsPage() {
       {accessError ? <PageState kind="error" title="Impossibile accedere a Struttura e Team." description={accessError} /> : null}
       {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
       {hotelId ? (
-        <section className="shell-card">
+        <FullscreenableCard label="Camere">
           <div className="section-heading split">
             <div><h2>Camere</h2><p>Inventario condiviso, indipendente dai moduli attivi.</p></div>
           </div>
@@ -341,7 +342,7 @@ export function CoreRoomsPage() {
               </div>
             ))}
           </div>
-        </section>
+        </FullscreenableCard>
       ) : null}
       {confirmDialog}
     </div>
@@ -620,7 +621,7 @@ export function CoreStaysPage() {
               </form>
             </section>
           ) : null}
-          <section className="shell-card">
+          <FullscreenableCard label="Soggiorni attivi">
             <div className="section-heading split"><div><h2>Soggiorni attivi</h2></div></div>
             <div className="settings-list">
               {stays.length === 0 ? <PageState kind="empty" title="Nessun soggiorno attivo." /> : null}
@@ -659,7 +660,7 @@ export function CoreStaysPage() {
                 </div>
               ))}
             </div>
-          </section>
+          </FullscreenableCard>
         </>
       ) : null}
       <Modal

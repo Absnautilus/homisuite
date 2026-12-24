@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import type { CoreRole, HousekeepingDepartment, JobTitle, MemberPermissionStatus, ModuleEntitlement, TeamMember } from '@homisuite/core-sdk'
 import { Button, Modal, ModuleNav, Tabs, useRememberedState, useUndo } from '@homisuite/ui'
 import { Boxes, BriefcaseBusiness, Building2, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { FullscreenableCard } from '../components/FullscreenableCard'
 import { GuestLinkRow } from '../components/GuestLinkRow'
 import { PageState } from '../components/PageState'
 import { PasswordField } from '../components/PasswordField'
@@ -256,7 +257,7 @@ export function TeamPage() {
 
       {error ? <div className="shell-alert error" role="alert">{error}<button type="button" onClick={() => void loadTeam()}>Riprova</button></div> : null}
 
-      <section className="shell-card" data-tour="team-table">
+      <FullscreenableCard label="Persone" data-tour="team-table">
         <div className="section-heading split">
           <div><h2>Persone</h2><p>Il team collegato a {propertyName}.</p></div>
           <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -283,7 +284,7 @@ export function TeamPage() {
           ))}
         </div>
         {!loading && team.members.length === 0 ? <PageState kind="empty" icon={Users} title="Nessuna persona collegata a questa struttura." /> : null}
-      </section>
+      </FullscreenableCard>
 
       <section className="shell-card" data-tour="team-jobs">
         <div className="section-heading split">

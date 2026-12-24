@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { ChevronDown, ExternalLink, Search } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { HOME_MODULE_LABEL, type HomeModuleSlug, type HomeServiceItem } from '../homeAggregation'
 
@@ -32,7 +33,7 @@ export function ServicesTable({ items }: { items: HomeServiceItem[] }) {
   }, [items, typeFilter, statusFilter, search])
 
   return (
-    <div className="shell-card home-svc-card">
+    <FullscreenableCard label="Servizi di oggi" className="home-svc-card">
       <div className="home-svc-head">
         <h2>Servizi di oggi</h2>
         <span className="count">{visible.length} servizi</span>
@@ -109,6 +110,6 @@ export function ServicesTable({ items }: { items: HomeServiceItem[] }) {
         </table>
         {visible.length === 0 ? <p className="home-svc-empty">Nessun servizio corrisponde ai filtri selezionati.</p> : null}
       </div>
-    </div>
+    </FullscreenableCard>
   )
 }

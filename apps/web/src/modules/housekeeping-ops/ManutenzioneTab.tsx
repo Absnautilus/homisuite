@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal } from '@homisuite/ui'
 import { Check, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
@@ -125,7 +126,7 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
         <div className="hk-stat tone-green"><span className="n">{stats.risoltiOggi}</span><span className="l">Risolti oggi</span></div>
       </div>
 
-      <div className="shell-card">
+      <FullscreenableCard label="Ticket di manutenzione">
         <div className="dining-grid-toolbar">
           <h2 style={{ margin: 0, fontSize: 15, flex: 1 }}>Ticket di manutenzione</h2>
           {canManage ? (
@@ -230,7 +231,7 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
             </table>
           </div>
         )}
-      </div>
+      </FullscreenableCard>
 
       {ticketModal ? (
         <MaintenanceTicketModal

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Plus } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
@@ -107,7 +108,7 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
       {!loading && routes.length === 0 ? (
         <p className="muted dining-empty-hint">Crea prima una tratta nella scheda "Tratte".</p>
       ) : (
-        <section className="shell-card">
+        <FullscreenableCard label="Richieste">
           {rowError ? <div className="shell-alert error" role="alert" style={{ margin: '16px 20px 0' }}>{rowError}</div> : null}
           <div className="dining-grid-wrap">
             <table className="dining-dense">
@@ -146,7 +147,7 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
             </table>
             {!loading && requests.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessuna richiesta ricevuta.</p> : null}
           </div>
-        </section>
+        </FullscreenableCard>
       )}
       <RejectModal
         request={rejecting}

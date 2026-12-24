@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, useUndo, ExperienceChoices, QuoteSummary, experienceQuote, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Check, Plus, Search } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import {
@@ -163,7 +164,7 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
       {!loading && experiences.length === 0 ? (
         <p className="muted dining-empty-hint">Crea prima un'esperienza nella scheda "Esperienze".</p>
       ) : (
-        <section className="shell-card">
+        <FullscreenableCard label="Prenotazioni">
           <div className="dining-grid-toolbar">
             <div className="dining-search-box">
               <Search size={15} />
@@ -249,7 +250,7 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
             </table>
             {visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessuna prenotazione trovata.</p> : null}
           </div>
-        </section>
+        </FullscreenableCard>
       )}
       <CreateReservationModal
         open={createOpen}

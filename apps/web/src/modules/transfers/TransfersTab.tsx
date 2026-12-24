@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, DatePicker, Modal, TimePicker, useUndo } from '@homisuite/ui'
 import { Check, Pencil, Search } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import {
@@ -118,7 +119,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
         <p>Tutti i transfer confermati, dalla conferma del taxi fino al completamento della corsa.</p>
       </div>
       {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
-      <section className="shell-card">
+      <FullscreenableCard label="Transfer">
         <div className="dining-grid-toolbar">
           <div className="dining-search-box">
             <Search size={15} />
@@ -194,7 +195,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
           </table>
           {!loading && visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessun transfer trovato.</p> : null}
         </div>
-      </section>
+      </FullscreenableCard>
       <EditModal transfer={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load() }} />
     </>
   )

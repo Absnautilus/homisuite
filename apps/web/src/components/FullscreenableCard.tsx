@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 
-interface FullscreenableCardProps {
+interface FullscreenableCardProps extends Omit<ComponentPropsWithoutRef<'section'>, 'className'> {
   children: ReactNode
   className?: string
   // Named for the aria-label only ("Espandi Ordini a schermo intero") --
@@ -16,7 +16,7 @@ interface FullscreenableCardProps {
 // the sidebar stays visible and reachable -- this only gives a dense
 // table/grid room to show itself whole without its own scrollbar, bounded
 // to the content area (see .shell-card-fullscreen's own comment).
-export function FullscreenableCard({ children, className, label }: FullscreenableCardProps) {
+export function FullscreenableCard({ children, className, label, ...rest }: FullscreenableCardProps) {
   const [fullscreen, setFullscreen] = useState(false)
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export function FullscreenableCard({ children, className, label }: Fullscreenabl
   }, [fullscreen])
 
   return (
-    <section className={`shell-card${fullscreen ? ' shell-card-fullscreen' : ''}${className ? ` ${className}` : ''}`}>
+    <section {...rest} className={`shell-card${fullscreen ? ' shell-card-fullscreen' : ''}${className ? ` ${className}` : ''}`}>
       <button
         type="button"
         className="shell-card-fullscreen-toggle"
