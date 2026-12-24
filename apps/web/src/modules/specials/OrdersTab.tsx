@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Check, Plus, Search } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { claimOrder, createOrder, listOrders, listSpecials, setOrderCompleted, subscribeToOrders, updateOrderPricing, type CreateOrderInput } from './api'
@@ -146,7 +147,7 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
       {!loading && specials.length === 0 ? (
         <p className="muted dining-empty-hint">Crea prima un prodotto nella scheda "Prodotti".</p>
       ) : (
-        <section className="shell-card">
+        <FullscreenableCard label="Ordini">
           <div className="dining-grid-toolbar">
             <div className="dining-search-box">
               <Search size={15} />
@@ -227,7 +228,7 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
             </table>
             {visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessun ordine trovato.</p> : null}
           </div>
-        </section>
+        </FullscreenableCard>
       )}
       <CreateOrderModal
         open={createOpen}

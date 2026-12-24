@@ -35,7 +35,33 @@
    the hover lift -- these are static content panels (Team/Settings/Dining
    sections), not clickable tiles, but they should still read as part of
    the same surface language instead of looking flatter by comparison. */
-.shell-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 1px 2px rgba(22, 24, 43, 0.04), 0 8px 20px -14px rgba(22, 24, 43, 0.16); }
+.shell-card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 1px 2px rgba(22, 24, 43, 0.04), 0 8px 20px -14px rgba(22, 24, 43, 0.16); }
+
+/* Desktop-only (see the media query below): a touch screen is already
+   full-width, "more room" has nothing to offer it. Floats over whatever
+   the card's own header renders, so FullscreenableCard needs no change to
+   each page's existing heading markup. */
+.shell-card-fullscreen-toggle {
+  display: none;
+  position: absolute; top: 12px; right: 12px; z-index: 2;
+  width: 30px; height: 30px; align-items: center; justify-content: center;
+  border: none; border-radius: var(--r-sm); background: transparent; color: var(--muted);
+}
+.shell-card-fullscreen-toggle:hover { background: var(--accent-soft); color: var(--accent-text); }
+
+/* position:fixed, not a portal -- the card stays exactly where it is in
+   the tree, just promoted to cover the viewport (sidebar included) while
+   open. z-index 60: above the update-banner toast (50), below any modal
+   or slide-over (300) so either still layers correctly on top of it. */
+.shell-card-fullscreen {
+  position: fixed; inset: 16px; z-index: 60;
+  max-height: none; overflow-y: auto;
+}
+body.shell-card-fullscreen-open { overflow: hidden; }
+
+@media (min-width: 900px) {
+  .shell-card-fullscreen-toggle { display: inline-flex; }
+}
 .primary-action, .secondary-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border-radius: var(--r-sm); font-weight: 700; }
 .primary-action { border: 0; background: var(--accent); color: var(--accent-ink); }
 .secondary-action { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); }
