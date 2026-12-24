@@ -61,7 +61,11 @@
    padding-left (see styles.css), repeated here rather than introducing a
    shared variable for one value. z-index 5 only has to clear this same
    stacking context's other content (.page-content is already z-index 1),
-   not the sidebar (30) -- no portal needed for that reason. */
+   not the sidebar (30) -- no portal needed for that reason. `top` here is
+   only a fallback: FullscreenableCard sets it inline to the card's own
+   pre-fullscreen position so the card grows down from where it already
+   sits (a page's ModuleNav/title above it stays visible), never covering
+   whatever a page renders above the card. */
 .shell-card-fullscreen {
   position: fixed; top: 16px; bottom: 16px; left: 252px; right: 16px; z-index: 5;
   max-height: none; overflow-y: auto;
