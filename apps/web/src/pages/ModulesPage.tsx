@@ -48,7 +48,6 @@ export const MODULE_CATALOG: Record<string, { title: string; description: string
     description: 'Attività prenotabili con slot e capienza, gestite dalla struttura o da un operatore esterno.',
     icon: Compass,
     path: '/experiences',
-    settingsPath: '/experiences?tab=impostazioni',
   },
   specials: {
     title: 'Specials',
