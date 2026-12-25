@@ -120,6 +120,25 @@ export interface ResetTeamMemberPasswordInput {
   newPassword: string
 }
 
+// An operatore (staff.homisuite.com) account's own row, read straight off
+// staff_profiles -- deliberately not folded into TeamMember, which is
+// built entirely around `memberships` (an operatore has none, see
+// CreateOperatorStaffAccountInput's own comment).
+export interface OperatorStaffProfile {
+  id: string
+  name: string
+  loginUsername: string
+  department: HousekeepingDepartment
+  active: boolean
+  onDuty: boolean
+  lastSeenAt: string | null
+}
+
+export interface ResetOperatorStaffPinInput {
+  staffProfileId: string
+  newPin: string
+}
+
 export interface GrantHousekeepingAccessInput {
   membershipId: string
 }

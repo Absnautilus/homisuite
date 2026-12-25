@@ -572,6 +572,22 @@ export interface Database {
         Args: { p_membership_id: string }
         Returns: boolean
       }
+      list_operator_staff_profiles: {
+        Args: { p_property_id: string }
+        Returns: {
+          id: string
+          name: string
+          login_username: string | null
+          department: string
+          active: boolean
+          on_duty: boolean
+          last_seen_at: string | null
+        }[]
+      }
+      set_operator_staff_active: {
+        Args: { p_staff_profile_id: string; p_active: boolean }
+        Returns: boolean
+      }
       member_permission_status: {
         Args: { p_membership_id: string; p_permission_slug: string }
         Returns: { granted_by_role: boolean; granted_by_override: boolean }[]

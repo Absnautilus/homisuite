@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import type { CoreRole, HousekeepingDepartment, JobTitle, MemberPermissionStatus, ModuleEntitlement, TeamMember } from '@homisuite/core-sdk'
+import type { CoreRole, HousekeepingDepartment, JobTitle, MemberPermissionStatus, ModuleEntitlement, OperatorStaffProfile, TeamMember } from '@homisuite/core-sdk'
 import { Button, Modal, ModuleNav, Tabs, useRememberedState, useUndo } from '@homisuite/ui'
 import { Boxes, BriefcaseBusiness, Building2, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { FullscreenableCard } from '../components/FullscreenableCard'
@@ -22,8 +22,8 @@ const suggestedJobs = [
   'Sales Manager', 'Rooms Division Manager',
 ]
 
-type TeamState = { members: TeamMember[]; roles: CoreRole[]; jobTitles: JobTitle[]; canManage: boolean }
-const emptyTeam: TeamState = { members: [], roles: [], jobTitles: [], canManage: false }
+type TeamState = { members: TeamMember[]; roles: CoreRole[]; jobTitles: JobTitle[]; canManage: boolean; operatorProfiles: OperatorStaffProfile[] }
+const emptyTeam: TeamState = { members: [], roles: [], jobTitles: [], canManage: false, operatorProfiles: [] }
 
 const UNASSIGNED_JOB_LABEL = 'Da assegnare'
 
@@ -42,6 +42,8 @@ export function TeamPage() {
   // (re)loaded team.members/team.jobTitles.
   const [editingId, setEditingId] = useRememberedState<string | null>('team.editingMemberId', null)
   const [resettingPasswordId, setResettingPasswordId] = useRememberedState<string | null>('team.resettingPasswordMemberId', null)
+  const [resettingOperatorPinId, setResettingOperatorPinId] = useRememberedState<string | null>('team.resettingOperatorPinId', null)
+  const [togglingOperatorId, setTogglingOperatorId] = useState<string | null>(null)
   const [jobEditorKey, setJobEditorKey] = useRememberedState<string | null>('team.jobEditorKey', null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
@@ -54,10 +56,12 @@ export function TeamPage() {
 
   const editing = team.members.find((member) => member.membership.id === editingId) ?? null
   const resettingPassword = team.members.find((member) => member.membership.id === resettingPasswordId) ?? null
+  const resettingOperatorPin = team.operatorProfiles.find((profile) => profile.id === resettingOperatorPinId) ?? null
   const jobEditor = jobEditorKey === 'new' ? 'new' : team.jobTitles.find((job) => job.id === jobEditorKey) ?? null
   const modulesFor = team.members.find((member) => member.membership.id === modulesForId) ?? null
   function setEditing(member: TeamMember | null) { setEditingId(member?.membership.id ?? null) }
   function setResettingPassword(member: TeamMember | null) { setResettingPasswordId(member?.membership.id ?? null) }
+  function setResettingOperatorPin(profile: OperatorStaffProfile | null) { setResettingOperatorPinId(profile?.id ?? null) }
   function setJobEditor(job: JobTitle | 'new' | null) { setJobEditorKey(job === 'new' ? 'new' : job?.id ?? null) }
   function setModulesFor(member: TeamMember | null) { setModulesForId(member?.membership.id ?? null) }
 
@@ -104,6 +108,39 @@ export function TeamPage() {
     }
   }
 
+  // Mirrors onToggleAccess above, for an operatore (PIN) account instead
+  // of a membership: optimistic flip, undo via the same toggle run in
+  // reverse. These accounts have no `memberships` row at all (see
+  // OperatorStaffProfile's own comment), so they're tracked in
+  // team.operatorProfiles rather than team.members.
+  async function onToggleOperatorActive(profile: OperatorStaffProfile) {
+    if (togglingOperatorId === profile.id) return
+    const next = !profile.active
+    setTogglingOperatorId(profile.id)
+    setTeam((current) => ({
+      ...current,
+      operatorProfiles: current.operatorProfiles.map((p) => (p.id === profile.id ? { ...p, active: next } : p)),
+    }))
+    try {
+      await core.setOperatorStaffActive(profile.id, next)
+      pushUndo({
+        message: `${profile.name} ${next ? 'riattivato' : 'sospeso'}.`,
+        undo: async () => {
+          await core.setOperatorStaffActive(profile.id, profile.active)
+          await loadTeam({ silent: true })
+        },
+      })
+    } catch (cause) {
+      setTeam((current) => ({
+        ...current,
+        operatorProfiles: current.operatorProfiles.map((p) => (p.id === profile.id ? { ...p, active: profile.active } : p)),
+      }))
+      setError(readableError(cause))
+    } finally {
+      setTogglingOperatorId(null)
+    }
+  }
+
   async function onRemoveMember(member: TeamMember) {
     const ok = await confirm({
       title: `Rimuovere ${member.profile.fullName}?`,
@@ -140,11 +177,12 @@ export function TeamPage() {
     if (!options?.silent) setLoading(true)
     setError(null)
     try {
-      const [members, roles, jobTitles, canManage] = await Promise.all([
+      const [members, roles, jobTitles, canManage, operatorProfiles] = await Promise.all([
         core.getTeamMembers(property.id), core.getPropertyRoles(), core.getJobTitles(property.id),
         hasPermission('core.staff.manage'),
+        core.listOperatorStaffProfiles(property.id),
       ])
-      setTeam({ members, roles, jobTitles, canManage })
+      setTeam({ members, roles, jobTitles, canManage, operatorProfiles })
     } catch (cause) { setError(readableError(cause)) }
     finally { if (!options?.silent) setLoading(false) }
   }, [property, hasPermission])
@@ -236,6 +274,29 @@ export function TeamPage() {
     )
   }
 
+  function renderOperatorRow(profile: OperatorStaffProfile) {
+    return (
+      <div className="team-row" role="row" key={profile.id}>
+        <span className="team-person" role="cell"><span className="mini-avatar">{initials(profile.name)}</span><strong>{profile.name}</strong></span>
+        <span role="cell" data-label="Username"><small className="muted">{profile.loginUsername}</small></span>
+        <span role="cell" className="team-job-cell" data-label="Reparto">{STAFF_PIN_DEPARTMENTS.find((option) => option.value === profile.department)?.label ?? profile.department}</span>
+        <span role="cell" className="team-status-cell" data-label="Stato">
+          <Switch
+            checked={profile.active}
+            onChange={() => onToggleOperatorActive(profile)}
+            disabled={togglingOperatorId === profile.id}
+            aria-label={`Stato account operatore di ${profile.name}`}
+          />
+        </span>
+        <span role="cell" className="team-row-actions">
+          <button className="row-action" type="button" onClick={() => setResettingOperatorPin(profile)} aria-label={`Reimposta PIN operatore di ${profile.name}`} title="Reimposta PIN">
+            <KeyRound size={15} />
+          </button>
+        </span>
+      </div>
+    )
+  }
+
   return (
     <div className="page-stack team-page">
       <ModuleNav propertyName={propertyName} moduleName="Struttura e Team" items={nav.items} value={nav.value} onValueChange={nav.onValueChange} ariaLabel="Struttura e Team" />
@@ -286,6 +347,26 @@ export function TeamPage() {
         {!loading && team.members.length === 0 ? <PageState kind="empty" icon={Users} title="Nessuna persona collegata a questa struttura." /> : null}
       </FullscreenableCard>
 
+      {team.canManage ? (
+        <FullscreenableCard label="Accessi operatore" data-tour="team-operator-table">
+          <div className="section-heading split">
+            <div><h2>Accessi operatore</h2><p>Account con username e PIN per l'app Staff (staff.homisuite.com) di {propertyName}.</p></div>
+            <span className="status-chip">{team.operatorProfiles.length} account</span>
+          </div>
+          <div className="team-table" role="table" aria-label="Accessi operatore">
+            <div className="team-row team-row-head" role="row">
+              <span role="columnheader">Persona</span>
+              <span role="columnheader">Username</span>
+              <span role="columnheader">Reparto</span>
+              <span role="columnheader">Stato</span>
+              <span role="columnheader" aria-hidden="true" />
+            </div>
+            {team.operatorProfiles.map(renderOperatorRow)}
+          </div>
+          {team.operatorProfiles.length === 0 ? <PageState kind="empty" icon={KeyRound} title="Nessun account operatore per questa struttura." /> : null}
+        </FullscreenableCard>
+      ) : null}
+
       <section className="shell-card" data-tour="team-jobs">
         <div className="section-heading split">
           <div><h2>Mansioni della struttura</h2><p>Attiva solo quelle utili o creane di specifiche per l’hotel.</p></div>
@@ -303,6 +384,7 @@ export function TeamPage() {
       <CreateProfileModal open={createOpen} propertyId={property?.id ?? ''} roles={assignableRoles} jobTitles={team.jobTitles.filter((job) => job.active)} onClose={() => setCreateOpen(false)} onCreated={() => loadTeam({ silent: true })} />
       <EditMemberModal member={editing} roles={assignableRoles} jobTitles={team.jobTitles.filter((job) => job.active)} currentProfileId={runtime.profile?.id ?? ''} propertyId={property?.id ?? ''} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await loadTeam({ silent: true }) }} />
       <ResetPasswordModal member={resettingPassword} onClose={() => setResettingPassword(null)} />
+      <ResetOperatorPinModal profile={resettingOperatorPin} onClose={() => setResettingOperatorPin(null)} />
       <JobModal job={jobEditor} propertyId={property?.id ?? ''} onClose={() => setJobEditor(null)} onSaved={async () => { setJobEditor(null); await loadTeam({ silent: true }) }} />
       <ModulesModal member={modulesFor} propertyId={property?.id ?? ''} entitlements={runtime.entitlements} onClose={() => { setModulesFor(null); void loadTeam({ silent: true }) }} />
       <PropertyModal open={propertyOpen} onClose={() => setPropertyOpen(false)} onSaved={async () => { setPropertyOpen(false); await runtime.refresh() }} />
@@ -456,6 +538,38 @@ function ResetPasswordModal({ member, onClose }: { member: TeamMember | null; on
     {member ? <form className="modal-form" id="reset-password-form" onSubmit={submit}>
       <Field label="Nuova password"><PasswordField name="password" required minLength={8} maxLength={72} autoComplete="new-password" /></Field>
       <Field label="Conferma nuova password"><PasswordField name="passwordConfirm" required minLength={8} maxLength={72} autoComplete="new-password" /></Field>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+    </form> : null}
+  </Modal>
+}
+
+// The operatore (PIN) counterpart to ResetPasswordModal above -- exactly
+// 6 digits, not an 8-72 char password, since that's the only format the
+// Staff app's own login screen accepts (see reset-operator-staff-pin's
+// own header comment).
+function ResetOperatorPinModal({ profile, onClose }: { profile: OperatorStaffProfile | null; onClose: () => void }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  useEffect(() => { if (profile) { setSaving(false); setError(null); setDone(null) } }, [profile])
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!profile) return
+    const pin = String(new FormData(event.currentTarget).get('pin'))
+    if (!/^\d{6}$/.test(pin)) { setError('Il PIN deve avere esattamente 6 cifre.'); return }
+    setSaving(true); setError(null)
+    try {
+      await core.resetOperatorStaffPin({ staffProfileId: profile.id, newPin: pin })
+      setDone(pin)
+    } catch (cause) { setError(readableError(cause)); setSaving(false) }
+  }
+  if (done) {
+    return <Modal open={Boolean(profile)} title="PIN reimpostato" description="Comunica il nuovo PIN alla persona: non verrà mostrato di nuovo." onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Chiudi</Button>}>
+      <div className="modal-form"><Field label="Nuovo PIN"><input readOnly value={done} onFocus={(event) => event.currentTarget.select()} /></Field></div>
+    </Modal>
+  }
+  return <Modal open={Boolean(profile)} title={profile ? `Reimposta PIN di ${profile.name}` : 'Reimposta PIN'} description="Imposta un nuovo PIN per l'accesso all'app Staff." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="reset-operator-pin-form" disabled={saving}>{saving ? 'Salvataggio…' : 'Reimposta'}</Button></>}>
+    {profile ? <form className="modal-form" id="reset-operator-pin-form" onSubmit={submit}>
+      <Field label="Nuovo PIN (6 cifre)"><input name="pin" required inputMode="numeric" pattern="\d{6}" maxLength={6} autoComplete="off" /></Field>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </form> : null}
   </Modal>

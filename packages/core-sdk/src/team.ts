@@ -10,11 +10,13 @@ import type {
   InviteTeamMemberInput,
   JobTitle,
   Membership,
+  OperatorStaffProfile,
   Profile,
   ArchiveTeamMemberInput,
   GrantHousekeepingAccessInput,
   RevokeHousekeepingAccessInput,
   MemberPermissionStatus,
+  ResetOperatorStaffPinInput,
   ResetTeamMemberPasswordInput,
   TeamMember,
   UpdateTeamMemberInput,
@@ -194,6 +196,38 @@ export async function createOperatorStaffAccount(client: SupabaseClient<Database
       pin: input.pin,
     },
   })
+  if (error) throw await invokeErrorMessage(error)
+}
+
+// The read half of the operator-account management gap: an operatore has
+// no `memberships` row, so getTeamMembers never sees it -- this is its own
+// query against staff_profiles, gated by the same core_staff_manage_allowed
+// check create-staff-account itself uses.
+export async function listOperatorStaffProfiles(client: SupabaseClient<Database>, propertyId: string): Promise<OperatorStaffProfile[]> {
+  const { data, error } = await client.rpc('list_operator_staff_profiles', { p_property_id: propertyId })
+  if (error) throw error
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    loginUsername: row.login_username ?? '',
+    department: row.department as HousekeepingDepartment,
+    active: row.active,
+    onDuty: row.on_duty,
+    lastSeenAt: row.last_seen_at,
+  }))
+}
+
+export async function setOperatorStaffActive(client: SupabaseClient<Database>, staffProfileId: string, active: boolean): Promise<void> {
+  const { data, error } = await client.rpc('set_operator_staff_active', { p_staff_profile_id: staffProfileId, p_active: active })
+  if (error) throw error
+  if (!data) throw new Error('operator_staff_active_update_not_applied')
+}
+
+// The PIN reset itself needs the Auth Admin API (updateUserById), so it's
+// an edge function, not a plain RPC -- see that function's own header for
+// why it can't reuse resetTeamMemberPassword.
+export async function resetOperatorStaffPin(client: SupabaseClient<Database>, input: ResetOperatorStaffPinInput): Promise<void> {
+  const { error } = await client.functions.invoke('reset-operator-staff-pin', { body: input })
   if (error) throw await invokeErrorMessage(error)
 }
 
