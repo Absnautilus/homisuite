@@ -230,6 +230,69 @@ export interface TransferTracking {
   trip_completed_at: string | null
 }
 
+// get_transfer_request_tracking's own status: transfer_requests' own
+// 'pending'/'accepted'/'rejected' until (if) a taxi company accepts the
+// request and it's promoted into a `transfers` row, at which point the
+// RPC switches to that row's own richer TransferTrackingStatus instead.
+export type TransferRequestTrackingStatus = TransferTrackingStatus | 'pending' | 'accepted' | 'rejected'
+
+// get_transfer_request_tracking's own curated shape -- the prestay
+// counterpart to TransferTracking above, read from transfer_requests
+// (left-joined to transfers) instead of transfers alone, since a request
+// a guest has just submitted has no transfers row yet. No
+// trip_started_at/trip_completed_at: those only make sense once a job
+// exists, and TrackingCard here falls back to driver_name's own presence
+// to decide whether to show operational detail at all.
+export interface TransferRequestTracking {
+  status: TransferRequestTrackingStatus
+  guest_first_name: string
+  guest_last_name: string
+  pax: number
+  transfer_date: string
+  transfer_time: string
+  direction: 'arrival' | 'departure'
+  route_from: string
+  route_to: string
+  hotel_name: string
+  driver_name: string | null
+  driver_phone: string | null
+  driver_vehicle_info: string | null
+}
+
+// get_dining_reservation_tracking/get_experience_reservation_tracking's own
+// curated shape, same posture as TransferTracking above (no guest contact
+// fields) -- the public pre-arrival tracking link for a request made with
+// no stay/token, see create_*_request_prestay's own header.
+export interface DiningReservationTracking {
+  confirmation_status: DiningReservationStatus
+  guest_name: string
+  party_size: number
+  reservation_date: string
+  reservation_time: string
+  restaurant_name: string | null
+  hotel_name: string
+}
+
+export interface ExperienceReservationTracking {
+  confirmation_status: ExperienceReservationStatus
+  guest_name: string
+  party_size: number
+  reservation_date: string
+  reservation_time: string
+  experience_name: string | null
+  hotel_name: string
+}
+
+export interface SpecialOrderTracking {
+  status: SpecialOrderStatus
+  guest_name: string
+  quantity: number | null
+  special_name: string | null
+  hotel_name: string
+  requested_date: string | null
+  requested_time: string | null
+}
+
 export interface GuestRequest {
   id: string
   hotel_id: string

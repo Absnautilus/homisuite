@@ -14,16 +14,20 @@ import type {
   DiningHour,
   DiningPhoto,
   DiningReservation,
+  DiningReservationTracking,
   DiningRestaurant,
   Experience,
   ExperienceCategory,
   ExperienceReservation,
+  ExperienceReservationTracking,
   GuestRequest,
   RequestCategory,
   RequestType,
   Special,
   SpecialCategory,
   SpecialOrder,
+  SpecialOrderTracking,
+  TransferRequestTracking,
   TransferTracking,
 } from '@/lib/types'
 
@@ -445,4 +449,172 @@ export async function getTransferTracking(transferId: string): Promise<TransferT
   const { data, error } = await supabase.rpc('get_transfer_tracking', { p_transfer_id: transferId })
   if (error) throw error
   return Array.isArray(data) ? ((data[0] as TransferTracking | undefined) ?? null) : null
+}
+
+// ---------------------------------------------------------------------------
+// Pre-arrival (no stay/token): a guest who hasn't checked in yet has no
+// token to pass create_*_reservation_request -- these four mirror
+// create_transfer_request's own shape instead (hotel slug, no stay at all,
+// the guest's own name/email/phone carried on the row since there's no
+// room/Smart Inbox for staff to reach them through otherwise). Each
+// returns the created row's id, used to build its own tracking link under
+// /pre-arrivo/<modulo>/<id> (see App.tsx) -- transfer included, even
+// though create_transfer_request's row isn't trackable via
+// get_transfer_tracking yet (that one reads `transfers`, the operational
+// job created only once a taxi company accepts the request; see
+// get_transfer_request_tracking below for the request-stage tracking a
+// just-submitted prestay transfer actually needs).
+// ---------------------------------------------------------------------------
+
+export interface PrestayTransferInput {
+  guestFirstName: string
+  guestLastName: string
+  guestEmail: string
+  guestPhone: string
+  roomNumber: string | null
+  bookingNumber: string | null
+  pax: number
+  transferDate: string
+  transferTime: string
+  direction: 'arrival' | 'departure'
+  routeFrom: string
+  routeTo: string
+  arrivalMode: 'car' | 'bus' | 'train' | 'plane' | 'ship' | null
+  flightOrTrainNumber: string | null
+  notes: string | null
+}
+
+export async function createTransferRequestPrestay(input: PrestayTransferInput): Promise<string> {
+  const { data, error } = await supabase.rpc('create_transfer_request', {
+    p_hotel_slug: getHotelSlugFromPath(),
+    p_guest_first_name: input.guestFirstName,
+    p_guest_last_name: input.guestLastName,
+    p_guest_email: input.guestEmail,
+    p_guest_phone: input.guestPhone,
+    p_pax: input.pax,
+    p_transfer_date: input.transferDate,
+    p_transfer_time: input.transferTime,
+    p_direction: input.direction,
+    p_route_from: input.routeFrom,
+    p_route_to: input.routeTo,
+    p_room_number: input.roomNumber,
+    p_booking_number: input.bookingNumber,
+    p_arrival_mode: input.arrivalMode,
+    p_flight_or_train_number: input.flightOrTrainNumber,
+    p_notes: input.notes,
+    p_locale: 'it',
+  })
+  if (error) throw error
+  return (data as { id: string }).id
+}
+
+export interface PrestayContact {
+  guestName: string
+  guestEmail: string
+  guestPhone: string
+  roomNumber: string | null
+  bookingReference: string | null
+}
+
+export async function createDiningReservationRequestPrestay(
+  contact: PrestayContact,
+  restaurantId: string,
+  reservationDate: string,
+  reservationTime: string,
+  partySize: number,
+  specialRequests: string | null,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_dining_reservation_request_prestay', {
+    p_hotel_slug: getHotelSlugFromPath(),
+    p_restaurant_id: restaurantId,
+    p_guest_name: contact.guestName,
+    p_guest_email: contact.guestEmail,
+    p_guest_phone: contact.guestPhone,
+    p_reservation_date: reservationDate,
+    p_reservation_time: reservationTime,
+    p_party_size: partySize,
+    p_special_requests: specialRequests,
+    p_room_number: contact.roomNumber,
+    p_booking_reference: contact.bookingReference,
+  })
+  if (error) throw error
+  return (data as DiningReservation).id
+}
+
+export async function getDiningReservationTracking(reservationId: string): Promise<DiningReservationTracking | null> {
+  const { data, error } = await supabase.rpc('get_dining_reservation_tracking', { p_reservation_id: reservationId })
+  if (error) throw error
+  return Array.isArray(data) ? ((data[0] as DiningReservationTracking | undefined) ?? null) : null
+}
+
+export async function createExperienceReservationRequestPrestay(
+  contact: PrestayContact,
+  experienceId: string,
+  reservationDate: string,
+  reservationTime: string,
+  partySize: number,
+  specialRequests: string | null,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_experience_reservation_request_prestay', {
+    p_hotel_slug: getHotelSlugFromPath(),
+    p_experience_id: experienceId,
+    p_guest_name: contact.guestName,
+    p_guest_email: contact.guestEmail,
+    p_guest_phone: contact.guestPhone,
+    p_reservation_date: reservationDate,
+    p_reservation_time: reservationTime,
+    p_party_size: partySize,
+    p_special_requests: specialRequests,
+    p_room_number: contact.roomNumber,
+    p_booking_reference: contact.bookingReference,
+  })
+  if (error) throw error
+  return (data as ExperienceReservation).id
+}
+
+export async function getExperienceReservationTracking(reservationId: string): Promise<ExperienceReservationTracking | null> {
+  const { data, error } = await supabase.rpc('get_experience_reservation_tracking', { p_reservation_id: reservationId })
+  if (error) throw error
+  return Array.isArray(data) ? ((data[0] as ExperienceReservationTracking | undefined) ?? null) : null
+}
+
+export async function createSpecialOrderRequestPrestay(
+  contact: PrestayContact,
+  specialId: string,
+  quantity: number | null,
+  note: string | null,
+  requestedDate: string | null,
+  requestedTime: string | null,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_special_order_request_prestay', {
+    p_hotel_slug: getHotelSlugFromPath(),
+    p_special_id: specialId,
+    p_guest_name: contact.guestName,
+    p_guest_email: contact.guestEmail,
+    p_guest_phone: contact.guestPhone,
+    p_quantity: quantity,
+    p_note: note,
+    p_room_number: contact.roomNumber,
+    p_booking_reference: contact.bookingReference,
+    p_requested_date: requestedDate,
+    p_requested_time: requestedTime,
+  })
+  if (error) throw error
+  return (data as SpecialOrder).id
+}
+
+export async function getSpecialOrderTracking(orderId: string): Promise<SpecialOrderTracking | null> {
+  const { data, error } = await supabase.rpc('get_special_order_tracking', { p_order_id: orderId })
+  if (error) throw error
+  return Array.isArray(data) ? ((data[0] as SpecialOrderTracking | undefined) ?? null) : null
+}
+
+// Reads transfer_requests (left-joined to transfers), not transfers alone
+// -- see this file's own prestay section header for why getTransferTracking
+// isn't reused here. transferId is a transfer_requests.id, the same id
+// createTransferRequestPrestay returns.
+export async function getTransferRequestTracking(transferId: string): Promise<TransferRequestTracking | null> {
+  const { data, error } = await supabase.rpc('get_transfer_request_tracking', { p_request_id: transferId })
+  if (error) throw error
+  return Array.isArray(data) ? ((data[0] as TransferRequestTracking | undefined) ?? null) : null
 }
