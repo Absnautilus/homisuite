@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, MaintenanceTicket, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, GuestRequest, MaintenanceTicket, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
 
 const OPERATOR_EMAIL_DOMAIN = 'staff.local'
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
@@ -221,6 +221,91 @@ export async function setMaintenanceTicketPriority(client: SupabaseClient, id: s
 
 export async function updateMaintenanceTicketNote(client: SupabaseClient, id: string, note: string): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, { note })
+}
+
+// ---------------------------------------------------------------------------
+// Richieste (guest_requests) -- the ad-hoc requests a guest submits from
+// the Guest app's own Room Request module ("bring me towels", "my AC is
+// broken"), a different table from housekeeping_room_tasks/
+// housekeeping_maintenance_tickets above: those are this app's own
+// internal checklist/ticket lists, this is the live queue of what guests
+// actually asked for. Scoped by hotel_id (the legacy table's own key, not
+// Core's property_id), and department-filtered entirely server-side via
+// RLS's current_staff_department() -- no client-side filtering needed.
+// ---------------------------------------------------------------------------
+const GUEST_REQUEST_SELECT = '*, request_types(name, name_i18n)'
+
+function mapGuestRequestRow(row: Record<string, unknown>): GuestRequest {
+  const requestType = row.request_types as { name?: string; name_i18n?: Record<string, string> | null } | null
+  return {
+    id: row.id as string,
+    room_number: row.room_number as string,
+    quantity: (row.quantity as number | null) ?? null,
+    note: (row.note as string | null) ?? null,
+    urgent: Boolean(row.urgent),
+    status: row.status as GuestRequest['status'],
+    created_at: row.created_at as string,
+    accepted_at: (row.accepted_at as string | null) ?? null,
+    completed_at: (row.completed_at as string | null) ?? null,
+    rejected_by: (row.rejected_by as string | null) ?? null,
+    request_type_name: requestType?.name ?? '',
+    request_type_name_i18n: requestType?.name_i18n ?? null,
+  }
+}
+
+export async function fetchRequestQueue(client: SupabaseClient, hotelId: string): Promise<GuestRequest[]> {
+  const { data, error } = await client
+    .from('guest_requests')
+    .select(GUEST_REQUEST_SELECT)
+    .eq('hotel_id', hotelId)
+    .is('archived_at', null)
+    .order('priority')
+  if (error) throw error
+  return (data ?? []).map((row) => mapGuestRequestRow(row as Record<string, unknown>))
+}
+
+export function subscribeToRequestQueue(client: SupabaseClient, hotelId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`staff-requests-${hotelId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'guest_requests', filter: `hotel_id=eq.${hotelId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+// Scoped to status='requested' so two staff members tapping "prendi in
+// carico" on the same request can't both succeed: whoever loses that race
+// updates 0 rows, reported as success with an empty result, not an error --
+// the boolean return is what lets the caller tell a real claim apart from
+// a lost race (see modules/housekeeping's own claimRequest, same shape).
+export async function claimGuestRequest(client: SupabaseClient, id: string, staffId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from('guest_requests')
+    .update({ status: 'in_progress', accepted_by: staffId, accepted_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'requested')
+    .is('rejected_at', null)
+    .select('id')
+  if (error) throw error
+  return (data?.length ?? 0) > 0
+}
+
+export async function completeGuestRequest(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'guest_requests', 'id', id, { status: 'completed', completed_at: new Date().toISOString() })
+}
+
+// Rejecting a brand-new, still-unclaimed request deliberately leaves
+// status untouched (still 'requested'): it only stamps who rejected it and
+// when, so it keeps rendering in "Nuove" instead of jumping to
+// "Completate" indistinguishable from a real completion -- same contract
+// as modules/housekeeping's own rejectRequest/unrejectRequest.
+export async function rejectGuestRequest(client: SupabaseClient, id: string, staffId: string): Promise<void> {
+  await mutateOneOrThrow(client, 'guest_requests', 'id', id, { rejected_by: staffId, rejected_at: new Date().toISOString() })
+}
+
+export async function unrejectGuestRequest(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'guest_requests', 'id', id, { rejected_by: null, rejected_at: null })
 }
 
 // ---------------------------------------------------------------------------

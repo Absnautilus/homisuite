@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
 import { login } from '@/lib/staff-api'
+import { unlockAudio } from '@/lib/beep'
 import { useLocale } from '@/lib/i18n/locale-context'
 import { LanguageToggle } from '@/components/language-toggle'
 import { TextSizeToggle } from '@/components/text-size-toggle'
@@ -17,6 +18,10 @@ export function LoginScreen() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!username.trim() || pin.length !== 6) return
+    // Real user-gesture call stack -- this is the one tap guaranteed to
+    // happen before a realtime-triggered alert ever needs to play (see
+    // unlockAudio's own comment in lib/beep.ts).
+    unlockAudio()
     setError(null)
     setPending(true)
     try {

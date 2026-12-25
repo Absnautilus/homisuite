@@ -1,4 +1,4 @@
-import type { MaintenanceTicketStatus, RoomTaskStatus } from '@/lib/types'
+import type { MaintenanceTicketStatus, RequestStatus, RoomTaskStatus } from '@/lib/types'
 
 // Deliberately NOT the same mapping apps/web's hk-pill uses for this exact
 // enum (to_clean=amber, in_progress=accent-purple, cleaned=green,
@@ -22,12 +22,25 @@ const TICKET_STATUS_TONE: Record<MaintenanceTicketStatus, Tone> = {
   risolto: 'ok',
 }
 
+// 'cancelled' guest_requests rows are never shown in the queue (the app only
+// reads requested/in_progress/completed), but the map must stay exhaustive.
+const REQUEST_STATUS_TONE: Record<RequestStatus, Tone> = {
+  requested: 'bad',
+  in_progress: 'wait',
+  completed: 'ok',
+  cancelled: 'ok',
+}
+
 export function roomStatusTone(status: RoomTaskStatus): Tone {
   return ROOM_STATUS_TONE[status]
 }
 
 export function ticketStatusTone(status: MaintenanceTicketStatus): Tone {
   return TICKET_STATUS_TONE[status]
+}
+
+export function requestStatusTone(status: RequestStatus): Tone {
+  return REQUEST_STATUS_TONE[status]
 }
 
 // Spelled out as literal class strings, not `bg-${tone}-bg` template

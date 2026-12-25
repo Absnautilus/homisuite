@@ -1,15 +1,20 @@
-import { ClipboardList, Home, User, Wrench } from 'lucide-react'
+import { Bell, ClipboardList, Home, User, Wrench } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/locale-context'
 import { cn } from '@/lib/cn'
 
-export type NavKey = 'home' | 'rooms' | 'tickets' | 'profile'
+export type NavKey = 'home' | 'rooms' | 'tickets' | 'requests' | 'profile'
 
 export function BottomNav({ active, onNavigate, showRooms, showTickets }: { active: NavKey; onNavigate: (key: NavKey) => void; showRooms: boolean; showTickets: boolean }) {
   const { t } = useLocale()
+  // Always shown, regardless of department: guest_requests spans
+  // reception/housekeeping/maintenance/porter, and RLS already scopes which
+  // rows a given operatore's session can see -- there's no client-side
+  // department gate to apply here the way showRooms/showTickets do.
   const items: { key: NavKey; label: string; icon: typeof Home; show: boolean }[] = [
     { key: 'home', label: t('nav.home'), icon: Home, show: true },
     { key: 'rooms', label: t('nav.rooms'), icon: ClipboardList, show: showRooms },
     { key: 'tickets', label: t('nav.tickets'), icon: Wrench, show: showTickets },
+    { key: 'requests', label: t('nav.requests'), icon: Bell, show: true },
     { key: 'profile', label: t('nav.profile'), icon: User, show: true },
   ]
   return (

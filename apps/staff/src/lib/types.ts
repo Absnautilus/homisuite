@@ -78,6 +78,28 @@ export interface StaffProfile {
   department: HousekeepingDepartment | null
 }
 
+// guest_requests' own Department is wider than HousekeepingDepartment
+// above (it also has 'porter', routed by job title rather than this
+// column -- see request-queue.tsx's own comment in modules/housekeeping),
+// but this app never needs to read or set it: RLS already scopes which
+// rows a given operatore's session can see.
+export type RequestStatus = 'requested' | 'in_progress' | 'completed' | 'cancelled'
+
+export interface GuestRequest {
+  id: string
+  room_number: string
+  quantity: number | null
+  note: string | null
+  urgent: boolean
+  status: RequestStatus
+  created_at: string
+  accepted_at: string | null
+  completed_at: string | null
+  rejected_by: string | null
+  request_type_name: string
+  request_type_name_i18n: Record<string, string> | null
+}
+
 export interface StaffProperty {
   id: string
   name: string
