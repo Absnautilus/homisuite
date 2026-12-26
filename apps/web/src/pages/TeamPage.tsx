@@ -1049,7 +1049,9 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       const breakfastHours = String(form.get('breakfastHours') ?? '').trim() || null
       const barHours = String(form.get('barHours') ?? '').trim() || null
       const loyaltyDiscountCode = String(form.get('loyaltyDiscountCode') ?? '').trim() || null
-      const reviewUrl = String(form.get('reviewUrl') ?? '').trim() || null
+      const reviewUrlGoogle = String(form.get('reviewUrlGoogle') ?? '').trim() || null
+      const reviewUrlBooking = String(form.get('reviewUrlBooking') ?? '').trim() || null
+      const reviewUrlTripadvisor = String(form.get('reviewUrlTripadvisor') ?? '').trim() || null
       await core.updateProperty(runtime.property.id, {
         name: String(form.get('name')),
         timezone,
@@ -1057,7 +1059,7 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
           ...runtime.property.settings,
           checkInTime, checkOutTime, address, phone, publicEmail, website, instagram, facebook,
           wifiNetwork, wifiPassword, breakfastHours, barHours,
-          loyaltyDiscountCode, reviewUrl, showRoomPreArrival,
+          loyaltyDiscountCode, reviewUrlGoogle, reviewUrlBooking, reviewUrlTripadvisor, showRoomPreArrival,
           brandColor: brandColor === DEFAULT_BRAND_COLOR ? null : brandColor,
         },
       })
@@ -1077,7 +1079,9 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
   const breakfastHoursDefault = typeof runtime.property?.settings.breakfastHours === 'string' ? runtime.property.settings.breakfastHours : ''
   const barHoursDefault = typeof runtime.property?.settings.barHours === 'string' ? runtime.property.settings.barHours : ''
   const loyaltyDiscountCodeDefault = typeof runtime.property?.settings.loyaltyDiscountCode === 'string' ? runtime.property.settings.loyaltyDiscountCode : ''
-  const reviewUrlDefault = typeof runtime.property?.settings.reviewUrl === 'string' ? runtime.property.settings.reviewUrl : ''
+  const reviewUrlGoogleDefault = typeof runtime.property?.settings.reviewUrlGoogle === 'string' ? runtime.property.settings.reviewUrlGoogle : ''
+  const reviewUrlBookingDefault = typeof runtime.property?.settings.reviewUrlBooking === 'string' ? runtime.property.settings.reviewUrlBooking : ''
+  const reviewUrlTripadvisorDefault = typeof runtime.property?.settings.reviewUrlTripadvisor === 'string' ? runtime.property.settings.reviewUrlTripadvisor : ''
   return <Modal open={open} title="Informazioni struttura" description="Dati condivisi da tutti i moduli Homisuite." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="property-form" disabled={saving}>{saving ? 'Salvataggio…' : 'Salva'}</Button></>}>
     <form className="modal-form" id="property-form" onSubmit={submit}>
       <div className="form-field">
@@ -1114,7 +1118,9 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       <label className="form-field switch-field"><span>Mostra la camera assegnata nel link ospite prima dell’arrivo</span><Switch checked={showRoomPreArrival} onChange={() => setShowRoomPreArrival((current) => !current)} aria-label="Mostra la camera assegnata nel link ospite prima dell’arrivo" /></label>
       <p className="form-section-title">Fidelizzazione e recensioni</p>
       <label className="form-field"><span>Codice sconto per il ritorno</span><input name="loyaltyDiscountCode" maxLength={60} defaultValue={loyaltyDiscountCodeDefault} placeholder="TORNA10" /><small>Mostrato nella pagina di fine soggiorno dell’ospite</small></label>
-      <label className="form-field"><span>Link recensioni</span><input name="reviewUrl" type="url" maxLength={300} defaultValue={reviewUrlDefault} placeholder="https://g.page/r/..." /><small>Proposto all’ospite che lascia 5 stelle; sotto le 5 stelle resta privato</small></label>
+      <label className="form-field"><span>Link recensione Google</span><input name="reviewUrlGoogle" type="url" maxLength={300} defaultValue={reviewUrlGoogleDefault} placeholder="https://g.page/r/..." /></label>
+      <label className="form-field"><span>Link recensione Booking.com</span><input name="reviewUrlBooking" type="url" maxLength={300} defaultValue={reviewUrlBookingDefault} placeholder="https://www.booking.com/hotel/..." /></label>
+      <label className="form-field"><span>Link recensione TripAdvisor</span><input name="reviewUrlTripadvisor" type="url" maxLength={300} defaultValue={reviewUrlTripadvisorDefault} placeholder="https://www.tripadvisor.it/..." /><small>Proposti all’ospite che lascia 5 stelle (solo quelli compilati); sotto le 5 stelle restano privati</small></label>
       <BrandColorField value={brandColor} onChange={setBrandColor} />
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </form>

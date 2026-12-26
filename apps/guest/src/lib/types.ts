@@ -284,11 +284,14 @@ export interface ReservationLinkInfo {
   logo_updated_at: string | null
   show_room_pre_arrival: boolean
   loyalty_discount_code: string | null
-  review_url: string | null
+  review_url_google: string | null
+  review_url_booking: string | null
+  review_url_tripadvisor: string | null
   feedback_rating: number | null
   feedback_category_ratings: Record<string, number> | null
   feedback_improve_suggestion: string | null
   feedback_next_stay_wish: string | null
+  feedback_general_comment: string | null
 }
 
 // get_dining_reservation_tracking/get_experience_reservation_tracking's own

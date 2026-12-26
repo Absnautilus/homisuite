@@ -9,6 +9,7 @@ import { setResolvedHotel } from '@/lib/env'
 import { setGuestToken } from '@/lib/guest-token'
 import { brandColorStyle } from '@/lib/brand-color'
 import { useLocale } from '@/lib/i18n/locale-context'
+import type { TranslationKey } from '@/lib/i18n/dictionaries'
 import type { ReservationLinkInfo } from '@/lib/types'
 
 // wa.me needs digits only -- same helper greeting.tsx already uses for the
@@ -233,14 +234,31 @@ const FEEDBACK_CATEGORIES = [
   { key: 'bar', labelKey: 'reservationLink.categoryBar' },
 ] as const
 
-// The escalation the hotel asked for: 5 stars go straight to a public
-// review link (if the hotel set one); anything below only ever reaches an
-// internal note -- never surfaced publicly. Picking the overall rating
-// always moves to a details step (no more auto-submit-on-5): per-category
-// stars and both open questions are optional at any rating, just reordered
-// -- a 5-star guest is asked what they'd want to find next time first (the
-// improvement question comes second, low-key), a <5 guest is asked what to
-// improve first instead.
+// No OTA/social platform (Google, Booking.com, TripAdvisor) lets a business
+// post a review on a guest's behalf -- they all require the guest to submit
+// it there themselves. So the step-7 "integration" is just a labeled direct
+// link per platform the hotel configured, all shown together at 5 stars;
+// anything below 5 only ever reaches the internal fields below, never
+// surfaced publicly.
+const REVIEW_PLATFORMS = [
+  { key: 'google', labelKey: 'reservationLink.feedbackReviewButtonGoogle' },
+  { key: 'booking', labelKey: 'reservationLink.feedbackReviewButtonBooking' },
+  { key: 'tripadvisor', labelKey: 'reservationLink.feedbackReviewButtonTripadvisor' },
+] as const satisfies readonly { key: string; labelKey: TranslationKey }[]
+
+function reviewUrlFor(info: ReservationLinkInfo, key: (typeof REVIEW_PLATFORMS)[number]['key']): string | null {
+  if (key === 'google') return info.review_url_google
+  if (key === 'booking') return info.review_url_booking
+  return info.review_url_tripadvisor
+}
+
+// Picking the overall rating always moves to a details step (no more
+// auto-submit-on-5): per-category stars are optional at any rating. The two
+// open questions differ by rating instead of just reordering, per direct
+// hotel feedback: a 5-star guest is asked what they'd want to find next time
+// first, then an optional general comment (not "what would you improve" --
+// that reads oddly after a perfect score); a <5 guest is asked what to
+// improve first, then the next-stay question.
 function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: string }) {
   const { t } = useLocale()
   type FeedbackState =
@@ -255,6 +273,7 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
   const [categoryRatings, setCategoryRatings] = useState<Record<string, number>>({})
   const [improveSuggestion, setImproveSuggestion] = useState('')
   const [nextStayWish, setNextStayWish] = useState('')
+  const [generalComment, setGeneralComment] = useState('')
 
   return (
     <Card>
@@ -267,14 +286,21 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
 
   function renderFeedbackBody() {
     if (state.phase === 'done') {
+      const reviewPlatforms = state.rating === 5
+        ? REVIEW_PLATFORMS.map((platform) => ({ ...platform, url: reviewUrlFor(info, platform.key) })).filter((platform) => platform.url)
+        : []
       return (
         <div className="space-y-2">
           <StarRow value={state.rating} onChange={() => {}} readOnly />
           <p className="text-sm text-muted">{t('reservationLink.feedbackThanks')}</p>
-          {state.rating === 5 && info.review_url ? (
-            <a href={info.review_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
-              <Star size={14} /> {t('reservationLink.feedbackReviewButton')}
-            </a>
+          {reviewPlatforms.length > 0 ? (
+            <div className="flex flex-wrap gap-3">
+              {reviewPlatforms.map((platform) => (
+                <a key={platform.key} href={platform.url ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
+                  <Star size={14} /> {t(platform.labelKey)}
+                </a>
+              ))}
+            </div>
           ) : null}
         </div>
       )
@@ -295,10 +321,16 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
           <Textarea id="feedback-next-stay" rows={2} value={nextStayWish} onChange={(e) => setNextStayWish(e.target.value)} />
         </FieldGroup>
       )
+      const generalCommentField = (
+        <FieldGroup key="generalComment">
+          <Label htmlFor="feedback-general-comment">{t('reservationLink.feedbackGeneralComment')}</Label>
+          <Textarea id="feedback-general-comment" rows={2} value={generalComment} onChange={(e) => setGeneralComment(e.target.value)} />
+        </FieldGroup>
+      )
       return (
         <div className="space-y-3">
           <StarRow value={state.rating} onChange={() => {}} readOnly />
-          {state.rating === 5 ? [nextStayField, improveField] : [improveField, nextStayField]}
+          {state.rating === 5 ? [nextStayField, generalCommentField] : [improveField, nextStayField]}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t('reservationLink.feedbackCategoriesTitle')}</p>
             <div className="space-y-1.5">
@@ -337,8 +369,9 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
       token,
       rating,
       categoryRatings,
-      improveSuggestion.trim() || null,
+      rating === 5 ? null : (improveSuggestion.trim() || null),
       nextStayWish.trim() || null,
+      rating === 5 ? (generalComment.trim() || null) : null,
     ).catch(() => false)
     if (ok) {
       setState({ phase: 'done', rating })

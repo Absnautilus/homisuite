@@ -650,6 +650,7 @@ export async function submitReservationFeedback(
   categoryRatings: Record<string, number>,
   improveSuggestion: string | null,
   nextStayWish: string | null,
+  generalComment: string | null,
 ): Promise<boolean> {
   const { data, error } = await supabase.rpc('submit_reservation_feedback', {
     p_token: token,
@@ -657,6 +658,7 @@ export async function submitReservationFeedback(
     p_category_ratings: categoryRatings,
     p_improve_suggestion: improveSuggestion,
     p_next_stay_wish: nextStayWish,
+    p_general_comment: generalComment,
   })
   if (error) throw error
   return Boolean(data)
