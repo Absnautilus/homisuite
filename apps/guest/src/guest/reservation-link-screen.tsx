@@ -219,24 +219,42 @@ function PostStayView({ info, locale, token }: { info: ReservationLinkInfo; loca
   )
 }
 
+// The 6 categories the hotel asked for in place of a fixed generic set --
+// deliberately a guest-UI-defined key list rather than one DB column per
+// category (see the step-6 migration's own comment): the hotel had already
+// changed its mind about these twice in one session, so the next change is
+// a frontend edit here, not another migration.
+const FEEDBACK_CATEGORIES = [
+  { key: 'cleanliness', labelKey: 'reservationLink.categoryCleanliness' },
+  { key: 'breakfast', labelKey: 'reservationLink.categoryBreakfast' },
+  { key: 'reception', labelKey: 'reservationLink.categoryReception' },
+  { key: 'services', labelKey: 'reservationLink.categoryServices' },
+  { key: 'facilities', labelKey: 'reservationLink.categoryFacilities' },
+  { key: 'bar', labelKey: 'reservationLink.categoryBar' },
+] as const
+
 // The escalation the hotel asked for: 5 stars go straight to a public
 // review link (if the hotel set one); anything below only ever reaches an
-// internal free-text note -- never surfaced publicly. Tapping a star picks
-// it (no submit yet) so a 5 doesn't fire before the guest meant it to;
-// below 5 opens a comment box instead of auto-submitting, since that's the
-// one case with something worth asking for the words on.
+// internal note -- never surfaced publicly. Picking the overall rating
+// always moves to a details step (no more auto-submit-on-5): per-category
+// stars and both open questions are optional at any rating, just reordered
+// -- a 5-star guest is asked what they'd want to find next time first (the
+// improvement question comes second, low-key), a <5 guest is asked what to
+// improve first instead.
 function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: string }) {
   const { t } = useLocale()
   type FeedbackState =
     | { phase: 'rate' }
-    | { phase: 'comment'; rating: number }
-    | { phase: 'submitting'; rating: number; comment: string | null }
+    | { phase: 'details'; rating: number }
+    | { phase: 'submitting'; rating: number }
     | { phase: 'done'; rating: number }
-    | { phase: 'error'; rating: number; comment: string | null }
+    | { phase: 'error'; rating: number }
   const [state, setState] = useState<FeedbackState>(
     info.feedback_rating ? { phase: 'done', rating: info.feedback_rating } : { phase: 'rate' },
   )
-  const [comment, setComment] = useState('')
+  const [categoryRatings, setCategoryRatings] = useState<Record<string, number>>({})
+  const [improveSuggestion, setImproveSuggestion] = useState('')
+  const [nextStayWish, setNextStayWish] = useState('')
 
   return (
     <Card>
@@ -262,17 +280,41 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
       )
     }
     if (state.phase === 'rate') {
-      return <StarRow value={0} onChange={(rating) => { if (rating === 5) { void doSubmit(rating, null) } else { setState({ phase: 'comment', rating }) } }} />
+      return <StarRow value={0} onChange={(rating) => setState({ phase: 'details', rating })} />
     }
-    if (state.phase === 'comment') {
+    if (state.phase === 'details') {
+      const improveField = (
+        <FieldGroup key="improve">
+          <Label htmlFor="feedback-comment">{t('reservationLink.feedbackCommentPlaceholder')}</Label>
+          <Textarea id="feedback-comment" rows={2} value={improveSuggestion} onChange={(e) => setImproveSuggestion(e.target.value)} />
+        </FieldGroup>
+      )
+      const nextStayField = (
+        <FieldGroup key="nextStay">
+          <Label htmlFor="feedback-next-stay">{t('reservationLink.feedbackNextStayQuestion')}</Label>
+          <Textarea id="feedback-next-stay" rows={2} value={nextStayWish} onChange={(e) => setNextStayWish(e.target.value)} />
+        </FieldGroup>
+      )
       return (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <StarRow value={state.rating} onChange={() => {}} readOnly />
-          <FieldGroup>
-            <Label htmlFor="feedback-comment">{t('reservationLink.feedbackCommentPlaceholder')}</Label>
-            <Textarea id="feedback-comment" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />
-          </FieldGroup>
-          <Button onClick={() => { void doSubmit(state.rating, comment.trim() || null) }}>{t('reservationLink.feedbackSubmit')}</Button>
+          {state.rating === 5 ? [nextStayField, improveField] : [improveField, nextStayField]}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t('reservationLink.feedbackCategoriesTitle')}</p>
+            <div className="space-y-1.5">
+              {FEEDBACK_CATEGORIES.map((category) => (
+                <div key={category.key} className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-foreground">{t(category.labelKey)}</span>
+                  <StarRow
+                    value={categoryRatings[category.key] ?? 0}
+                    onChange={(rating) => setCategoryRatings((prev) => ({ ...prev, [category.key]: rating }))}
+                    size={18}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <Button onClick={() => { void doSubmit(state.rating) }}>{t('reservationLink.feedbackSubmit')}</Button>
         </div>
       )
     }
@@ -284,23 +326,29 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
       <div className="space-y-2">
         <StarRow value={state.rating} onChange={() => {}} readOnly />
         <p className="text-sm text-bad-ink">{t('reservationLink.feedbackError')}</p>
-        <Button variant="secondary" onClick={() => { void doSubmit(state.rating, state.comment) }}>{t('reservationLink.retry')}</Button>
+        <Button variant="secondary" onClick={() => { void doSubmit(state.rating) }}>{t('reservationLink.retry')}</Button>
       </div>
     )
   }
 
-  async function doSubmit(rating: number, commentValue: string | null) {
-    setState({ phase: 'submitting', rating, comment: commentValue })
-    const ok = await submitReservationFeedback(token, rating, commentValue).catch(() => false)
+  async function doSubmit(rating: number) {
+    setState({ phase: 'submitting', rating })
+    const ok = await submitReservationFeedback(
+      token,
+      rating,
+      categoryRatings,
+      improveSuggestion.trim() || null,
+      nextStayWish.trim() || null,
+    ).catch(() => false)
     if (ok) {
       setState({ phase: 'done', rating })
     } else {
-      setState({ phase: 'error', rating, comment: commentValue })
+      setState({ phase: 'error', rating })
     }
   }
 }
 
-function StarRow({ value, onChange, readOnly }: { value: number; onChange: (rating: number) => void; readOnly?: boolean }) {
+function StarRow({ value, onChange, readOnly, size = 26 }: { value: number; onChange: (rating: number) => void; readOnly?: boolean; size?: number }) {
   return (
     <div className="flex gap-1">
       {[1, 2, 3, 4, 5].map((n) => (
@@ -312,7 +360,7 @@ function StarRow({ value, onChange, readOnly }: { value: number; onChange: (rati
           aria-label={`${n} / 5`}
           className={readOnly ? 'cursor-default' : 'cursor-pointer'}
         >
-          <Star size={26} className={n <= value ? 'fill-current text-accent' : 'text-line-strong'} />
+          <Star size={size} className={n <= value ? 'fill-current text-accent' : 'text-line-strong'} />
         </button>
       ))}
     </div>

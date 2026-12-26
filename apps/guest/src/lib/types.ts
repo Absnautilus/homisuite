@@ -286,6 +286,9 @@ export interface ReservationLinkInfo {
   loyalty_discount_code: string | null
   review_url: string | null
   feedback_rating: number | null
+  feedback_category_ratings: Record<string, number> | null
+  feedback_improve_suggestion: string | null
+  feedback_next_stay_wish: string | null
 }
 
 // get_dining_reservation_tracking/get_experience_reservation_tracking's own

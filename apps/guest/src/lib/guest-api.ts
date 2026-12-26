@@ -644,8 +644,20 @@ export async function mintStaySessionFromReservationLink(token: string): Promise
 // server-side, not just by the UI only showing this post-stay) -- a rating
 // resubmission just replaces the previous one, same idiom as the link
 // token itself.
-export async function submitReservationFeedback(token: string, rating: number, comment: string | null): Promise<boolean> {
-  const { data, error } = await supabase.rpc('submit_reservation_feedback', { p_token: token, p_rating: rating, p_comment: comment })
+export async function submitReservationFeedback(
+  token: string,
+  rating: number,
+  categoryRatings: Record<string, number>,
+  improveSuggestion: string | null,
+  nextStayWish: string | null,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('submit_reservation_feedback', {
+    p_token: token,
+    p_rating: rating,
+    p_category_ratings: categoryRatings,
+    p_improve_suggestion: improveSuggestion,
+    p_next_stay_wish: nextStayWish,
+  })
   if (error) throw error
   return Boolean(data)
 }
