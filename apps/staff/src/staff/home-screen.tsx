@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react'
-import { Bell, ChevronRight, LifeBuoy, Wrench } from 'lucide-react'
+import { Bell, ChevronRight, LifeBuoy, Package, Wrench } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
 import {
+  listLowStockItems,
   listOpenMaintenanceTickets,
   listTodayRoomTasks,
   listTodayStayBadges,
+  sendRestockRequest,
   subscribeToHelpRequests,
+  subscribeToInventoryItems,
   subscribeToMaintenanceTickets,
+  subscribeToRestockRequests,
   subscribeToRoomTasks,
   type HelpRequestPayload,
+  type LowStockItem,
+  type RestockRequestPayload,
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
 import { playAlertSound } from '@/lib/beep'
 import { roomStatusTone, ticketStatusTone } from '@/lib/status-colors'
 import { StatusCircle, StatusPill } from '@/components/status-pill'
 import { StayBadge } from '@/components/stay-badge'
+import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/language-toggle'
 import { TextSizeToggle } from '@/components/text-size-toggle'
 import type { MaintenanceTicket, RoomTask } from '@/lib/types'
@@ -61,6 +68,9 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
   const [stayBadges, setStayBadges] = useState<Map<string, StayBadgeValue>>(new Map())
   const [error, setError] = useState<string | null>(null)
   const [helpAlert, setHelpAlert] = useState<HelpRequestPayload | null>(null)
+  const [lowStockItems, setLowStockItems] = useState<LowStockItem[]>([])
+  const [restockAlert, setRestockAlert] = useState<RestockRequestPayload | null>(null)
+  const [restockSentIds, setRestockSentIds] = useState<Set<string>>(new Set())
 
   const showRooms = staff?.profile.department === 'housekeeping' || staff?.profile.role === 'admin'
   const showTickets = staff?.profile.department === 'maintenance' || staff?.profile.role === 'admin'
@@ -104,6 +114,52 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [staff, showRooms, showTickets])
+
+  // housekeeping-ops UX proposal, phase 3: read-only, same showRooms gate
+  // as the room list above -- a housekeeping concern, not a maintenance one.
+  useEffect(() => {
+    if (!staff || !showRooms) return
+    const propertyId = staff.property.id
+    let active = true
+    function load() {
+      listLowStockItems(supabase, propertyId)
+        .then((items) => { if (active) setLowStockItems(items) })
+        .catch(() => {})
+    }
+    load()
+    const unsubscribe = subscribeToInventoryItems(supabase, propertyId, load)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [staff, showRooms])
+
+  useEffect(() => {
+    if (!staff || !showRooms) return
+    const unsubscribe = subscribeToRestockRequests(supabase, staff.property.id, (payload) => {
+      playAlertSound()
+      setRestockAlert(payload)
+    })
+    return unsubscribe
+  }, [staff, showRooms])
+
+  useEffect(() => {
+    if (!restockAlert) return
+    const timer = window.setTimeout(() => setRestockAlert(null), 15000)
+    return () => window.clearTimeout(timer)
+  }, [restockAlert])
+
+  async function onSendRestock(item: LowStockItem) {
+    if (!staff) return
+    try {
+      await sendRestockRequest(supabase, staff.property.id, { itemName: item.name, staffName: staff.profile.name })
+      setRestockSentIds((prev) => new Set(prev).add(item.id))
+    } catch {
+      // best-effort, same posture as the help request: the item stays in
+      // the list and the button stays tappable, so a failed send is just
+      // retried by tapping again
+    }
+  }
 
   // housekeeping-ops UX proposal, phase 1: "Serve aiuto" reaches whoever's
   // home screen is open and idle -- a manager's included, since showRooms
@@ -161,6 +217,19 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
         </button>
       ) : null}
 
+      {restockAlert ? (
+        <button
+          type="button"
+          onClick={() => setRestockAlert(null)}
+          className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-accent-soft px-5 py-4 text-left"
+        >
+          <Package size={20} className="shrink-0 text-accent" />
+          <p className="text-sm font-semibold leading-tight text-accent">
+            {t('home.restockAlert', { item: restockAlert.itemName, name: restockAlert.staffName })}
+          </p>
+        </button>
+      ) : null}
+
       {showRooms ? (
         <>
           <div className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-accent-soft px-5 py-4">
@@ -192,6 +261,27 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
                     <ChevronRight size={18} className="shrink-0 text-muted" />
                   </button>
                 ))}
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {showRooms && lowStockItems.length > 0 ? (
+        <>
+          <p className="mb-2 mt-6 px-5 text-xs font-bold tracking-wide text-muted">{t('home.lowStockTitle')}</p>
+          <div className="flex flex-col gap-2 px-5">
+            {lowStockItems.map((item) => (
+              <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+                <Package size={18} className="shrink-0 text-muted" />
+                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{item.name}</p>
+                {restockSentIds.has(item.id) ? (
+                  <p className="shrink-0 text-xs font-semibold text-accent">{t('home.restockSent')}</p>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => void onSendRestock(item)}>
+                    {t('home.restockButton')}
+                  </Button>
+                )}
               </div>
             ))}
           </div>

@@ -149,22 +149,92 @@ export function subscribeToHelpRequests(client: SupabaseClient, propertyId: stri
   }
 }
 
-export function sendHelpRequest(client: SupabaseClient, propertyId: string, payload: HelpRequestPayload): Promise<void> {
+// Shared by sendHelpRequest and sendRestockRequest below. Both broadcast on
+// a FIXED topic (so other devices' long-lived listeners can hear them), and
+// on a device that is itself listening on that same topic right now (e.g.
+// this screen's own subscribeToRestockRequests), supabase-js's client.channel()
+// returns that exact same, already-joined channel object rather than a new
+// one -- re-subscribing an already-joined channel is a no-op that never
+// invokes the callback. So: send directly on it when it's already joined,
+// and only do the one-off subscribe-send-teardown dance (tearing the
+// channel back down afterwards) when this is a fresh channel nothing else
+// is holding open.
+function sendBroadcast<T>(client: SupabaseClient, topic: string, event: string, payload: T): Promise<void> {
+  const channel = client.channel(topic)
+  if (channel.state === 'joined') {
+    return channel.send({ type: 'broadcast', event, payload }).then(() => {})
+  }
   return new Promise((resolve, reject) => {
-    const channel = client.channel(helpRequestTopic(propertyId))
     channel.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         channel
-          .send({ type: 'broadcast', event: 'help', payload })
+          .send({ type: 'broadcast', event, payload })
           .then(() => resolve())
           .catch((err) => reject(err))
           .finally(() => client.removeChannel(channel))
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
         client.removeChannel(channel)
-        reject(new Error(`help request channel failed: ${status}`))
+        reject(new Error(`broadcast channel failed: ${status}`))
       }
     })
   })
+}
+
+export function sendHelpRequest(client: SupabaseClient, propertyId: string, payload: HelpRequestPayload): Promise<void> {
+  return sendBroadcast(client, helpRequestTopic(propertyId), 'help', payload)
+}
+
+export interface LowStockItem {
+  id: string
+  name: string
+}
+
+export async function listLowStockItems(client: SupabaseClient, propertyId: string): Promise<LowStockItem[]> {
+  const { data, error } = await client
+    .from('housekeeping_inventory_items')
+    .select('id, name, stock_quantity, reorder_threshold')
+    .eq('property_id', propertyId)
+    .order('name')
+  if (error) throw error
+  return (data as { id: string; name: string; stock_quantity: number; reorder_threshold: number }[])
+    .filter((item) => item.stock_quantity <= item.reorder_threshold)
+    .map((item) => ({ id: item.id, name: item.name }))
+}
+
+export function subscribeToInventoryItems(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`staff-inventory-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_inventory_items', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export interface RestockRequestPayload {
+  itemName: string
+  staffName: string
+}
+
+// housekeeping-ops UX proposal, phase 3: same ephemeral-broadcast idiom as
+// sendHelpRequest -- no table, so stock_quantity is never touched by staff,
+// only read. Received by any open home screen, admin's included.
+function restockRequestTopic(propertyId: string): string {
+  return `staff-restock-${propertyId}`
+}
+
+export function subscribeToRestockRequests(client: SupabaseClient, propertyId: string, onRestock: (payload: RestockRequestPayload) => void): () => void {
+  const channel = client
+    .channel(restockRequestTopic(propertyId))
+    .on('broadcast', { event: 'restock' }, ({ payload }) => onRestock(payload as RestockRequestPayload))
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export function sendRestockRequest(client: SupabaseClient, propertyId: string, payload: RestockRequestPayload): Promise<void> {
+  return sendBroadcast(client, restockRequestTopic(propertyId), 'restock', payload)
 }
 
 // "Presa in carico": claims the room for this staff member and moves it to
