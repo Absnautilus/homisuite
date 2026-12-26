@@ -10,6 +10,7 @@ import {
   subscribeToRequestQueue,
   unrejectGuestRequest,
 } from '@/lib/staff-api'
+import { enqueueAction, flushQueue, getQueuedRequestIds, isNetworkError, type QueuedActionKind } from '@/lib/offline-queue'
 import { requestStatusTone } from '@/lib/status-colors'
 import { playAlertSound } from '@/lib/beep'
 import { StatusCircle, StatusPill } from '@/components/status-pill'
@@ -27,6 +28,11 @@ export function RequestsScreen() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  // Requests with an action sitting in the local offline queue (lib/
+  // offline-queue.ts), taken while this device couldn't reach the server --
+  // rendered with a "waiting for connection" badge instead of their normal
+  // action buttons, until flushQueue() clears them.
+  const [queuedIds, setQueuedIds] = useState<Set<string>>(() => getQueuedRequestIds())
   // null until the first load resolves, so the very first page view never
   // chimes for requests that were already sitting there before this tab
   // was opened -- only genuinely new arrivals after that do.
@@ -61,16 +67,35 @@ export function RequestsScreen() {
     return unsubscribe
   }, [staff, load])
 
+  useEffect(() => {
+    if (!staff) return
+    const hotelId = staff.profile.hotel_id
+    async function flushAndReload() {
+      const touched = await flushQueue(supabase)
+      setQueuedIds(getQueuedRequestIds())
+      if (touched.length > 0) await load(hotelId)
+    }
+    void flushAndReload()
+    const handler = () => void flushAndReload()
+    window.addEventListener('online', handler)
+    return () => window.removeEventListener('online', handler)
+  }, [staff, load])
+
   if (!staff) return null
 
-  async function runAction(id: string, action: () => Promise<void>) {
+  async function runAction(id: string, kind: QueuedActionKind, staffId: string | null, action: () => Promise<void>) {
     setBusyId(id)
     setActionError(null)
     try {
       await action()
       await load(staff!.profile.hotel_id)
-    } catch {
-      setActionError(t('requests.actionError'))
+    } catch (error) {
+      if (isNetworkError(error)) {
+        enqueueAction(kind, id, staffId)
+        setQueuedIds((prev) => new Set(prev).add(id))
+      } else {
+        setActionError(t('requests.actionError'))
+      }
     } finally {
       setBusyId(null)
     }
@@ -83,8 +108,13 @@ export function RequestsScreen() {
       const claimed = await claimGuestRequest(supabase, id, staff!.profile.id)
       if (!claimed) setActionError(t('requests.claimedRace'))
       await load(staff!.profile.hotel_id)
-    } catch {
-      setActionError(t('requests.actionError'))
+    } catch (error) {
+      if (isNetworkError(error)) {
+        enqueueAction('claim', id, staff!.profile.id)
+        setQueuedIds((prev) => new Set(prev).add(id))
+      } else {
+        setActionError(t('requests.actionError'))
+      }
     } finally {
       setBusyId(null)
     }
@@ -108,6 +138,7 @@ export function RequestsScreen() {
   function renderRow(request: GuestRequest) {
     const label = request.request_type_name_i18n?.[locale] ?? request.request_type_name
     const busy = busyId === request.id
+    const queued = queuedIds.has(request.id)
     return (
       <div key={request.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
         <StatusCircle label={request.room_number} tone={requestStatusTone(request.status)} />
@@ -118,35 +149,48 @@ export function RequestsScreen() {
             {request.quantity ? <StatusPill label={t('requests.quantity', { count: request.quantity })} tone="prog" /> : null}
             {request.urgent ? <StatusPill label={t('requests.urgent')} tone="bad" /> : null}
             {request.rejected_by ? <StatusPill label={t('requests.rejectedByYou')} tone="wait" /> : null}
+            {queued ? <StatusPill label={t('requests.queuedOffline')} tone="wait" /> : null}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-1.5">
-          {request.status === 'requested' && !request.rejected_by ? (
-            <>
-              <Button size="sm" disabled={busy} onClick={() => void onClaim(request.id)}>
-                {t('requests.claim')}
-              </Button>
+        {queued ? null : (
+          <div className="flex shrink-0 flex-col gap-1.5">
+            {request.status === 'requested' && !request.rejected_by ? (
+              <>
+                <Button size="sm" disabled={busy} onClick={() => void onClaim(request.id)}>
+                  {t('requests.claim')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void runAction(request.id, 'reject', staff!.profile.id, () => rejectGuestRequest(supabase, request.id, staff!.profile.id))}
+                >
+                  {t('requests.reject')}
+                </Button>
+              </>
+            ) : null}
+            {request.status === 'requested' && request.rejected_by ? (
               <Button
                 size="sm"
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void runAction(request.id, () => rejectGuestRequest(supabase, request.id, staff!.profile.id))}
+                onClick={() => void runAction(request.id, 'unreject', null, () => unrejectGuestRequest(supabase, request.id))}
               >
-                {t('requests.reject')}
+                {t('requests.unreject')}
               </Button>
-            </>
-          ) : null}
-          {request.status === 'requested' && request.rejected_by ? (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void runAction(request.id, () => unrejectGuestRequest(supabase, request.id))}>
-              {t('requests.unreject')}
-            </Button>
-          ) : null}
-          {request.status === 'in_progress' ? (
-            <Button size="sm" variant="success" disabled={busy} onClick={() => void runAction(request.id, () => completeGuestRequest(supabase, request.id))}>
-              {t('requests.complete')}
-            </Button>
-          ) : null}
-        </div>
+            ) : null}
+            {request.status === 'in_progress' ? (
+              <Button
+                size="sm"
+                variant="success"
+                disabled={busy}
+                onClick={() => void runAction(request.id, 'complete', null, () => completeGuestRequest(supabase, request.id))}
+              >
+                {t('requests.complete')}
+              </Button>
+            ) : null}
+          </div>
+        )}
       </div>
     )
   }
