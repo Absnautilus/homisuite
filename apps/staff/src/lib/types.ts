@@ -49,6 +49,7 @@ export interface MaintenanceTicket {
   priority: MaintenanceTicketPriority
   status: MaintenanceTicketStatus
   assigned_staff_id: string | null
+  origin_room_task_id: string | null
   note: string
   resolved_at: string | null
   created_at: string

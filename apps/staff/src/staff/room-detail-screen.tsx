@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, LifeBuoy } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, LifeBuoy } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
-import { claimRoomTask, completeRoomTask, getRoomTask, listChecklistItemsForTemplate, listTodayStayBadges, sendHelpRequest, toggleRoomTaskChecklistItem, updateRoomTaskNote, type StayBadge as StayBadgeValue } from '@/lib/staff-api'
+import {
+  claimRoomTask,
+  completeRoomTask,
+  getRoomTask,
+  listChecklistItemsForTemplate,
+  listTodayStayBadges,
+  reportMaintenanceIssue,
+  sendHelpRequest,
+  toggleRoomTaskChecklistItem,
+  updateRoomTaskNote,
+  type StayBadge as StayBadgeValue,
+} from '@/lib/staff-api'
 import { roomStatusTone } from '@/lib/status-colors'
 import { StatusControl, type StatusOption } from '@/components/status-control'
 import { StayBadge } from '@/components/stay-badge'
@@ -24,6 +35,14 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   const [error, setError] = useState<string | null>(null)
   const [stayBadge, setStayBadge] = useState<StayBadgeValue | null>(null)
   const [helpState, setHelpState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  type ReportState =
+    | { phase: 'idle' }
+    | { phase: 'open' }
+    | { phase: 'sending' }
+    | { phase: 'sent'; ticketId: string }
+    | { phase: 'error' }
+  const [reportState, setReportState] = useState<ReportState>({ phase: 'idle' })
+  const [reportText, setReportText] = useState('')
 
   async function load() {
     const row = await getRoomTask(supabase, roomTaskId)
@@ -109,6 +128,17 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
     }
   }
 
+  async function onSubmitReport() {
+    if (!task || !reportText.trim()) return
+    setReportState({ phase: 'sending' })
+    try {
+      const ticketId = await reportMaintenanceIssue(supabase, task.property_id, task.room_number, reportText.trim(), task.id)
+      setReportState({ phase: 'sent', ticketId })
+    } catch {
+      setReportState({ phase: 'error' })
+    }
+  }
+
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex items-center gap-3 px-5 pt-6">
@@ -137,6 +167,42 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
           </Button>
         )}
         {helpState === 'error' ? <p className="mt-2 text-xs font-semibold text-bad-ink">{t('room.helpError')}</p> : null}
+      </div>
+
+      <div className="mt-4 px-5">
+        {reportState.phase === 'idle' ? (
+          <button
+            type="button"
+            onClick={() => setReportState({ phase: 'open' })}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong text-sm font-semibold text-muted"
+          >
+            <AlertTriangle size={18} /> {t('room.reportIssueButton')}
+          </button>
+        ) : null}
+
+        {reportState.phase === 'open' || reportState.phase === 'sending' || reportState.phase === 'error' ? (
+          <div className="flex flex-col gap-2">
+            <Textarea
+              rows={2}
+              value={reportText}
+              onChange={(e) => setReportText(e.target.value)}
+              placeholder={t('room.reportIssuePlaceholder')}
+            />
+            <Button size="sm" disabled={reportState.phase === 'sending' || !reportText.trim()} onClick={() => void onSubmitReport()}>
+              {t('room.reportIssueSubmit')}
+            </Button>
+            {reportState.phase === 'error' ? <p className="text-xs font-semibold text-bad-ink">{t('room.reportIssueError')}</p> : null}
+          </div>
+        ) : null}
+
+        {reportState.phase === 'sent' ? (
+          <div className="flex flex-col gap-2">
+            <p className="flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-3 text-sm font-semibold text-accent">
+              <AlertTriangle size={16} className="shrink-0" /> {t('room.reportIssueSent')}
+            </p>
+            <AttachmentsSection propertyId={task.property_id} entityType="maintenance_ticket" entityId={reportState.ticketId} title={t('room.reportIssuePhotoTitle')} />
+          </div>
+        ) : null}
       </div>
 
       {items.length > 0 ? (

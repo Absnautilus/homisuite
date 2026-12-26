@@ -273,6 +273,20 @@ export async function updateMaintenanceTicketNote(client: SupabaseClient, id: st
   await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', id, { note })
 }
 
+// housekeeping-ops UX proposal, phase 2: a quick report, not a full ticket
+// form -- one line of text, room pre-filled from the task the staff member
+// is already looking at. Always 'segnalato'/'bassa': the manager re-triages
+// from there (raises priority, assigns it) same as any other ticket.
+export async function reportMaintenanceIssue(client: SupabaseClient, propertyId: string, roomNumber: string, title: string, originRoomTaskId: string): Promise<string> {
+  const { data, error } = await client
+    .from('housekeeping_maintenance_tickets')
+    .insert({ property_id: propertyId, room_number: roomNumber, title, status: 'segnalato', priority: 'bassa', origin_room_task_id: originRoomTaskId })
+    .select('id')
+    .single()
+  if (error) throw error
+  return (data as { id: string }).id
+}
+
 // ---------------------------------------------------------------------------
 // Richieste (guest_requests) -- the ad-hoc requests a guest submits from
 // the Guest app's own Room Request module ("bring me towels", "my AC is
