@@ -639,3 +639,13 @@ export async function mintStaySessionFromReservationLink(token: string): Promise
   if (error) throw error
   return data
 }
+
+// docs/guest-lifecycle.md step 5: only accepted once checked_out (enforced
+// server-side, not just by the UI only showing this post-stay) -- a rating
+// resubmission just replaces the previous one, same idiom as the link
+// token itself.
+export async function submitReservationFeedback(token: string, rating: number, comment: string | null): Promise<boolean> {
+  const { data, error } = await supabase.rpc('submit_reservation_feedback', { p_token: token, p_rating: rating, p_comment: comment })
+  if (error) throw error
+  return Boolean(data)
+}

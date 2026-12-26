@@ -979,6 +979,10 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
   const [error, setError] = useState<string | null>(null)
   const [timezone, setTimezone] = useState('Europe/Rome')
   const [brandColor, setBrandColor] = useState(DEFAULT_BRAND_COLOR)
+  // Default true (unset = on): most hotels want this, and it already shipped
+  // (guest lifecycle step 4) before the toggle existed -- an existing
+  // reservation link must keep showing the room, not silently stop.
+  const [showRoomPreArrival, setShowRoomPreArrival] = useState(true)
   const [logoBusy, setLogoBusy] = useState(false)
   const [logoError, setLogoError] = useState<string | null>(null)
   const logoInputRef = useRef<HTMLInputElement>(null)
@@ -988,6 +992,7 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
     setTimezone(runtime.property?.timezone ?? 'Europe/Rome')
     const savedBrandColor = runtime.property?.settings.brandColor
     setBrandColor(typeof savedBrandColor === 'string' && HEX_COLOR_RE.test(savedBrandColor) ? savedBrandColor : DEFAULT_BRAND_COLOR)
+    setShowRoomPreArrival(runtime.property?.settings.showRoomPreArrival !== false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, runtime.property?.timezone])
 
@@ -1043,6 +1048,8 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       const wifiPassword = String(form.get('wifiPassword') ?? '').trim() || null
       const breakfastHours = String(form.get('breakfastHours') ?? '').trim() || null
       const barHours = String(form.get('barHours') ?? '').trim() || null
+      const loyaltyDiscountCode = String(form.get('loyaltyDiscountCode') ?? '').trim() || null
+      const reviewUrl = String(form.get('reviewUrl') ?? '').trim() || null
       await core.updateProperty(runtime.property.id, {
         name: String(form.get('name')),
         timezone,
@@ -1050,6 +1057,7 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
           ...runtime.property.settings,
           checkInTime, checkOutTime, address, phone, publicEmail, website, instagram, facebook,
           wifiNetwork, wifiPassword, breakfastHours, barHours,
+          loyaltyDiscountCode, reviewUrl, showRoomPreArrival,
           brandColor: brandColor === DEFAULT_BRAND_COLOR ? null : brandColor,
         },
       })
@@ -1068,6 +1076,8 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
   const wifiPasswordDefault = typeof runtime.property?.settings.wifiPassword === 'string' ? runtime.property.settings.wifiPassword : ''
   const breakfastHoursDefault = typeof runtime.property?.settings.breakfastHours === 'string' ? runtime.property.settings.breakfastHours : ''
   const barHoursDefault = typeof runtime.property?.settings.barHours === 'string' ? runtime.property.settings.barHours : ''
+  const loyaltyDiscountCodeDefault = typeof runtime.property?.settings.loyaltyDiscountCode === 'string' ? runtime.property.settings.loyaltyDiscountCode : ''
+  const reviewUrlDefault = typeof runtime.property?.settings.reviewUrl === 'string' ? runtime.property.settings.reviewUrl : ''
   return <Modal open={open} title="Informazioni struttura" description="Dati condivisi da tutti i moduli Homisuite." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="property-form" disabled={saving}>{saving ? 'Salvataggio…' : 'Salva'}</Button></>}>
     <form className="modal-form" id="property-form" onSubmit={submit}>
       <div className="form-field">
@@ -1101,6 +1111,10 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       <label className="form-field"><span>Password WiFi</span><input name="wifiPassword" maxLength={100} defaultValue={wifiPasswordDefault} placeholder="benvenuto2026" /></label>
       <label className="form-field"><span>Orario colazione</span><input name="breakfastHours" maxLength={100} defaultValue={breakfastHoursDefault} placeholder="7:30 – 10:30" /></label>
       <label className="form-field"><span>Orario bar</span><input name="barHours" maxLength={100} defaultValue={barHoursDefault} placeholder="11:00 – 23:00" /></label>
+      <label className="form-field switch-field"><span>Mostra la camera assegnata nel link ospite prima dell’arrivo</span><Switch checked={showRoomPreArrival} onChange={() => setShowRoomPreArrival((current) => !current)} aria-label="Mostra la camera assegnata nel link ospite prima dell’arrivo" /></label>
+      <p className="form-section-title">Fidelizzazione e recensioni</p>
+      <label className="form-field"><span>Codice sconto per il ritorno</span><input name="loyaltyDiscountCode" maxLength={60} defaultValue={loyaltyDiscountCodeDefault} placeholder="TORNA10" /><small>Mostrato nella pagina di fine soggiorno dell’ospite</small></label>
+      <label className="form-field"><span>Link recensioni</span><input name="reviewUrl" type="url" maxLength={300} defaultValue={reviewUrlDefault} placeholder="https://g.page/r/..." /><small>Proposto all’ospite che lascia 5 stelle; sotto le 5 stelle resta privato</small></label>
       <BrandColorField value={brandColor} onChange={setBrandColor} />
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </form>

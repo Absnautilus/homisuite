@@ -282,6 +282,10 @@ export interface ReservationLinkInfo {
   brand_color: string | null
   logo_path: string | null
   logo_updated_at: string | null
+  show_room_pre_arrival: boolean
+  loyalty_discount_code: string | null
+  review_url: string | null
+  feedback_rating: number | null
 }
 
 // get_dining_reservation_tracking/get_experience_reservation_tracking's own

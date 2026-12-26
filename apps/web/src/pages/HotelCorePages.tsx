@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Copy, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, QrCode, Trash2, Upload, Users, X } from 'lucide-react'
+import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Copy, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, QrCode, Star, Trash2, Upload, Users, X } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -36,6 +36,7 @@ type Reservation = {
   source: string
   rooms: { room_number: string } | null
   guests: { email: string | null; phone: string | null } | null
+  reservation_feedback: { rating: number } | null
 }
 type Stay = {
   id: string
@@ -724,7 +725,7 @@ const RESERVATION_SOURCE_LABEL: Record<string, string> = {
   email_import: 'Email',
 }
 
-const RESERVATION_SELECT = '*, rooms(room_number), guests(email, phone)'
+const RESERVATION_SELECT = '*, rooms(room_number), guests(email, phone), reservation_feedback(rating)'
 
 // Reservations don't have Opera's fixed PIN/QR concept yet (that's step 4's
 // personal guest link) -- this is just a short, unique-enough reference
@@ -969,6 +970,7 @@ export function CoreReservationsPage() {
       ...r,
       rooms: Array.isArray(r.rooms) ? (r.rooms[0] ?? null) : r.rooms,
       guests: Array.isArray(r.guests) ? (r.guests[0] ?? null) : r.guests,
+      reservation_feedback: Array.isArray(r.reservation_feedback) ? (r.reservation_feedback[0] ?? null) : r.reservation_feedback,
     })) as Reservation[])
   }, [hotelId])
   useEffect(() => {
@@ -1234,7 +1236,7 @@ export function CoreReservationsPage() {
                       ) : (
                         <small>Camera {reservation.rooms?.room_number ?? '—'}</small>
                       )}
-                      <small>{reservation.arrival_date} – {reservation.departure_date} · {RESERVATION_STATUS_LABEL[reservation.status]} · {RESERVATION_SOURCE_LABEL[reservation.source] ?? reservation.source}</small>
+                      <small>{reservation.arrival_date} – {reservation.departure_date} · {RESERVATION_STATUS_LABEL[reservation.status]} · {RESERVATION_SOURCE_LABEL[reservation.source] ?? reservation.source}{reservation.reservation_feedback ? <> · <Star size={11} style={{ display: 'inline', verticalAlign: '-1px', fill: 'currentColor' }} /> {reservation.reservation_feedback.rating}/5</> : null}</small>
                       {reservation.guests?.email || reservation.guests?.phone ? (
                         <small style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           {reservation.guests.email ? <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Mail size={12} />{reservation.guests.email}</span> : null}

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Gift, Globe, Mail, MapPin, Phone, Star } from 'lucide-react'
+import { CalendarClock, Gift, Globe, Mail, MapPin, Phone, Star, Tag } from 'lucide-react'
 import { Card, CardBody } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { FieldGroup, Label, Textarea } from '@/components/ui/field'
 import { PreArrivalScreen } from '@/guest/pre-arrival-screen'
-import { getPreLoginHotelLogoUrl, mintStaySessionFromReservationLink, resolveReservationLink } from '@/lib/guest-api'
+import { getPreLoginHotelLogoUrl, mintStaySessionFromReservationLink, resolveReservationLink, submitReservationFeedback } from '@/lib/guest-api'
 import { setResolvedHotel } from '@/lib/env'
 import { setGuestToken } from '@/lib/guest-token'
 import { brandColorStyle } from '@/lib/brand-color'
@@ -112,7 +113,7 @@ export function ReservationLinkScreen({ token }: { token: string }) {
         ) : info.status === 'upcoming' ? (
           <PreStayView info={info} />
         ) : (
-          <PostStayView info={info} locale={locale} />
+          <PostStayView info={info} locale={locale} token={token} />
         )}
       </div>
     </div>
@@ -139,7 +140,7 @@ function PreStayView({ info }: { info: ReservationLinkInfo }) {
               </span>
             </span>
           </div>
-          {info.room_number ? (
+          {info.room_number && info.show_room_pre_arrival ? (
             <div className="flex items-start gap-2 py-1 text-muted">
               <span className="mt-0.5 shrink-0 text-accent"><MapPin size={14} /></span>
               <span>{t('reservationLink.roomLabel')} <span className="font-semibold text-foreground">{info.room_number}</span></span>
@@ -153,7 +154,7 @@ function PreStayView({ info }: { info: ReservationLinkInfo }) {
   )
 }
 
-function PostStayView({ info, locale }: { info: ReservationLinkInfo; locale: string }) {
+function PostStayView({ info, locale, token }: { info: ReservationLinkInfo; locale: string; token: string }) {
   const { t } = useLocale()
   const whatsappHref = buildWhatsappHref(info.hotel_phone)
   return (
@@ -165,14 +166,24 @@ function PostStayView({ info, locale }: { info: ReservationLinkInfo; locale: str
         </CardBody>
       </Card>
 
-      {info.hotel_website ? (
+      <FeedbackCard info={info} token={token} />
+
+      {info.hotel_website || info.loyalty_discount_code ? (
         <Card>
           <CardBody className="space-y-2">
             <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><Star size={15} className="text-accent" /> {t('reservationLink.comeBackTitle')}</p>
             <p className="text-sm text-muted">{t('reservationLink.comeBackBody')}</p>
-            <a href={info.hotel_website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
-              <Globe size={14} /> {t('reservationLink.visitWebsite')}
-            </a>
+            {info.loyalty_discount_code ? (
+              <p className="flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-sm">
+                <Tag size={14} className="shrink-0 text-accent" />
+                {t('reservationLink.loyaltyCodeLabel')} <span className="font-mono font-bold text-foreground">{info.loyalty_discount_code}</span>
+              </p>
+            ) : null}
+            {info.hotel_website ? (
+              <a href={info.hotel_website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
+                <Globe size={14} /> {t('reservationLink.visitWebsite')}
+              </a>
+            ) : null}
           </CardBody>
         </Card>
       ) : null}
@@ -205,5 +216,105 @@ function PostStayView({ info, locale }: { info: ReservationLinkInfo; locale: str
         {new Date(`${info.departure_date}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}
       </p>
     </>
+  )
+}
+
+// The escalation the hotel asked for: 5 stars go straight to a public
+// review link (if the hotel set one); anything below only ever reaches an
+// internal free-text note -- never surfaced publicly. Tapping a star picks
+// it (no submit yet) so a 5 doesn't fire before the guest meant it to;
+// below 5 opens a comment box instead of auto-submitting, since that's the
+// one case with something worth asking for the words on.
+function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: string }) {
+  const { t } = useLocale()
+  type FeedbackState =
+    | { phase: 'rate' }
+    | { phase: 'comment'; rating: number }
+    | { phase: 'submitting'; rating: number; comment: string | null }
+    | { phase: 'done'; rating: number }
+    | { phase: 'error'; rating: number; comment: string | null }
+  const [state, setState] = useState<FeedbackState>(
+    info.feedback_rating ? { phase: 'done', rating: info.feedback_rating } : { phase: 'rate' },
+  )
+  const [comment, setComment] = useState('')
+
+  return (
+    <Card>
+      <CardBody className="space-y-3">
+        <p className="text-sm font-semibold text-foreground">{t('reservationLink.feedbackTitle')}</p>
+        {renderFeedbackBody()}
+      </CardBody>
+    </Card>
+  )
+
+  function renderFeedbackBody() {
+    if (state.phase === 'done') {
+      return (
+        <div className="space-y-2">
+          <StarRow value={state.rating} onChange={() => {}} readOnly />
+          <p className="text-sm text-muted">{t('reservationLink.feedbackThanks')}</p>
+          {state.rating === 5 && info.review_url ? (
+            <a href={info.review_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
+              <Star size={14} /> {t('reservationLink.feedbackReviewButton')}
+            </a>
+          ) : null}
+        </div>
+      )
+    }
+    if (state.phase === 'rate') {
+      return <StarRow value={0} onChange={(rating) => { if (rating === 5) { void doSubmit(rating, null) } else { setState({ phase: 'comment', rating }) } }} />
+    }
+    if (state.phase === 'comment') {
+      return (
+        <div className="space-y-2">
+          <StarRow value={state.rating} onChange={() => {}} readOnly />
+          <FieldGroup>
+            <Label htmlFor="feedback-comment">{t('reservationLink.feedbackCommentPlaceholder')}</Label>
+            <Textarea id="feedback-comment" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />
+          </FieldGroup>
+          <Button onClick={() => { void doSubmit(state.rating, comment.trim() || null) }}>{t('reservationLink.feedbackSubmit')}</Button>
+        </div>
+      )
+    }
+    if (state.phase === 'submitting') {
+      return <p className="text-sm text-muted">{t('flow.loading')}</p>
+    }
+    // error
+    return (
+      <div className="space-y-2">
+        <StarRow value={state.rating} onChange={() => {}} readOnly />
+        <p className="text-sm text-bad-ink">{t('reservationLink.feedbackError')}</p>
+        <Button variant="secondary" onClick={() => { void doSubmit(state.rating, state.comment) }}>{t('reservationLink.retry')}</Button>
+      </div>
+    )
+  }
+
+  async function doSubmit(rating: number, commentValue: string | null) {
+    setState({ phase: 'submitting', rating, comment: commentValue })
+    const ok = await submitReservationFeedback(token, rating, commentValue).catch(() => false)
+    if (ok) {
+      setState({ phase: 'done', rating })
+    } else {
+      setState({ phase: 'error', rating, comment: commentValue })
+    }
+  }
+}
+
+function StarRow({ value, onChange, readOnly }: { value: number; onChange: (rating: number) => void; readOnly?: boolean }) {
+  return (
+    <div className="flex gap-1">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          disabled={readOnly}
+          onClick={() => onChange(n)}
+          aria-label={`${n} / 5`}
+          className={readOnly ? 'cursor-default' : 'cursor-pointer'}
+        >
+          <Star size={26} className={n <= value ? 'fill-current text-accent' : 'text-line-strong'} />
+        </button>
+      ))}
+    </div>
   )
 }
