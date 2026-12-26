@@ -8,7 +8,7 @@ import { ModulesPage } from '../pages/ModulesPage'
 import { TeamPage } from '../pages/TeamPage'
 import { PartnerPage } from '../pages/PartnerPage'
 import { SettingsPage } from '../pages/SettingsPage'
-import { CoreRoomsPage, CoreStaysPage } from '../pages/HotelCorePages'
+import { CoreRoomsPage, CoreStaysPage, CoreReservationsPage } from '../pages/HotelCorePages'
 import { ResetPasswordPage } from '../pages/ResetPasswordPage'
 import { PlatformProvider } from '../platform/PlatformContext'
 import { PlatformLayout } from '../platform/PlatformLayout'
@@ -120,6 +120,7 @@ export function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/rooms" element={<CoreRoomsPage />} />
         <Route path="settings/stays" element={<CoreStaysPage />} />
+        <Route path="settings/reservations" element={<CoreReservationsPage />} />
         <Route path="settings/pms" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Integrazione PMS…" />}><CorePmsPage /></Suspense>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

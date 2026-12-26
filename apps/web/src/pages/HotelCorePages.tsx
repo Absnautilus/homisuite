@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Mail, Pencil, Plug, Plus, Power, Trash2, Upload, Users } from 'lucide-react'
+import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, Trash2, Upload, Users, X } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -11,6 +11,7 @@ import { PageState } from '../components/PageState'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { parseOperaArrivals, operaDateToLocalValue } from '../lib/operaImport'
+import { parseCsv, parseFlexibleDate } from '../lib/csvImport'
 import { isoToZonedLocal, zonedLocalToIso } from '../lib/zonedDateTime'
 
 // The Core SDK schema currently models only Core tables; the existing
@@ -19,6 +20,20 @@ import { isoToZonedLocal, zonedLocalToIso } from '../lib/zonedDateTime'
 const hotelDb = supabase as unknown as SupabaseClient
 
 type Room = { id: string; room_number: string; active: boolean }
+type ReservationStatus = 'upcoming' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show'
+type Reservation = {
+  id: string
+  room_id: string | null
+  guest_id: string | null
+  guest_last_name: string
+  confirmation_code: string
+  arrival_date: string
+  departure_date: string
+  status: ReservationStatus
+  source: string
+  rooms: { room_number: string } | null
+  guests: { email: string | null; phone: string | null } | null
+}
 type Stay = {
   id: string
   room_id: string
@@ -109,6 +124,7 @@ export function useStructureNav() {
     { value: '/team', label: 'Team', icon: <Users /> },
     { value: '/settings/rooms', label: 'Camere', icon: <BedDouble /> },
     { value: '/settings/stays', label: 'Soggiorni', icon: <Power /> },
+    { value: '/settings/reservations', label: 'Prenotazioni', icon: <CalendarCheck /> },
     { value: '/settings/pms', label: 'Integrazione PMS', icon: <Plug /> },
   ]
   const value = items.find((item) => location.pathname === item.value)?.value ?? '/team'
@@ -680,6 +696,442 @@ export function CoreStaysPage() {
           {extendError ? <p className="form-error" role="alert">{extendError}</p> : null}
         </div>
       </Modal>
+      {confirmDialog}
+    </div>
+  )
+}
+
+// Step 2 of docs/guest-lifecycle.md: a Core-visible reservations list, plus
+// file import, built on reservations/guests (step 1). No check-in/checkout
+// transition here yet -- that's step 3.
+
+const RESERVATION_STATUS_LABEL: Record<ReservationStatus, string> = {
+  upcoming: 'In arrivo',
+  checked_in: 'In casa',
+  checked_out: 'Partito',
+  cancelled: 'Annullata',
+  no_show: 'No-show',
+}
+
+const RESERVATION_SOURCE_LABEL: Record<string, string> = {
+  manual: 'Manuale',
+  opera: 'Opera',
+  file_import: 'File',
+  email_import: 'Email',
+}
+
+const RESERVATION_SELECT = '*, rooms(room_number), guests(email, phone)'
+
+// Reservations don't have Opera's fixed PIN/QR concept yet (that's step 4's
+// personal guest link) -- this is just a short, unique-enough reference
+// code for the row itself, same role a PMS confirmation number plays.
+function randomConfirmationCode(): string {
+  return Math.random().toString(36).slice(2, 8).toUpperCase()
+}
+
+type ImportColumn = 'room_number' | 'guest_last_name' | 'arrival_date' | 'departure_date' | 'confirmation_code' | 'email' | 'phone'
+
+const IMPORT_COLUMNS: { key: ImportColumn; label: string; required: boolean }[] = [
+  { key: 'guest_last_name', label: 'Cognome ospite', required: true },
+  { key: 'arrival_date', label: 'Data arrivo', required: true },
+  { key: 'departure_date', label: 'Data partenza', required: true },
+  { key: 'room_number', label: 'Numero camera', required: false },
+  { key: 'confirmation_code', label: 'Codice prenotazione', required: false },
+  { key: 'email', label: 'Email', required: false },
+  { key: 'phone', label: 'Telefono', required: false },
+]
+
+type ImportDraft = {
+  key: string
+  roomNumber: string
+  guestLastName: string
+  arrivalDate: string
+  departureDate: string
+  confirmationCode: string
+  email: string
+  phone: string
+  include: boolean
+  error: string | null
+}
+
+function CoreReservationsImport({ hotelId, rooms, onImported }: { hotelId: string; rooms: Room[]; onImported: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [headers, setHeaders] = useState<string[]>([])
+  const [mapping, setMapping] = useState<Record<ImportColumn, string>>({
+    room_number: '', guest_last_name: '', arrival_date: '', departure_date: '', confirmation_code: '', email: '', phone: '',
+  })
+  const [rawRows, setRawRows] = useState<string[][]>([])
+  const [drafts, setDrafts] = useState<ImportDraft[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  async function readFile(file: File | undefined) {
+    if (!file) return
+    setError(null); setResult(null); setDrafts([])
+    try {
+      const { headers: parsedHeaders, rows } = parseCsv(await file.text())
+      if (parsedHeaders.length === 0 || rows.length === 0) throw new Error('File vuoto o non riconosciuto.')
+      setHeaders(parsedHeaders)
+      setRawRows(rows)
+      // Best-effort guess by header name, so the common case (headers named
+      // like the fields themselves, in it/en) needs no manual mapping at
+      // all -- the person only has to fix what guessing gets wrong.
+      const guess = (label: string) => parsedHeaders.find((h) => h.trim().toLowerCase().includes(label)) ?? ''
+      setMapping({
+        room_number: guess('camera') || guess('room'),
+        guest_last_name: guess('cognome') || guess('surname') || guess('guest') || guess('nome'),
+        arrival_date: guess('arriv') || guess('check-in') || guess('checkin'),
+        departure_date: guess('parten') || guess('depart') || guess('check-out') || guess('checkout'),
+        confirmation_code: guess('codice') || guess('confirmation') || guess('booking'),
+        email: guess('email') || guess('mail'),
+        phone: guess('telefono') || guess('phone'),
+      })
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
+  function buildDrafts() {
+    const col = (key: ImportColumn): number => headers.indexOf(mapping[key])
+    const idx = {
+      room_number: col('room_number'), guest_last_name: col('guest_last_name'),
+      arrival_date: col('arrival_date'), departure_date: col('departure_date'),
+      confirmation_code: col('confirmation_code'), email: col('email'), phone: col('phone'),
+    }
+    setDrafts(rawRows.map((row, i) => {
+      const guestLastName = idx.guest_last_name >= 0 ? (row[idx.guest_last_name] ?? '').trim() : ''
+      const arrivalDate = idx.arrival_date >= 0 ? parseFlexibleDate(row[idx.arrival_date] ?? '') : ''
+      const departureDate = idx.departure_date >= 0 ? parseFlexibleDate(row[idx.departure_date] ?? '') : ''
+      const roomNumber = idx.room_number >= 0 ? (row[idx.room_number] ?? '').trim() : ''
+      let rowError: string | null = null
+      if (!guestLastName) rowError = 'Cognome mancante'
+      else if (!arrivalDate || !departureDate) rowError = 'Data non riconosciuta'
+      else if (departureDate <= arrivalDate) rowError = 'La partenza deve essere dopo l\u2019arrivo'
+      return {
+        key: String(i),
+        roomNumber,
+        guestLastName,
+        arrivalDate,
+        departureDate,
+        confirmationCode: idx.confirmation_code >= 0 ? (row[idx.confirmation_code] ?? '').trim() : '',
+        email: idx.email >= 0 ? (row[idx.email] ?? '').trim() : '',
+        phone: idx.phone >= 0 ? (row[idx.phone] ?? '').trim() : '',
+        include: !rowError,
+        error: rowError,
+      }
+    }))
+  }
+
+  function update(key: string, patch: Partial<ImportDraft>) {
+    setDrafts((current) => current.map((d) => (d.key === key ? { ...d, ...patch } : d)))
+  }
+
+  async function importSelected() {
+    setBusy(true); setError(null); setResult(null)
+    let ok = 0; let failed = 0
+    for (const draft of drafts.filter((d) => d.include)) {
+      try {
+        let guestId: string | null = null
+        if (draft.email || draft.phone) {
+          const guestResult = await hotelDb.from('guests').insert({
+            hotel_id: hotelId, full_name: draft.guestLastName,
+            email: draft.email || null, phone: draft.phone || null,
+          }).select('id').single()
+          if (guestResult.error) throw guestResult.error
+          guestId = guestResult.data.id as string
+        }
+        const roomId = rooms.find((r) => r.active && r.room_number === draft.roomNumber)?.id ?? null
+        const reservationResult = await hotelDb.from('reservations').insert({
+          hotel_id: hotelId, room_id: roomId, guest_id: guestId,
+          guest_last_name: draft.guestLastName,
+          confirmation_code: draft.confirmationCode || randomConfirmationCode(),
+          arrival_date: draft.arrivalDate, departure_date: draft.departureDate,
+          source: 'file_import',
+        })
+        if (reservationResult.error) throw reservationResult.error
+        ok++
+      } catch { failed++ }
+    }
+    setBusy(false)
+    setResult(`Importate: ${ok}. Non importate: ${failed}.`)
+    if (ok) await onImported().catch((cause) => setError(errorText(cause)))
+    setDrafts([])
+    setRawRows([])
+  }
+
+  return (
+    <FullscreenableCard label="Importa prenotazioni da file">
+      <div
+        className="section-heading split"
+        style={{ cursor: 'pointer' }}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((v) => !v) } }}
+      >
+        <div><h2>Importa prenotazioni da file</h2><p>Carica un file CSV esportato dal PMS (lista arrivi o ospiti in casa). Le colonne vanno abbinate una volta sola.</p></div>
+        <ChevronDown size={18} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} aria-hidden="true" />
+      </div>
+      {open ? (
+        <div style={{ padding: '0 20px 20px' }}>
+          <input ref={fileInputRef} aria-label="File prenotazioni" type="file" accept=".csv,text/csv" hidden onChange={(e) => { void readFile(e.target.files?.[0]) }} />
+          <Button variant="secondary" onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Carica file CSV</Button>
+
+          {headers.length > 0 && drafts.length === 0 ? (
+            <div className="page-stack" style={{ marginTop: 14, gap: 10 }}>
+              <p className="muted">Abbina le colonne del file ai campi della prenotazione.</p>
+              <div className="dining-field-grid">
+                {IMPORT_COLUMNS.map((col) => (
+                  <label className="form-field" key={col.key}>
+                    <span>{col.label}{col.required ? ' *' : ''}</span>
+                    <Select name={`map-${col.key}`} value={mapping[col.key]} onChange={(v) => setMapping((m) => ({ ...m, [col.key]: v }))}>
+                      <option value="">{col.required ? 'Seleziona colonna' : 'Nessuna'}</option>
+                      {headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                    </Select>
+                  </label>
+                ))}
+              </div>
+              <Button
+                variant="primary"
+                disabled={!mapping.guest_last_name || !mapping.arrival_date || !mapping.departure_date}
+                onClick={buildDrafts}
+                style={{ justifySelf: 'start' }}
+              >
+                Anteprima
+              </Button>
+            </div>
+          ) : null}
+
+          {drafts.length > 0 ? (
+            <div className="page-stack" style={{ marginTop: 14, gap: 10 }}>
+              <p className="muted">{drafts.filter((d) => d.include).length} di {drafts.length} righe pronte per l'importazione.</p>
+              {drafts.map((d) => (
+                <div className="dining-field-grid" key={d.key} style={{ alignItems: 'end', padding: 12, border: '1px solid var(--line)', borderRadius: 'var(--r-sm)' }}>
+                  <label className="form-field switch-field"><span>Importa</span><Switch checked={d.include} onChange={() => update(d.key, { include: !d.include })} aria-label={`Importa riga ${d.guestLastName || d.key}`} /></label>
+                  <label className="form-field"><span>Camera</span><input value={d.roomNumber} onChange={(e) => update(d.key, { roomNumber: e.target.value })} /></label>
+                  <label className="form-field"><span>Cognome</span><input value={d.guestLastName} onChange={(e) => update(d.key, { guestLastName: e.target.value })} /></label>
+                  <label className="form-field"><span>Arrivo</span><DatePicker value={d.arrivalDate} onChange={(v) => update(d.key, { arrivalDate: v })} ariaLabel="Data arrivo" /></label>
+                  <label className="form-field"><span>Partenza</span><DatePicker value={d.departureDate} onChange={(v) => update(d.key, { departureDate: v })} ariaLabel="Data partenza" /></label>
+                  {d.error ? <p className="form-error">{d.error}</p> : null}
+                </div>
+              ))}
+              <Button variant="primary" disabled={busy || !drafts.some((d) => d.include)} onClick={() => { void importSelected() }} style={{ justifySelf: 'start' }}>
+                {busy ? 'Importazione…' : 'Conferma importazione'}
+              </Button>
+            </div>
+          ) : null}
+          {result ? <p role="status" style={{ marginTop: 10 }}>{result}</p> : null}
+          {error ? <p className="form-error" role="alert">{error}</p> : null}
+        </div>
+      ) : null}
+    </FullscreenableCard>
+  )
+}
+
+export function CoreReservationsPage() {
+  const runtime = useModuleRuntime()
+  const nav = useStructureNav()
+  const { hotelId, error: accessError, loading } = useCoreHotel()
+  const canManage = useCorePermission('core.reservations.manage')
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [statusFilter, setStatusFilter] = useState<'active' | 'all'>('active')
+  const [roomId, setRoomId] = useState('')
+  const [guestLastName, setGuestLastName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [arrivalDate, setArrivalDate] = useState('')
+  const [departureDate, setDepartureDate] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmDialog, confirm] = useConfirm()
+  const pushUndo = useUndo()
+
+  const reload = useCallback(async () => {
+    if (!hotelId) return
+    const [roomsResult, reservationsResult] = await Promise.all([
+      hotelDb.from('rooms').select('id,room_number,active').eq('hotel_id', hotelId).order('room_number'),
+      hotelDb.from('reservations').select(RESERVATION_SELECT).eq('hotel_id', hotelId).order('arrival_date', { ascending: true }),
+    ])
+    if (roomsResult.error) throw roomsResult.error
+    if (reservationsResult.error) throw reservationsResult.error
+    setRooms(roomsResult.data ?? [])
+    setReservations((reservationsResult.data ?? []).map((r) => ({
+      ...r,
+      rooms: Array.isArray(r.rooms) ? (r.rooms[0] ?? null) : r.rooms,
+      guests: Array.isArray(r.guests) ? (r.guests[0] ?? null) : r.guests,
+    })) as Reservation[])
+  }, [hotelId])
+  useEffect(() => {
+    setRooms([]); setReservations([])
+    void reload().catch((cause) => setError(errorText(cause)))
+  }, [reload])
+
+  // Same invalidate-and-refetch realtime CoreRoomsPage/CoreStaysPage already
+  // use -- a reservation created/changed from another device, or by the
+  // file import above, shows up here without a manual refresh.
+  useEffect(() => {
+    if (!hotelId) return
+    const channel = hotelDb
+      .channel(`core-reservations-${hotelId}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations', filter: `hotel_id=eq.${hotelId}` }, () => { void reload() })
+      .subscribe()
+    return () => { hotelDb.removeChannel(channel) }
+  }, [hotelId, reload])
+
+  async function addReservation(event: FormEvent) {
+    event.preventDefault()
+    if (!hotelId || !guestLastName.trim() || !arrivalDate || !departureDate) return
+    if (departureDate <= arrivalDate) { setError('La partenza deve essere successiva all\u2019arrivo.'); return }
+    setBusy(true); setError(null)
+    try {
+      let guestId: string | null = null
+      if (email.trim() || phone.trim()) {
+        const guestResult = await hotelDb.from('guests').insert({
+          hotel_id: hotelId, full_name: guestLastName.trim(),
+          email: email.trim() || null, phone: phone.trim() || null,
+        }).select('id').single()
+        if (guestResult.error) throw guestResult.error
+        guestId = guestResult.data.id as string
+      }
+      const result = await hotelDb.from('reservations').insert({
+        hotel_id: hotelId, room_id: roomId || null, guest_id: guestId,
+        guest_last_name: guestLastName.trim(),
+        confirmation_code: randomConfirmationCode(),
+        arrival_date: arrivalDate, departure_date: departureDate,
+        source: 'manual',
+      }).select('id').single()
+      if (result.error) throw result.error
+      const newId = result.data.id as string
+      resetForm()
+      await reload()
+      // Undo for a brand-new reservation is a real delete (no history yet
+      // to preserve), same shape CoreStaysPage's own addStay undo uses.
+      pushUndo({
+        message: 'Prenotazione creata.',
+        undo: async () => {
+          await hotelDb.from('reservations').delete().eq('hotel_id', hotelId).eq('id', newId)
+          await reload()
+        },
+      })
+    } catch (cause) { setError(errorText(cause)) }
+    finally { setBusy(false) }
+  }
+
+  function resetForm() {
+    setRoomId(''); setGuestLastName(''); setEmail(''); setPhone(''); setArrivalDate(''); setDepartureDate('')
+  }
+
+  async function changeStatus(reservation: Reservation, status: 'cancelled' | 'no_show') {
+    if (!hotelId) return
+    const ok = await confirm({
+      title: status === 'cancelled' ? 'Annullare la prenotazione?' : 'Segnare come no-show?',
+      confirmLabel: status === 'cancelled' ? 'Annulla prenotazione' : 'Segna no-show',
+    })
+    if (!ok) return
+    setError(null)
+    try {
+      const result = await hotelDb.from('reservations').update({ status }).eq('hotel_id', hotelId).eq('id', reservation.id).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Aggiornamento non applicato.')
+      await reload()
+      pushUndo({
+        message: status === 'cancelled' ? 'Prenotazione annullata.' : 'Segnata come no-show.',
+        undo: async () => {
+          await hotelDb.from('reservations').update({ status: 'upcoming' }).eq('hotel_id', hotelId).eq('id', reservation.id)
+          await reload()
+        },
+      })
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
+  async function deleteReservation(reservation: Reservation) {
+    if (!hotelId) return
+    const ok = await confirm({ title: `Eliminare la prenotazione di ${reservation.guest_last_name}?`, confirmLabel: 'Elimina' })
+    if (!ok) return
+    setError(null)
+    try {
+      const result = await hotelDb.from('reservations').delete().eq('hotel_id', hotelId).eq('id', reservation.id).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Prenotazione non eliminata.')
+      await reload()
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
+  const visible = statusFilter === 'active'
+    ? reservations.filter((r) => r.status === 'upcoming' || r.status === 'checked_in')
+    : reservations
+
+  return (
+    <div className="page-stack">
+      <ModuleNav propertyName={runtime.property?.name ?? 'Struttura'} moduleName="Struttura e Team" items={nav.items} value={nav.value} onValueChange={nav.onValueChange} ariaLabel="Struttura e Team" />
+      {loading ? <PageState kind="loading" title="Verifica accesso alla struttura…" /> : null}
+      {accessError ? <PageState kind="error" title="Impossibile accedere a Struttura e Team." description={accessError} /> : null}
+      {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+      {hotelId ? (
+        <>
+          {canManage ? <CoreReservationsImport hotelId={hotelId} rooms={rooms} onImported={reload} /> : null}
+          {canManage ? (
+            <section className="shell-card">
+              <div className="section-heading split">
+                <div><h2>Nuova prenotazione</h2><p>Inserimento manuale, anche senza PMS: pochi secondi, codice generato da solo.</p></div>
+              </div>
+              <form onSubmit={(e) => { void addReservation(e) }} className="dining-field-grid" style={{ padding: '0 20px 20px', alignItems: 'end' }}>
+                <label className="form-field"><span>Camera</span>
+                  <Select name="reservation-room" value={roomId} onChange={setRoomId}>
+                    <option value="">Non assegnata</option>
+                    {rooms.filter((room) => room.active).map((room) => <option key={room.id} value={room.id}>{room.room_number}</option>)}
+                  </Select>
+                </label>
+                <label className="form-field"><span>Cognome ospite</span><input required value={guestLastName} onChange={(e) => setGuestLastName(e.target.value)} /></label>
+                <label className="form-field"><span>Arrivo</span><DatePicker value={arrivalDate} onChange={setArrivalDate} ariaLabel="Data arrivo" /></label>
+                <label className="form-field"><span>Partenza</span><DatePicker value={departureDate} onChange={setDepartureDate} ariaLabel="Data partenza" /></label>
+                <label className="form-field"><span>Email (facoltativa)</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+                <label className="form-field"><span>Telefono (facoltativo)</span><input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+                <Button variant="primary" type="submit" disabled={busy} style={{ justifySelf: 'start' }}><Plus size={15} /> Crea prenotazione</Button>
+              </form>
+            </section>
+          ) : null}
+          <FullscreenableCard label="Prenotazioni">
+            <div className="section-heading split">
+              <div><h2>Prenotazioni</h2><p>Visibile anche senza il modulo Room Request.</p></div>
+              <Select name="reservation-filter" value={statusFilter} onChange={(v) => setStatusFilter(v as 'active' | 'all')}>
+                <option value="active">In arrivo e in casa</option>
+                <option value="all">Tutte</option>
+              </Select>
+            </div>
+            <div className="settings-list">
+              {visible.length === 0 ? <PageState kind="empty" icon={CalendarCheck} title="Nessuna prenotazione." /> : null}
+              {visible.map((reservation) => (
+                <div key={reservation.id} className="settings-row settings-row-static" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 10 }}>
+                  <span className="settings-row-main">
+                    <span>
+                      <strong>{reservation.guest_last_name} · Camera {reservation.rooms?.room_number ?? '—'}</strong>
+                      <small>{reservation.arrival_date} – {reservation.departure_date} · {RESERVATION_STATUS_LABEL[reservation.status]} · {RESERVATION_SOURCE_LABEL[reservation.source] ?? reservation.source}</small>
+                      {reservation.guests?.email || reservation.guests?.phone ? (
+                        <small style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          {reservation.guests.email ? <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Mail size={12} />{reservation.guests.email}</span> : null}
+                          {reservation.guests.phone ? <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Phone size={12} />{reservation.guests.phone}</span> : null}
+                        </small>
+                      ) : null}
+                    </span>
+                  </span>
+                  {canManage && (reservation.status === 'upcoming' || reservation.status === 'checked_in') ? (
+                    <span style={{ display: 'flex', gap: 2 }}>
+                      <button className="row-action" type="button" onClick={() => { void changeStatus(reservation, 'no_show') }} aria-label={`Segna no-show per ${reservation.guest_last_name}`} title="No-show"><X size={15} /></button>
+                      <button className="row-action danger" type="button" onClick={() => { void changeStatus(reservation, 'cancelled') }} aria-label={`Annulla prenotazione di ${reservation.guest_last_name}`} title="Annulla"><Power size={15} /></button>
+                    </span>
+                  ) : null}
+                  {canManage ? (
+                    <button className="row-action danger" type="button" onClick={() => { void deleteReservation(reservation) }} aria-label={`Elimina prenotazione di ${reservation.guest_last_name}`} title="Elimina"><Trash2 size={15} /></button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </FullscreenableCard>
+        </>
+      ) : null}
       {confirmDialog}
     </div>
   )
