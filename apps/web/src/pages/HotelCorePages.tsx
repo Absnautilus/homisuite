@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Eye, EyeOff, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, Trash2, Upload, Users, X } from 'lucide-react'
+import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, Trash2, Upload, Users, X } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -25,6 +25,7 @@ type Reservation = {
   id: string
   room_id: string | null
   guest_id: string | null
+  stay_id: string | null
   guest_last_name: string
   confirmation_code: string
   arrival_date: string
@@ -702,8 +703,9 @@ export function CoreStaysPage() {
 }
 
 // Step 2 of docs/guest-lifecycle.md: a Core-visible reservations list, plus
-// file import, built on reservations/guests (step 1). No check-in/checkout
-// transition here yet -- that's step 3.
+// file import, built on reservations/guests (step 1). Step 3 (below) adds
+// the check-in transition and manual check-out; automatic closure at
+// departure_date runs server-side (auto_close_departed_stays, cron).
 
 const RESERVATION_STATUS_LABEL: Record<ReservationStatus, string> = {
   upcoming: 'In arrivo',
@@ -931,6 +933,8 @@ function CoreReservationsImport({ hotelId, rooms, onImported }: { hotelId: strin
 
 export function CoreReservationsPage() {
   const runtime = useModuleRuntime()
+  const timezone = runtime.property?.timezone ?? 'UTC'
+  const defaultCheckOutTime = typeof runtime.property?.settings.checkOutTime === 'string' ? runtime.property.settings.checkOutTime : '11:00'
   const nav = useStructureNav()
   const { hotelId, error: accessError, loading } = useCoreHotel()
   const canManage = useCorePermission('core.reservations.manage')
@@ -1046,6 +1050,84 @@ export function CoreReservationsPage() {
     } catch (cause) { setError(errorText(cause)) }
   }
 
+  async function assignRoom(reservation: Reservation, newRoomId: string) {
+    if (!hotelId) return
+    setError(null)
+    try {
+      const result = await hotelDb.from('reservations').update({ room_id: newRoomId || null })
+        .eq('hotel_id', hotelId).eq('id', reservation.id).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Assegnazione non applicata.')
+      await reload()
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
+  // Step 3: check-in creates (or links) the stays row the room+PIN login
+  // already runs on -- stays.check_out_at carries the departure moment in
+  // the property's own timezone/checkout-time setting, the same thing
+  // CoreStaysPage's own addStay lets staff type by hand. Reservation source
+  // carries over onto the stay (manual/file_import/email_import/opera),
+  // same provenance meaning on both tables (shared stay_source enum).
+  async function checkIn(reservation: Reservation) {
+    if (!hotelId) return
+    if (!reservation.room_id) { setError('Assegna una camera prima del check-in.'); return }
+    const ok = await confirm({ title: `Eseguire il check-in di ${reservation.guest_last_name}?`, confirmLabel: 'Check-in' })
+    if (!ok) return
+    setError(null)
+    try {
+      const checkOutIso = zonedLocalToIso(`${reservation.departure_date}T${defaultCheckOutTime}`, timezone)
+      const stayResult = await hotelDb.from('stays').insert({
+        hotel_id: hotelId, room_id: reservation.room_id, guest_last_name: reservation.guest_last_name,
+        check_in_at: new Date().toISOString(), check_out_at: checkOutIso, source: reservation.source,
+      }).select('id').single()
+      if (stayResult.error) throw stayResult.error
+      const stayId = stayResult.data.id as string
+      const result = await hotelDb.from('reservations').update({ status: 'checked_in', stay_id: stayId })
+        .eq('hotel_id', hotelId).eq('id', reservation.id).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Check-in non applicato.')
+      await reload()
+      pushUndo({
+        message: 'Check-in effettuato.',
+        undo: async () => {
+          await hotelDb.from('reservations').update({ status: 'upcoming', stay_id: null }).eq('hotel_id', hotelId).eq('id', reservation.id)
+          await hotelDb.from('stays').delete().eq('hotel_id', hotelId).eq('id', stayId)
+          await reload()
+        },
+      })
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
+  // Manual early check-out; the departure_date automatic case (cron,
+  // auto_close_departed_stays) sets the same two fields and would otherwise
+  // reach the same state within its own run, up to 15 minutes later.
+  async function checkOutReservation(reservation: Reservation) {
+    if (!hotelId || !reservation.stay_id) return
+    const ok = await confirm({ title: `Confermare il check-out di ${reservation.guest_last_name}?`, confirmLabel: 'Check-out' })
+    if (!ok) return
+    setError(null)
+    const stayId = reservation.stay_id
+    try {
+      const nowIso = new Date().toISOString()
+      const stayResult = await hotelDb.from('stays').update({ status: 'closed', check_out_at: nowIso })
+        .eq('hotel_id', hotelId).eq('id', stayId).select('id').maybeSingle()
+      if (stayResult.error) throw stayResult.error
+      const result = await hotelDb.from('reservations').update({ status: 'checked_out' })
+        .eq('hotel_id', hotelId).eq('id', reservation.id).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Check-out non applicato.')
+      await reload()
+      pushUndo({
+        message: 'Check-out effettuato.',
+        undo: async () => {
+          await hotelDb.from('stays').update({ status: 'active' }).eq('hotel_id', hotelId).eq('id', stayId)
+          await hotelDb.from('reservations').update({ status: 'checked_in' }).eq('hotel_id', hotelId).eq('id', reservation.id)
+          await reload()
+        },
+      })
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
   async function deleteReservation(reservation: Reservation) {
     if (!hotelId) return
     const ok = await confirm({ title: `Eliminare la prenotazione di ${reservation.guest_last_name}?`, confirmLabel: 'Elimina' })
@@ -1107,7 +1189,18 @@ export function CoreReservationsPage() {
                 <div key={reservation.id} className="settings-row settings-row-static" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 10 }}>
                   <span className="settings-row-main">
                     <span>
-                      <strong>{reservation.guest_last_name} · Camera {reservation.rooms?.room_number ?? '—'}</strong>
+                      <strong>{reservation.guest_last_name}</strong>
+                      {canManage && reservation.status === 'upcoming' ? (
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginBlock: 2 }}>
+                          <BedDouble size={12} />
+                          <Select name={`reservation-room-${reservation.id}`} value={reservation.room_id ?? ''} onChange={(v) => { void assignRoom(reservation, v) }}>
+                            <option value="">Camera non assegnata</option>
+                            {rooms.filter((room) => room.active).map((room) => <option key={room.id} value={room.id}>Camera {room.room_number}</option>)}
+                          </Select>
+                        </span>
+                      ) : (
+                        <small>Camera {reservation.rooms?.room_number ?? '—'}</small>
+                      )}
                       <small>{reservation.arrival_date} – {reservation.departure_date} · {RESERVATION_STATUS_LABEL[reservation.status]} · {RESERVATION_SOURCE_LABEL[reservation.source] ?? reservation.source}</small>
                       {reservation.guests?.email || reservation.guests?.phone ? (
                         <small style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1117,11 +1210,15 @@ export function CoreReservationsPage() {
                       ) : null}
                     </span>
                   </span>
-                  {canManage && (reservation.status === 'upcoming' || reservation.status === 'checked_in') ? (
+                  {canManage && reservation.status === 'upcoming' ? (
                     <span style={{ display: 'flex', gap: 2 }}>
+                      <button className="row-action" type="button" onClick={() => { void checkIn(reservation) }} aria-label={`Check-in per ${reservation.guest_last_name}`} title="Check-in"><LogIn size={15} /></button>
                       <button className="row-action" type="button" onClick={() => { void changeStatus(reservation, 'no_show') }} aria-label={`Segna no-show per ${reservation.guest_last_name}`} title="No-show"><X size={15} /></button>
                       <button className="row-action danger" type="button" onClick={() => { void changeStatus(reservation, 'cancelled') }} aria-label={`Annulla prenotazione di ${reservation.guest_last_name}`} title="Annulla"><Power size={15} /></button>
                     </span>
+                  ) : null}
+                  {canManage && reservation.status === 'checked_in' ? (
+                    <button className="row-action" type="button" onClick={() => { void checkOutReservation(reservation) }} aria-label={`Check-out per ${reservation.guest_last_name}`} title="Check-out"><LogOut size={15} /></button>
                   ) : null}
                   {canManage ? (
                     <button className="row-action danger" type="button" onClick={() => { void deleteReservation(reservation) }} aria-label={`Elimina prenotazione di ${reservation.guest_last_name}`} title="Elimina"><Trash2 size={15} /></button>
