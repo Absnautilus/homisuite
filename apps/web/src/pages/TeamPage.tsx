@@ -932,6 +932,24 @@ const LOGO_MAX_BYTES = 2 * 1024 * 1024
 const DEFAULT_BRAND_COLOR = '#9c4fc7'
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
 
+// One category name per line -> {key, label}[] for settings.feedbackCategories.
+// key is a plain ascii slug of the label (same idiom as saveUnit.ts's own
+// slugify); a numeric suffix keeps keys unique when two lines slugify the
+// same, since the guest app stores category_ratings by this key.
+function parseFeedbackCategories(raw: string): { key: string; label: string }[] | null {
+  const labels = raw.split('\n').map((line) => line.trim()).filter(Boolean)
+  if (labels.length === 0) return null
+  const usedKeys = new Set<string>()
+  return labels.map((label, index) => {
+    const base = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `categoria_${index}`
+    let key = base
+    let suffix = 2
+    while (usedKeys.has(key)) { key = `${base}_${suffix}`; suffix += 1 }
+    usedKeys.add(key)
+    return { key, label }
+  })
+}
+
 // Paired with a plain text input (see BrandColorField below) rather than the
 // swatch alone -- input[type=color] has no way to type or paste a known hex
 // value, only to pick one visually.
@@ -983,6 +1001,10 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
   // (guest lifecycle step 4) before the toggle existed -- an existing
   // reservation link must keep showing the room, not silently stop.
   const [showRoomPreArrival, setShowRoomPreArrival] = useState(true)
+  // One category name per line; empty means "use the default categories"
+  // built into the guest app, so a hotel that never opens this field keeps
+  // today's behavior unchanged.
+  const [feedbackCategoriesText, setFeedbackCategoriesText] = useState('')
   const [logoBusy, setLogoBusy] = useState(false)
   const [logoError, setLogoError] = useState<string | null>(null)
   const logoInputRef = useRef<HTMLInputElement>(null)
@@ -993,6 +1015,12 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
     const savedBrandColor = runtime.property?.settings.brandColor
     setBrandColor(typeof savedBrandColor === 'string' && HEX_COLOR_RE.test(savedBrandColor) ? savedBrandColor : DEFAULT_BRAND_COLOR)
     setShowRoomPreArrival(runtime.property?.settings.showRoomPreArrival !== false)
+    const savedFeedbackCategories = runtime.property?.settings.feedbackCategories
+    setFeedbackCategoriesText(
+      Array.isArray(savedFeedbackCategories)
+        ? savedFeedbackCategories.map((category) => (category as { label?: unknown }).label).filter((label): label is string => typeof label === 'string').join('\n')
+        : '',
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, runtime.property?.timezone])
 
@@ -1052,6 +1080,7 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       const reviewUrlGoogle = String(form.get('reviewUrlGoogle') ?? '').trim() || null
       const reviewUrlBooking = String(form.get('reviewUrlBooking') ?? '').trim() || null
       const reviewUrlTripadvisor = String(form.get('reviewUrlTripadvisor') ?? '').trim() || null
+      const feedbackCategories = parseFeedbackCategories(String(form.get('feedbackCategories') ?? ''))
       await core.updateProperty(runtime.property.id, {
         name: String(form.get('name')),
         timezone,
@@ -1059,7 +1088,7 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
           ...runtime.property.settings,
           checkInTime, checkOutTime, address, phone, publicEmail, website, instagram, facebook,
           wifiNetwork, wifiPassword, breakfastHours, barHours,
-          loyaltyDiscountCode, reviewUrlGoogle, reviewUrlBooking, reviewUrlTripadvisor, showRoomPreArrival,
+          loyaltyDiscountCode, reviewUrlGoogle, reviewUrlBooking, reviewUrlTripadvisor, feedbackCategories, showRoomPreArrival,
           brandColor: brandColor === DEFAULT_BRAND_COLOR ? null : brandColor,
         },
       })
@@ -1121,6 +1150,18 @@ function PropertyModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
       <label className="form-field"><span>Link recensione Google</span><input name="reviewUrlGoogle" type="url" maxLength={300} defaultValue={reviewUrlGoogleDefault} placeholder="https://g.page/r/..." /></label>
       <label className="form-field"><span>Link recensione Booking.com</span><input name="reviewUrlBooking" type="url" maxLength={300} defaultValue={reviewUrlBookingDefault} placeholder="https://www.booking.com/hotel/..." /></label>
       <label className="form-field"><span>Link recensione TripAdvisor</span><input name="reviewUrlTripadvisor" type="url" maxLength={300} defaultValue={reviewUrlTripadvisorDefault} placeholder="https://www.tripadvisor.it/..." /><small>Proposti all’ospite che lascia 5 stelle (solo quelli compilati); sotto le 5 stelle restano privati</small></label>
+      <label className="form-field span2">
+        <span>Categorie di feedback</span>
+        <textarea
+          name="feedbackCategories"
+          rows={4}
+          maxLength={1000}
+          value={feedbackCategoriesText}
+          onChange={(e) => setFeedbackCategoriesText(e.target.value)}
+          placeholder={'Pulizia\nColazione\nReception\n...'}
+        />
+        <small>Una per riga; lascia vuoto per usare le categorie di default (Pulizia, Colazione, Reception/Concierge, Servizi, Struttura, Bar)</small>
+      </label>
       <BrandColorField value={brandColor} onChange={setBrandColor} />
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </form>

@@ -220,19 +220,29 @@ function PostStayView({ info, locale, token }: { info: ReservationLinkInfo; loca
   )
 }
 
-// The 6 categories the hotel asked for in place of a fixed generic set --
+// The 6 categories the hotel originally asked for, kept as the fallback
+// when it hasn't configured its own list in Settings (step 8) --
 // deliberately a guest-UI-defined key list rather than one DB column per
 // category (see the step-6 migration's own comment): the hotel had already
 // changed its mind about these twice in one session, so the next change is
 // a frontend edit here, not another migration.
-const FEEDBACK_CATEGORIES = [
+const DEFAULT_FEEDBACK_CATEGORIES = [
   { key: 'cleanliness', labelKey: 'reservationLink.categoryCleanliness' },
   { key: 'breakfast', labelKey: 'reservationLink.categoryBreakfast' },
   { key: 'reception', labelKey: 'reservationLink.categoryReception' },
   { key: 'services', labelKey: 'reservationLink.categoryServices' },
   { key: 'facilities', labelKey: 'reservationLink.categoryFacilities' },
   { key: 'bar', labelKey: 'reservationLink.categoryBar' },
-] as const
+] as const satisfies readonly { key: string; labelKey: TranslationKey }[]
+
+// Step 8: the hotel's own category list (settings.feedbackCategories, set
+// in PropertyModal) replaces the default when present. Its labels are
+// whatever text the hotel typed there -- shown verbatim, not translated by
+// locale, since the hotel only ever writes them in one language.
+function feedbackCategoriesFor(info: ReservationLinkInfo, t: (key: TranslationKey) => string): { key: string; label: string }[] {
+  if (info.feedback_categories && info.feedback_categories.length > 0) return info.feedback_categories
+  return DEFAULT_FEEDBACK_CATEGORIES.map((category) => ({ key: category.key, label: t(category.labelKey) }))
+}
 
 // No OTA/social platform (Google, Booking.com, TripAdvisor) lets a business
 // post a review on a guest's behalf -- they all require the guest to submit
@@ -334,9 +344,9 @@ function FeedbackCard({ info, token }: { info: ReservationLinkInfo; token: strin
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t('reservationLink.feedbackCategoriesTitle')}</p>
             <div className="space-y-1.5">
-              {FEEDBACK_CATEGORIES.map((category) => (
+              {feedbackCategoriesFor(info, t).map((category) => (
                 <div key={category.key} className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-foreground">{t(category.labelKey)}</span>
+                  <span className="text-sm text-foreground">{category.label}</span>
                   <StarRow
                     value={categoryRatings[category.key] ?? 0}
                     onChange={(rating) => setCategoryRatings((prev) => ({ ...prev, [category.key]: rating }))}

@@ -287,6 +287,7 @@ export interface ReservationLinkInfo {
   review_url_google: string | null
   review_url_booking: string | null
   review_url_tripadvisor: string | null
+  feedback_categories: { key: string; label: string }[] | null
   feedback_rating: number | null
   feedback_category_ratings: Record<string, number> | null
   feedback_improve_suggestion: string | null
