@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check } from 'lucide-react'
+import { ArrowLeft, Check, LifeBuoy } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
-import { claimRoomTask, completeRoomTask, getRoomTask, listChecklistItemsForTemplate, listTodayStayBadges, toggleRoomTaskChecklistItem, updateRoomTaskNote, type StayBadge as StayBadgeValue } from '@/lib/staff-api'
+import { claimRoomTask, completeRoomTask, getRoomTask, listChecklistItemsForTemplate, listTodayStayBadges, sendHelpRequest, toggleRoomTaskChecklistItem, updateRoomTaskNote, type StayBadge as StayBadgeValue } from '@/lib/staff-api'
 import { roomStatusTone } from '@/lib/status-colors'
 import { StatusControl, type StatusOption } from '@/components/status-control'
 import { StayBadge } from '@/components/stay-badge'
@@ -23,6 +23,7 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stayBadge, setStayBadge] = useState<StayBadgeValue | null>(null)
+  const [helpState, setHelpState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
 
   async function load() {
     const row = await getRoomTask(supabase, roomTaskId)
@@ -97,6 +98,17 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
     }
   }
 
+  async function onSendHelp() {
+    if (!staff || !task) return
+    setHelpState('sending')
+    try {
+      await sendHelpRequest(supabase, task.property_id, { roomNumber: task.room_number, staffName: staff.profile.name })
+      setHelpState('sent')
+    } catch {
+      setHelpState('error')
+    }
+  }
+
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex items-center gap-3 px-5 pt-6">
@@ -112,6 +124,19 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
       <div className="mt-4 px-5">
         <StatusControl options={options} value={task.status} onChange={(v) => void onStatusChange(v)} busy={busy} />
         {task.status === 'cleaned' || task.status === 'inspected' ? <p className="mt-2 text-xs text-muted">{t('room.supervisorHint')}</p> : null}
+      </div>
+
+      <div className="mt-4 px-5">
+        {helpState === 'sent' ? (
+          <p className="flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-3 text-sm font-semibold text-accent">
+            <LifeBuoy size={16} className="shrink-0" /> {t('room.helpSent')}
+          </p>
+        ) : (
+          <Button variant="danger" size="sm" disabled={helpState === 'sending'} onClick={() => void onSendHelp()}>
+            <LifeBuoy size={16} /> {t('room.helpButton')}
+          </Button>
+        )}
+        {helpState === 'error' ? <p className="mt-2 text-xs font-semibold text-bad-ink">{t('room.helpError')}</p> : null}
       </div>
 
       {items.length > 0 ? (

@@ -117,6 +117,56 @@ export function subscribeToRoomTasks(client: SupabaseClient, propertyId: string,
   }
 }
 
+export interface HelpRequestPayload {
+  roomNumber: string
+  staffName: string
+}
+
+// housekeeping-ops UX proposal, phase 1: "Serve aiuto" is deliberately not a
+// new column -- it never changes task.assigned_staff_id, and a persisted
+// row would need its own read model, RLS and cleanup for what is really a
+// one-off "look over here" ping. Realtime Broadcast instead: an ephemeral
+// pub/sub message on a channel scoped to the property, no table, no
+// migration. A device that isn't subscribed at the moment it's sent just
+// never learns of it -- same trade-off the sound alert elsewhere in this
+// app already makes for a realtime-only signal.
+//
+// The topic name is fixed (not per-instance like subscribeToRoomTasks'
+// random suffix above): sender and listeners must agree on the same topic
+// to reach each other at all, since broadcast has no row for a mismatched
+// listener to later poll.
+function helpRequestTopic(propertyId: string): string {
+  return `staff-help-${propertyId}`
+}
+
+export function subscribeToHelpRequests(client: SupabaseClient, propertyId: string, onHelp: (payload: HelpRequestPayload) => void): () => void {
+  const channel = client
+    .channel(helpRequestTopic(propertyId))
+    .on('broadcast', { event: 'help' }, ({ payload }) => onHelp(payload as HelpRequestPayload))
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export function sendHelpRequest(client: SupabaseClient, propertyId: string, payload: HelpRequestPayload): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const channel = client.channel(helpRequestTopic(propertyId))
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        channel
+          .send({ type: 'broadcast', event: 'help', payload })
+          .then(() => resolve())
+          .catch((err) => reject(err))
+          .finally(() => client.removeChannel(channel))
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        client.removeChannel(channel)
+        reject(new Error(`help request channel failed: ${status}`))
+      }
+    })
+  })
+}
+
 // "Presa in carico": claims the room for this staff member and moves it to
 // in_progress, in one step -- the staff app's own transition that the admin
 // Oggi board (apps/web) deliberately leaves out (a manager assigns rooms;
