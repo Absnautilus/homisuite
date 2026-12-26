@@ -1,10 +1,16 @@
 import { GuestApp } from '@/guest/guest-app'
 import { TransferTrackingPage } from '@/guest/transfer-tracking'
 import { PreArrivalTrackingPage, type PreArrivalTrackingModule } from '@/guest/pre-arrival-tracking'
+import { ReservationLinkScreen } from '@/guest/reservation-link-screen'
 import { LocaleProvider } from '@/lib/i18n/locale-context'
 import { UiScaleProvider } from '@/lib/ui-scale-context'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// create_reservation_guest_link mints a 32-byte token, hex-encoded -> 64
+// hex chars (see the step 4 migration header for why this isn't a UUID:
+// more entropy than a v4 UUID, matching guest_login's own token shape --
+// this capability is longer-lived and broader than a transfer-tracking id).
+const RESERVATION_LINK_TOKEN_RE = /^[0-9a-f]{64}$/i
 const PRE_ARRIVAL_TRACKING_MODULES: readonly PreArrivalTrackingModule[] = ['transfers', 'dining', 'experiences', 'specials']
 
 // /trasferimento/<transfers.id> is the one path on this domain that isn't
@@ -37,6 +43,18 @@ function matchPreArrivalTrackingPath(): { module: PreArrivalTrackingModule; id: 
   return null
 }
 
+// /prenotazione/<token> -- docs/guest-lifecycle.md step 4's one personal
+// link, same no-slug-needed idiom as /trasferimento and /pre-arrivo above:
+// resolve_reservation_link (reservation-link-screen.tsx) is this path's
+// entire access check.
+function matchReservationLinkPath(): string | null {
+  const segments = window.location.pathname.split('/').filter(Boolean)
+  if (segments[0] === 'prenotazione' && segments[1] && RESERVATION_LINK_TOKEN_RE.test(segments[1])) {
+    return segments[1]
+  }
+  return null
+}
+
 // The original Housekeeping repo mounted this under /g/* alongside a
 // sibling /staff/* app in the same deployment; apps/guest is now its own
 // single-purpose deployment, one shared domain for every hotel (the hotel
@@ -45,6 +63,7 @@ function matchPreArrivalTrackingPath(): { module: PreArrivalTrackingModule; id: 
 export function App() {
   const transferId = matchTransferTrackingPath()
   const preArrivalTracking = matchPreArrivalTrackingPath()
+  const reservationLinkToken = matchReservationLinkPath()
 
   return (
     <LocaleProvider>
@@ -53,6 +72,8 @@ export function App() {
           <TransferTrackingPage transferId={transferId} />
         ) : preArrivalTracking ? (
           <PreArrivalTrackingPage module={preArrivalTracking.module} id={preArrivalTracking.id} />
+        ) : reservationLinkToken ? (
+          <ReservationLinkScreen token={reservationLinkToken} />
         ) : (
           <GuestApp />
         )}

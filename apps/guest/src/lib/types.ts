@@ -259,6 +259,31 @@ export interface TransferRequestTracking {
   driver_vehicle_info: string | null
 }
 
+// resolve_reservation_link's own curated shape (docs/guest-lifecycle.md
+// step 4) -- the one personal link spanning pre/in/post, resolved by its
+// own opaque token rather than any stay/room. `status` names the phase:
+// upcoming (pre), checked_in (in), checked_out (post) -- cancelled/no_show
+// render the same "not found" state as an unknown token.
+export type ReservationLinkStatus = 'upcoming' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show'
+export interface ReservationLinkInfo {
+  reservation_id: string
+  hotel_id: string
+  guest_last_name: string
+  confirmation_code: string
+  arrival_date: string
+  departure_date: string
+  status: ReservationLinkStatus
+  room_number: string | null
+  hotel_name: string
+  hotel_guest_slug: string | null
+  hotel_phone: string | null
+  hotel_email: string | null
+  hotel_website: string | null
+  brand_color: string | null
+  logo_path: string | null
+  logo_updated_at: string | null
+}
+
 // get_dining_reservation_tracking/get_experience_reservation_tracking's own
 // curated shape, same posture as TransferTracking above (no guest contact
 // fields) -- the public pre-arrival tracking link for a request made with

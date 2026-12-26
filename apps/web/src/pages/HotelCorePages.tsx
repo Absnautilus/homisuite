@@ -2,13 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, Trash2, Upload, Users, X } from 'lucide-react'
+import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Copy, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, QrCode, Trash2, Upload, Users, X } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
 import { FullscreenableCard } from '../components/FullscreenableCard'
+import { GuestQrModal } from '../components/GuestQrModal'
 import { PageState } from '../components/PageState'
 import { supabase } from '../core/client'
+import { GUEST_APP_URL } from '../core/guestAppUrl'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { parseOperaArrivals, operaDateToLocalValue } from '../lib/operaImport'
 import { parseCsv, parseFlexibleDate } from '../lib/csvImport'
@@ -951,6 +953,8 @@ export function CoreReservationsPage() {
   const [busy, setBusy] = useState(false)
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null)
+  const [qrReservation, setQrReservation] = useState<{ id: string; link: string } | null>(null)
 
   const reload = useCallback(async () => {
     if (!hotelId) return
@@ -1048,6 +1052,35 @@ export function CoreReservationsPage() {
         },
       })
     } catch (cause) { setError(errorText(cause)) }
+  }
+
+  // docs/guest-lifecycle.md step 4: one personal link, used throughout
+  // pre/in/post. Always mints a fresh token (same "one button, done" idiom
+  // as GuestLinkRow's own copy action) -- replaces any previous link for
+  // this reservation, so a resent link is also an easy way to invalidate
+  // an older one the guest may have shared by mistake.
+  async function mintGuestLink(reservation: Reservation): Promise<string | null> {
+    if (!GUEST_APP_URL) return null
+    setError(null)
+    try {
+      const result = await hotelDb.rpc('create_reservation_guest_link', { p_reservation_id: reservation.id })
+      if (result.error) throw result.error
+      return `${GUEST_APP_URL}/prenotazione/${result.data as string}`
+    } catch (cause) { setError(errorText(cause)); return null }
+  }
+
+  async function copyGuestLink(reservation: Reservation) {
+    const link = await mintGuestLink(reservation)
+    if (!link) return
+    await navigator.clipboard.writeText(link)
+    setCopiedLinkId(reservation.id)
+    setTimeout(() => setCopiedLinkId((current) => (current === reservation.id ? null : current)), 1500)
+  }
+
+  async function openGuestLinkQr(reservation: Reservation) {
+    const link = await mintGuestLink(reservation)
+    if (!link) return
+    setQrReservation({ id: reservation.id, link })
   }
 
   async function assignRoom(reservation: Reservation, newRoomId: string) {
@@ -1210,6 +1243,12 @@ export function CoreReservationsPage() {
                       ) : null}
                     </span>
                   </span>
+                  {canManage && GUEST_APP_URL && reservation.status !== 'cancelled' && reservation.status !== 'no_show' ? (
+                    <span style={{ display: 'flex', gap: 2 }}>
+                      <button className="row-action" type="button" onClick={() => { void copyGuestLink(reservation) }} aria-label={`Copia link ospite per ${reservation.guest_last_name}`} title={copiedLinkId === reservation.id ? 'Copiato!' : 'Copia link ospite'}><Copy size={15} /></button>
+                      <button className="row-action" type="button" onClick={() => { void openGuestLinkQr(reservation) }} aria-label={`QR link ospite per ${reservation.guest_last_name}`} title="Genera QR"><QrCode size={15} /></button>
+                    </span>
+                  ) : null}
                   {canManage && reservation.status === 'upcoming' ? (
                     <span style={{ display: 'flex', gap: 2 }}>
                       <button className="row-action" type="button" onClick={() => { void checkIn(reservation) }} aria-label={`Check-in per ${reservation.guest_last_name}`} title="Check-in"><LogIn size={15} /></button>
@@ -1227,6 +1266,12 @@ export function CoreReservationsPage() {
               ))}
             </div>
           </FullscreenableCard>
+          <GuestQrModal
+            open={qrReservation !== null}
+            onClose={() => setQrReservation(null)}
+            hotelName={runtime.property?.name ?? 'Struttura'}
+            link={qrReservation?.link ?? ''}
+          />
         </>
       ) : null}
       {confirmDialog}

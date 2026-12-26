@@ -23,6 +23,7 @@ import type {
   GuestRequest,
   RequestCategory,
   RequestType,
+  ReservationLinkInfo,
   Special,
   SpecialCategory,
   SpecialOrder,
@@ -617,4 +618,24 @@ export async function getTransferRequestTracking(transferId: string): Promise<Tr
   const { data, error } = await supabase.rpc('get_transfer_request_tracking', { p_request_id: transferId })
   if (error) throw error
   return Array.isArray(data) ? ((data[0] as TransferRequestTracking | undefined) ?? null) : null
+}
+
+// docs/guest-lifecycle.md step 4: the one personal link spanning
+// pre/in/post. Resolving it needs no hotel-slug/session context at all --
+// resolve_reservation_link returns the hotel's own branding alongside the
+// reservation, the same self-contained shape get_transfer_tracking uses.
+export async function resolveReservationLink(token: string): Promise<ReservationLinkInfo | null> {
+  const { data, error } = await supabase.rpc('resolve_reservation_link', { p_token: token })
+  if (error) throw error
+  return Array.isArray(data) ? ((data[0] as ReservationLinkInfo | undefined) ?? null) : null
+}
+
+// Once the reservation is checked_in, bridges the link into the ordinary,
+// unmodified in-stay session mechanism (same token shape guestLogin's own
+// guest_login returns) -- null if the reservation isn't checked in, or its
+// stay has already been closed.
+export async function mintStaySessionFromReservationLink(token: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('mint_stay_session_from_reservation_link', { p_token: token })
+  if (error) throw error
+  return data
 }
