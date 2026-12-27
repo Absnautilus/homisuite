@@ -23,7 +23,7 @@ import {
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
 import { playAlertSound } from '@/lib/beep'
-import { roomStatusTone, ticketStatusTone } from '@/lib/status-colors'
+import { roomStatusIcon, roomStatusTone, ticketStatusIcon, ticketStatusTone } from '@/lib/status-colors'
 import { StatusCircle, StatusPill } from '@/components/status-pill'
 import { StayBadge } from '@/components/stay-badge'
 import { Button } from '@/components/ui/button'
@@ -363,7 +363,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
                   >
                     <StatusCircle label={room.room_number} tone={roomStatusTone(room.status)} />
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                      <StatusPill label={t(`status.${room.status}` as const)} tone={roomStatusTone(room.status)} />
+                      <StatusPill label={t(`status.${room.status}` as const)} tone={roomStatusTone(room.status)} icon={roomStatusIcon(room.status)} />
                       {room.priority === 'alta' ? <StatusPill label={t('priority.alta')} tone="bad" /> : null}
                       {stayBadges.has(room.room_number) ? <StayBadge value={stayBadges.get(room.room_number)!} /> : null}
                     </div>
@@ -416,7 +416,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
                   <p className="truncate text-sm font-bold text-foreground">{ticket.title}</p>
                   <p className="truncate text-xs text-muted">{ticket.room_number ?? ticket.area}</p>
                 </div>
-                <StatusPill label={t(`status.${ticket.status}` as const)} tone={ticketStatusTone(ticket.status)} />
+                <StatusPill label={t(`status.${ticket.status}` as const)} tone={ticketStatusTone(ticket.status)} icon={ticketStatusIcon(ticket.status)} />
               </button>
             ))}
           </div>

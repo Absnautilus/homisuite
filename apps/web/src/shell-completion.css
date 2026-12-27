@@ -458,6 +458,7 @@ button.job-role-chip:hover { border-color: var(--accent); }
    from a room being "In corso" here. */
 .hk-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
 .hk-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.hk-pill.has-icon::before { display: none; }
 .hk-pill.status-to_clean { color: var(--amber-ink); background: var(--amber-bg); }
 .hk-pill.status-in_progress { color: var(--accent-text); background: var(--accent-soft); }
 .hk-pill.status-cleaned { color: var(--green-ink); background: var(--green-bg); }

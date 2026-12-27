@@ -114,6 +114,8 @@ export interface MaintenanceTicket {
   assigned_staff_id: string | null
   origin_guest_request_id: string | null
   escalation_reason: MaintenanceTicketEscalationReason | null
+  escalation_detail: string | null
+  escalation_next_step: string | null
   note: string
   resolved_at: string | null
   created_at: string

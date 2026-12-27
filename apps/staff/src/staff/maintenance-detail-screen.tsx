@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
 import { claimMaintenanceTicket, escalateMaintenanceTicket, getMaintenanceTicket, setMaintenanceTicketPriority, setMaintenanceTicketStatus, updateMaintenanceTicketNote } from '@/lib/staff-api'
-import { ticketStatusTone } from '@/lib/status-colors'
+import { ticketStatusIcon, ticketStatusTone } from '@/lib/status-colors'
 import { StatusPill } from '@/components/status-pill'
 import { AttachmentsSection } from '@/components/attachments-section'
 import { Button } from '@/components/ui/button'
@@ -21,8 +21,19 @@ export function MaintenanceDetailScreen({ ticketId, onBack }: { ticketId: string
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  type EscalateState = { phase: 'idle' } | { phase: 'picking_reason' } | { phase: 'sending' } | { phase: 'sent' } | { phase: 'error' }
+  type EscalateState =
+    | { phase: 'idle' }
+    | { phase: 'picking_reason' }
+    // Picking a reason only categorizes it -- the exact problem and the
+    // next step are what a manager actually needs to act, so they're
+    // mandatory here, not an optional note filled in separately later.
+    | { phase: 'composing'; reason: MaintenanceTicketEscalationReason }
+    | { phase: 'sending' }
+    | { phase: 'sent' }
+    | { phase: 'error' }
   const [escalateState, setEscalateState] = useState<EscalateState>({ phase: 'idle' })
+  const [escalateDetail, setEscalateDetail] = useState('')
+  const [escalateNextStep, setEscalateNextStep] = useState('')
 
   async function load() {
     const row = await getMaintenanceTicket(supabase, ticketId)
@@ -66,10 +77,10 @@ export function MaintenanceDetailScreen({ ticketId, onBack }: { ticketId: string
   }
 
   async function onEscalate(reason: MaintenanceTicketEscalationReason) {
-    if (!staff || !ticket) return
+    if (!staff || !ticket || !escalateDetail.trim() || !escalateNextStep.trim()) return
     setEscalateState({ phase: 'sending' })
     try {
-      await escalateMaintenanceTicket(supabase, ticket, reason, {
+      await escalateMaintenanceTicket(supabase, ticket, reason, escalateDetail.trim(), escalateNextStep.trim(), {
         propertyId: ticket.property_id,
         profileId: staff.profile.authUserId,
         name: staff.profile.name,
@@ -77,6 +88,8 @@ export function MaintenanceDetailScreen({ ticketId, onBack }: { ticketId: string
       })
       await load()
       setEscalateState({ phase: 'sent' })
+      setEscalateDetail('')
+      setEscalateNextStep('')
     } catch {
       setEscalateState({ phase: 'error' })
     }
@@ -111,7 +124,7 @@ export function MaintenanceDetailScreen({ ticketId, onBack }: { ticketId: string
       {error ? <p className="mx-5 mt-3 text-sm font-semibold text-bad-ink">{error}</p> : null}
 
       <div className="mt-5 px-5">
-        <StatusPill label={t(`status.${ticket.status}` as const)} tone={ticketStatusTone(ticket.status)} />
+        <StatusPill label={t(`status.${ticket.status}` as const)} tone={ticketStatusTone(ticket.status)} icon={ticketStatusIcon(ticket.status)} />
         {ticket.status === 'segnalato' ? (
           <Button size="lg" className="mt-3 w-full gap-2.5 text-lg" disabled={busy} onClick={() => void onClaim()}>
             <ClipboardCheck size={24} /> {t('ticket.claimButton')}
@@ -123,9 +136,17 @@ export function MaintenanceDetailScreen({ ticketId, onBack }: { ticketId: string
           </Button>
         ) : null}
         {ticket.status === 'scalato' && ticket.escalation_reason ? (
-          <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-muted">
-            <ArrowUpCircle size={14} className="shrink-0" /> {t(`ticket.escalationReason.${ticket.escalation_reason}` as const)}
-          </p>
+          <div className="mt-2 rounded-xl bg-bad-bg px-3 py-2">
+            <p className="flex items-center gap-2 text-xs font-semibold text-bad-ink">
+              <ArrowUpCircle size={14} className="shrink-0" /> {t(`ticket.escalationReason.${ticket.escalation_reason}` as const)}
+            </p>
+            {ticket.escalation_detail ? <p className="mt-1 text-xs text-foreground">{ticket.escalation_detail}</p> : null}
+            {ticket.escalation_next_step ? (
+              <p className="mt-1 text-xs text-muted">
+                <span className="font-bold">{t('ticket.escalationNextStepLabel')}:</span> {ticket.escalation_next_step}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -143,11 +164,37 @@ export function MaintenanceDetailScreen({ ticketId, onBack }: { ticketId: string
         {escalateState.phase === 'picking_reason' ? (
           <div className="flex flex-col gap-2">
             <p className="text-xs font-bold tracking-wide text-muted">{t('ticket.escalatePickReason')}</p>
-            <Button variant="secondary" size="sm" onClick={() => void onEscalate('azienda_esterna')}>
+            <Button variant="secondary" size="sm" onClick={() => setEscalateState({ phase: 'composing', reason: 'azienda_esterna' })}>
               {t('ticket.escalationReason.azienda_esterna')}
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => void onEscalate('componentistica')}>
+            <Button variant="secondary" size="sm" onClick={() => setEscalateState({ phase: 'composing', reason: 'componentistica' })}>
               {t('ticket.escalationReason.componentistica')}
+            </Button>
+          </div>
+        ) : null}
+
+        {escalateState.phase === 'composing' || escalateState.phase === 'sending' ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-bold tracking-wide text-muted">{t('ticket.escalateDetailLabel')}</p>
+            <Textarea
+              rows={2}
+              value={escalateDetail}
+              onChange={(e) => setEscalateDetail(e.target.value)}
+              placeholder={t('ticket.escalateDetailPlaceholder')}
+            />
+            <p className="mt-1 text-xs font-bold tracking-wide text-muted">{t('ticket.escalateNextStepLabel')}</p>
+            <Textarea
+              rows={2}
+              value={escalateNextStep}
+              onChange={(e) => setEscalateNextStep(e.target.value)}
+              placeholder={t('ticket.escalateNextStepPlaceholder')}
+            />
+            <Button
+              size="sm"
+              disabled={escalateState.phase === 'sending' || !escalateDetail.trim() || !escalateNextStep.trim()}
+              onClick={() => escalateState.phase === 'composing' && void onEscalate(escalateState.reason)}
+            >
+              {t('ticket.escalateConfirm')}
             </Button>
           </div>
         ) : null}

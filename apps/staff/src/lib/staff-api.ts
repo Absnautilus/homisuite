@@ -443,16 +443,17 @@ interface EscalateMaintenanceTicketSender {
   department: HousekeepingDepartment | null
 }
 
-export async function escalateMaintenanceTicket(client: SupabaseClient, ticket: MaintenanceTicket, reason: MaintenanceTicketEscalationReason, sender: EscalateMaintenanceTicketSender): Promise<void> {
+export async function escalateMaintenanceTicket(client: SupabaseClient, ticket: MaintenanceTicket, reason: MaintenanceTicketEscalationReason, detail: string, nextStep: string, sender: EscalateMaintenanceTicketSender): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, {
     status: 'scalato',
     escalation_reason: reason,
+    escalation_detail: detail,
+    escalation_next_step: nextStep,
     escalated_at: new Date().toISOString(),
   })
   const roomLabel = ticket.room_number ? `camera ${ticket.room_number}` : ticket.area ?? 'una zona comune'
-  const body = reason === 'azienda_esterna'
-    ? `Intervento scalato: serve un'azienda esterna per ${roomLabel} (${ticket.title}).`
-    : `Intervento scalato: servono dei pezzi di ricambio per ${roomLabel} (${ticket.title}).`
+  const reasonText = reason === 'azienda_esterna' ? "serve un'azienda esterna" : 'servono dei pezzi di ricambio'
+  const body = `Intervento scalato: ${reasonText} per ${roomLabel} (${ticket.title}). Motivo: ${detail}. Prossimo passo: ${nextStep}`
   await sendHousekeepingMessage(client, {
     propertyId: sender.propertyId,
     senderProfileId: sender.profileId,

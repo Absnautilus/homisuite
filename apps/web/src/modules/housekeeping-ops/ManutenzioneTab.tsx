@@ -30,6 +30,7 @@ import {
   type MaintenanceTicketStatus,
   type StaffRosterRow,
 } from './types'
+import { MAINTENANCE_STATUS_ICON } from './statusIcons'
 
 function isToday(iso: string): boolean {
   return iso.slice(0, 10) === new Date().toISOString().slice(0, 10)
@@ -43,6 +44,11 @@ function statusPillClass(status: MaintenanceTicketStatus): string {
   if (status === 'in_corso') return 'in_progress'
   if (status === 'scalato') return 'escalated'
   return 'cleaned'
+}
+
+function TicketStatusPillLabel({ status }: { status: MaintenanceTicketStatus }) {
+  const Icon = MAINTENANCE_STATUS_ICON[status]
+  return <><Icon size={12} /> {MAINTENANCE_STATUS_LABELS[status]}</>
 }
 
 interface ManutenzioneTabProps {
@@ -182,7 +188,13 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                         {ticket.title}
                         {ticket.note ? <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--muted)' }}>{ticket.note}</div> : null}
                         {ticket.escalation_reason ? (
-                          <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--red-ink)' }}>{MAINTENANCE_ESCALATION_REASON_LABELS[ticket.escalation_reason]}</div>
+                          <div style={{ marginTop: 4, padding: '6px 8px', borderRadius: 8, background: 'var(--red-bg)' }}>
+                            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--red-ink)' }}>{MAINTENANCE_ESCALATION_REASON_LABELS[ticket.escalation_reason]}</div>
+                            {ticket.escalation_detail ? <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--foreground)' }}>{ticket.escalation_detail}</div> : null}
+                            {ticket.escalation_next_step ? (
+                              <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--muted)' }}><strong>Prossimo passo:</strong> {ticket.escalation_next_step}</div>
+                            ) : null}
+                          </div>
                         ) : null}
                       </td>
                       <td><span className={`hk-pill priority-${ticket.priority}`}>{MAINTENANCE_PRIORITY_LABELS[ticket.priority]}</span></td>
@@ -193,13 +205,15 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                             name="status"
                             value={ticket.status}
                             disabled={disabled}
-                            triggerClassName={`dining-pill-select hk-pill status-${statusPillClass(ticket.status)}`}
+                            triggerClassName={`dining-pill-select hk-pill has-icon status-${statusPillClass(ticket.status)}`}
                             onChange={(value) => void withRowError(ticket.id, () => setMaintenanceTicketStatus(supabase, ticket, value as MaintenanceTicketStatus))}
                           >
-                            {(Object.keys(MAINTENANCE_STATUS_LABELS) as MaintenanceTicketStatus[]).map((s) => <option key={s} value={s}>{MAINTENANCE_STATUS_LABELS[s]}</option>)}
+                            {(Object.keys(MAINTENANCE_STATUS_LABELS) as MaintenanceTicketStatus[]).map((s) => (
+                              <option key={s} value={s}><TicketStatusPillLabel status={s} /></option>
+                            ))}
                           </Select>
                         ) : (
-                          <span className={`hk-pill status-${statusPillClass(ticket.status)}`}>{MAINTENANCE_STATUS_LABELS[ticket.status]}</span>
+                          <span className={`hk-pill has-icon status-${statusPillClass(ticket.status)}`}><TicketStatusPillLabel status={ticket.status} /></span>
                         )}
                       </td>
                       <td>

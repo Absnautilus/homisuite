@@ -40,6 +40,16 @@ import {
   type RoomTaskPriority,
   type StaffRosterRow,
 } from './types'
+import { ROOM_TASK_STATUS_ICON } from './statusIcons'
+
+function RoomStatusPill({ status }: { status: RoomTask['status'] }) {
+  const Icon = ROOM_TASK_STATUS_ICON[status]
+  return (
+    <span className={`hk-pill has-icon status-${status}`}>
+      <Icon size={12} /> {ROOM_TASK_STATUS_LABELS[status]}
+    </span>
+  )
+}
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
@@ -301,7 +311,7 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
                           {task.do_not_disturb ? (
                             <span className="hk-pill status-inspected">🚫 Non disturbare</span>
                           ) : (
-                            <span className={`hk-pill status-${task.status}`}>{ROOM_TASK_STATUS_LABELS[task.status]}</span>
+                            <RoomStatusPill status={task.status} />
                           )}
                           {!task.do_not_disturb && task.clean_window_start && task.clean_window_end ? (
                             <div style={{ marginTop: 4 }}><span className="hk-pill status-to_clean">⏰ {task.clean_window_start.slice(0, 5)}–{task.clean_window_end.slice(0, 5)}</span></div>

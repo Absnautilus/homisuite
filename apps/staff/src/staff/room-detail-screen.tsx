@@ -17,7 +17,7 @@ import {
   type HousekeepingMessagePhraseCode,
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
-import { roomStatusTone } from '@/lib/status-colors'
+import { roomStatusIcon, roomStatusTone } from '@/lib/status-colors'
 import { StatusPill } from '@/components/status-pill'
 import { StayBadge } from '@/components/stay-badge'
 import { AttachmentsSection } from '@/components/attachments-section'
@@ -187,7 +187,7 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
       {error ? <p className="mx-5 mt-3 text-sm font-semibold text-bad-ink">{error}</p> : null}
 
       <div className="mt-4 px-5">
-        <StatusPill label={t(`status.${task.status}` as const)} tone={roomStatusTone(task.status)} />
+        <StatusPill label={t(`status.${task.status}` as const)} tone={roomStatusTone(task.status)} icon={roomStatusIcon(task.status)} />
         {task.status === 'to_clean' ? (
           <Button size="lg" className="mt-3 w-full gap-2.5 text-lg" disabled={busy} onClick={() => void onStatusChange('in_progress')}>
             <ClipboardCheck size={24} /> {t('room.claimButton')}

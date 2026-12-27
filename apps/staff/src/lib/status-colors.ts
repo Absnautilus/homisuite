@@ -1,3 +1,4 @@
+import { ArrowUpCircle, BadgeCheck, CheckCircle2, Clock, PlayCircle, type LucideIcon } from 'lucide-react'
 import type { MaintenanceTicketStatus, RequestStatus, RoomTaskStatus } from '@/lib/types'
 
 // Deliberately NOT the same mapping apps/web's hk-pill uses for this exact
@@ -38,6 +39,34 @@ export function roomStatusTone(status: RoomTaskStatus): Tone {
 
 export function ticketStatusTone(status: MaintenanceTicketStatus): Tone {
   return TICKET_STATUS_TONE[status]
+}
+
+// One icon language across both status pills: a clock for "not started
+// yet", a filled play for "someone's on it", a checkmark for "done". Room
+// tasks add a badge-check for the supervisor-only "inspected" step;
+// tickets add an up-arrow for "escalated" (same icon as the escalate
+// button itself), which stays distinct even though its tone is 'bad' same
+// as 'segnalato' -- it's blocked, not simply unstarted.
+const ROOM_STATUS_ICON: Record<RoomTaskStatus, LucideIcon> = {
+  to_clean: Clock,
+  in_progress: PlayCircle,
+  cleaned: CheckCircle2,
+  inspected: BadgeCheck,
+}
+
+const TICKET_STATUS_ICON: Record<MaintenanceTicketStatus, LucideIcon> = {
+  segnalato: Clock,
+  in_corso: PlayCircle,
+  scalato: ArrowUpCircle,
+  risolto: CheckCircle2,
+}
+
+export function roomStatusIcon(status: RoomTaskStatus): LucideIcon {
+  return ROOM_STATUS_ICON[status]
+}
+
+export function ticketStatusIcon(status: MaintenanceTicketStatus): LucideIcon {
+  return TICKET_STATUS_ICON[status]
 }
 
 export function requestStatusTone(status: RequestStatus): Tone {
