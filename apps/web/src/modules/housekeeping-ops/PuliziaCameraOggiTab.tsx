@@ -382,47 +382,120 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
     )
   }
 
+  function renderChecklistContent(task: RoomTask, templateItems: ChecklistItem[]) {
+    const dueItems = dueChecklistItems(task, templateItems)
+    return (
+      <>
+        {task.note ? <p style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 10 }}>{task.note}</p> : null}
+        {task.stay_type === 'stayover' ? (
+          <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: '0 0 8px' }}>
+            Fermata, notte {task.stay_night} — solo le voci dovute oggi sono attive.
+          </p>
+        ) : null}
+        <div className="hk-checklist-items">
+          {dueItems.map((item) => {
+            const checked = task.checked_item_ids.includes(item.id)
+            const inputId = `hk-item-${task.id}-${item.id}`
+            return (
+              <label key={item.id} htmlFor={inputId} className={[checked ? 'done' : '', item.due ? 'due-on' : 'due-off'].join(' ').trim()}>
+                <Checkbox
+                  id={inputId}
+                  checked={checked}
+                  disabled={savingId === task.id || !item.due}
+                  onCheckedChange={(next) => void withRowError(task.id, () => toggleRoomTaskChecklistItem(supabase, task, item.id, next))}
+                />
+                <span>{item.label}</span>
+                {task.stay_type === 'stayover' ? (
+                  <span className="hk-checklist-freq">{recurrenceLabel(item.recurrence_every_days)} · {item.due ? 'oggi' : 'non oggi'}</span>
+                ) : null}
+              </label>
+            )
+          })}
+        </div>
+      </>
+    )
+  }
+
   function renderChecklistRow(task: RoomTask) {
     const templateId = effectiveTemplateId(task, overridesByRoom, defaultTemplate?.id ?? null)
     const templateItems = templateId ? (itemsByTemplate.get(templateId) ?? []) : []
     if (templateItems.length === 0) return null
-    const dueItems = dueChecklistItems(task, templateItems)
     return (
       <tr className="hk-checklist-row">
-        <td colSpan={8}>
-          {task.note ? <p style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 10 }}>{task.note}</p> : null}
-          {task.stay_type === 'stayover' ? (
-            <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: '0 0 8px' }}>
-              Fermata, notte {task.stay_night} — solo le voci dovute oggi sono attive.
-            </p>
-          ) : null}
-          <div className="hk-checklist-items">
-            {dueItems.map((item) => {
-              const checked = task.checked_item_ids.includes(item.id)
-              const inputId = `hk-item-${task.id}-${item.id}`
-              return (
-                <label key={item.id} htmlFor={inputId} className={[checked ? 'done' : '', item.due ? 'due-on' : 'due-off'].join(' ').trim()}>
-                  <Checkbox
-                    id={inputId}
-                    checked={checked}
-                    disabled={savingId === task.id || !item.due}
-                    onCheckedChange={(next) => void withRowError(task.id, () => toggleRoomTaskChecklistItem(supabase, task, item.id, next))}
-                  />
-                  <span>{item.label}</span>
-                  {task.stay_type === 'stayover' ? (
-                    <span className="hk-checklist-freq">{recurrenceLabel(item.recurrence_every_days)} · {item.due ? 'oggi' : 'non oggi'}</span>
-                  ) : null}
-                </label>
-              )
-            })}
-          </div>
-        </td>
+        <td colSpan={8}>{renderChecklistContent(task, templateItems)}</td>
       </tr>
+    )
+  }
+
+  function renderRoomCard(task: RoomTask, isDnd: boolean) {
+    const templateId = effectiveTemplateId(task, overridesByRoom, defaultTemplate?.id ?? null)
+    const templateItems = templateId ? (itemsByTemplate.get(templateId) ?? []) : []
+    const dueItems = dueChecklistItems(task, templateItems).filter((i) => i.due)
+    const checkedDue = dueItems.filter((i) => task.checked_item_ids.includes(i.id)).length
+    const expanded = expandedId === task.id
+    const disabled = savingId === task.id
+    const elapsedMinutes = task.status === 'in_progress' && task.started_at ? minutesBetween(task.started_at, new Date().toISOString()) : null
+    const doneAt = task.status === 'inspected' ? task.inspected_at : task.status === 'cleaned' ? task.completed_at : null
+    const durationMinutes = doneAt && task.started_at ? minutesBetween(task.started_at, doneAt) : null
+    return (
+      <div key={task.id} className={`hk-card hk-stripe-${task.priority}`}>
+        <button
+          type="button"
+          className="hk-card-top"
+          onClick={() => setExpandedId(expanded ? null : task.id)}
+        >
+          <div className="hk-card-id">
+            <span>{task.room_number}</span>
+            <StayTag task={task} />
+          </div>
+          <div className="hk-card-pills">
+            {isDnd ? <span className="hk-pill status-inspected">🚫 Non disturbare</span> : <RoomStatusPill status={task.status} />}
+            <span className={`hk-pill priority-${task.priority}`}>{ROOM_TASK_PRIORITY_LABELS[task.priority]}</span>
+            <span className="hk-card-chevron">{expanded ? '▾' : '▸'}</span>
+          </div>
+        </button>
+        {expanded ? (
+          <>
+            <div className="hk-card-sub">
+              <span>{roster.find((s) => s.id === task.assigned_staff_id)?.name ?? '—'}</span>
+              <span>{templateItems.length > 0 ? `${checkedDue}/${dueItems.length}` : '—'}</span>
+              <span>
+                {elapsedMinutes != null ? `⏱ ${elapsedMinutes} min` : durationMinutes != null ? `✓ ${durationMinutes} min` : '—'}
+              </span>
+            </div>
+            {templateItems.length > 0 ? (
+              <div className="hk-card-checklist">{renderChecklistContent(task, templateItems)}</div>
+            ) : null}
+            {!isDnd ? <div className="hk-card-actions">{renderActionButton(task, disabled)}</div> : null}
+            {canManage ? <div className="hk-card-manage">{renderManageButtons(task, disabled)}</div> : null}
+          </>
+        ) : null}
+      </div>
+    )
+  }
+
+  function renderCards() {
+    return (
+      <div className="hk-cards-mobile">
+        {visibleTasks.map((task) => renderRoomCard(task, false))}
+        {visibleTasks.length === 0 ? <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 13, padding: '8px 0' }}>Nessuna camera corrisponde ai filtri.</p> : null}
+        {visibleDndTasks.length > 0 ? (
+          <>
+            <button type="button" className={`hk-dnd-toggle-row${dndOpen ? ' is-open' : ''}`} style={{ borderRadius: 'var(--r-md)', textAlign: 'left', width: '100%' }} onClick={() => setDndOpen((v) => !v)}>
+              ▸ Non disturbare ({visibleDndTasks.length})
+            </button>
+            {dndOpen ? visibleDndTasks.map((task) => renderRoomCard(task, true)) : null}
+          </>
+        ) : null}
+      </div>
     )
   }
 
   function renderTable() {
     return (
+      <>
+      {renderCards()}
+      <div className="hk-table-desktop">
       <div className="dining-grid-wrap">
         <table className="dining-dense">
           <thead>
@@ -556,6 +629,8 @@ export function PuliziaCameraOggiTab({ propertyId, canManage }: PuliziaCameraOgg
           </tbody>
         </table>
       </div>
+      </div>
+      </>
     )
   }
 

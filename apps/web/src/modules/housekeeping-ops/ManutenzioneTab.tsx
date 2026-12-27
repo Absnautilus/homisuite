@@ -65,6 +65,10 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
   const [savingId, setSavingId] = useState<string | null>(null)
   const [ticketModal, setTicketModal] = useState<MaintenanceTicket | 'new' | null>(null)
   const [confirmDialog, confirm] = useConfirm()
+  // Mobile card view only -- collapsed by default (just title + pills),
+  // expanded reveals note/escalation/assignment/actions. The table (desktop)
+  // keeps showing everything inline, unaffected by this.
+  const [expandedId, setExpandedId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -141,6 +145,95 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
     await withRowError(ticket.id, () => deleteMaintenanceTicket(supabase, ticket.id))
   }
 
+  function renderTicketCard(ticket: MaintenanceTicket) {
+    const disabled = savingId === ticket.id
+    const expanded = expandedId === ticket.id
+    return (
+      <div key={ticket.id} className={`hk-card hk-stripe-${ticket.priority === 'urgente' ? 'alta' : ticket.priority}`}>
+        <button type="button" className="hk-card-top" onClick={() => setExpandedId(expanded ? null : ticket.id)}>
+          <div className="hk-card-id">
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)' }}>{ticket.room_number ?? ticket.area}</span>
+            <span className="hk-card-title">{ticket.title}</span>
+          </div>
+          <div className="hk-card-pills">
+            <span className={`hk-pill has-icon status-${statusPillClass(ticket.status)}`}><TicketStatusPillLabel status={ticket.status} /></span>
+            <span className={`hk-pill priority-${ticket.priority}`}>{MAINTENANCE_PRIORITY_LABELS[ticket.priority]}</span>
+            <span className="hk-card-chevron">{expanded ? '▾' : '▸'}</span>
+          </div>
+        </button>
+        {expanded ? (
+          <>
+            {ticket.note ? <p className="hk-card-note">{ticket.note}</p> : null}
+            {ticket.escalation_reason ? (
+              <div className="hk-card-escalation">
+                <div className="reason">{MAINTENANCE_ESCALATION_REASON_LABELS[ticket.escalation_reason]}</div>
+                {ticket.escalation_detail ? <div className="detail">{ticket.escalation_detail}</div> : null}
+                {ticket.escalation_next_step ? <div className="next"><strong>Prossimo passo:</strong> {ticket.escalation_next_step}</div> : null}
+              </div>
+            ) : null}
+            <div className="hk-card-sub">
+              <span>{ticket.origin_guest_request_id ? <><MapPin size={12} style={{ verticalAlign: -2 }} /> Room Request</> : 'Manuale'}</span>
+              <button
+                type="button"
+                className={`flag-checkbox${ticket.status === 'risolto' ? ' is-checked' : ''}`}
+                aria-pressed={ticket.status === 'risolto'}
+                aria-label={ticket.status === 'risolto' ? 'Segnato come risolto' : 'Segna come risolto'}
+                disabled={!canManage || disabled}
+                onClick={() => void onToggleResolved(ticket)}
+              >
+                {ticket.status === 'risolto' ? <Check size={13} /> : null}
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+              {canManage ? (
+                <Select
+                  id={`hk-maint-status-mobile-${ticket.id}`}
+                  name="status"
+                  value={ticket.status}
+                  disabled={disabled}
+                  triggerClassName={`dining-pill-select hk-pill has-icon status-${statusPillClass(ticket.status)}`}
+                  onChange={(value) => void withRowError(ticket.id, () => setMaintenanceTicketStatus(supabase, ticket, value as MaintenanceTicketStatus))}
+                >
+                  {(Object.keys(MAINTENANCE_STATUS_LABELS) as MaintenanceTicketStatus[]).map((s) => (
+                    <option key={s} value={s}><TicketStatusPillLabel status={s} /></option>
+                  ))}
+                </Select>
+              ) : null}
+              {canManage && ticket.status !== 'risolto' ? (
+                <Select
+                  id={`hk-maint-assignee-mobile-${ticket.id}`}
+                  name="assignee"
+                  value={ticket.assigned_staff_id ?? ''}
+                  disabled={disabled}
+                  onChange={(value) => void withRowError(ticket.id, () => assignMaintenanceTicket(supabase, ticket.id, value || null))}
+                >
+                  <option value="">— Assegna —</option>
+                  {roster.filter((s) => s.department === 'maintenance' || s.department === 'porter').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </Select>
+              ) : !canManage ? (
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>{roster.find((s) => s.id === ticket.assigned_staff_id)?.name ?? '—'}</span>
+              ) : null}
+            </div>
+            {canManage ? (
+              <div className="hk-card-manage">
+                <button type="button" className="dining-activity-btn" title="Modifica ticket" aria-label="Modifica ticket" onClick={() => setTicketModal(ticket)}><Pencil size={15} /></button>
+                <button type="button" className="dining-activity-btn" title="Elimina ticket" aria-label="Elimina ticket" onClick={() => void onDeleteTicket(ticket)}><Trash2 size={15} /></button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    )
+  }
+
+  function renderTicketCards() {
+    return (
+      <div className="hk-cards-mobile">
+        {sortedTickets.map((ticket) => renderTicketCard(ticket))}
+      </div>
+    )
+  }
+
   return (
     <div className="page-stack">
       <div className="hk-stat-row">
@@ -164,6 +257,9 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
         ) : tickets.length === 0 ? (
           <p style={{ padding: 20, color: 'var(--muted)', fontSize: 13 }}>Nessun ticket di manutenzione aperto.</p>
         ) : (
+          <>
+          {renderTicketCards()}
+          <div className="hk-table-desktop">
           <div className="dining-grid-wrap">
             <table className="dining-dense">
               <thead>
@@ -265,6 +361,8 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
               </tbody>
             </table>
           </div>
+          </div>
+          </>
         )}
       </FullscreenableCard>
 
