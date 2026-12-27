@@ -10,12 +10,11 @@ import {
   listChecklistItemsForTemplate,
   listTodayStayBadges,
   reportMaintenanceIssue,
-  sendDepartmentMessage,
   sendHelpRequest,
-  sendRoomReadyAlert,
+  sendHousekeepingMessage,
   toggleRoomTaskChecklistItem,
   updateRoomTaskNote,
-  type DepartmentMessagePhrase,
+  type HousekeepingMessagePhraseCode,
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
 import { roomStatusTone } from '@/lib/status-colors'
@@ -50,11 +49,14 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   type DeptMessageState =
     | { phase: 'idle' }
     | { phase: 'picking_department' }
-    | { phase: 'picking_phrase'; department: HousekeepingDepartment }
+    // department: null = "Tutti" -- a property-wide message, not addressed
+    // to one department.
+    | { phase: 'composing'; department: HousekeepingDepartment | null }
     | { phase: 'sending' }
     | { phase: 'sent' }
     | { phase: 'error' }
   const [deptMsgState, setDeptMsgState] = useState<DeptMessageState>({ phase: 'idle' })
+  const [deptMsgText, setDeptMsgText] = useState('')
 
   async function load() {
     const row = await getRoomTask(supabase, roomTaskId)
@@ -103,9 +105,21 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
       else if (next === 'cleaned') {
         await completeRoomTask(supabase, roomTaskId)
         // housekeeping-ops UX proposal, phase 5, "Camera pronta": best-effort,
-        // same posture as sendHelpRequest elsewhere -- a failed alert never
-        // blocks the room's own completion, which has already saved.
-        sendRoomReadyAlert(supabase, task.property_id, { roomNumber: task.room_number }).catch(() => {})
+        // same posture as sendHelpRequest elsewhere -- a failed message never
+        // blocks the room's own completion, which has already saved. Body is
+        // plain Italian (app.homisuite has no per-viewer i18n of its own);
+        // apps/staff's own listener re-renders it from phrase_code instead.
+        sendHousekeepingMessage(supabase, {
+          propertyId: task.property_id,
+          roomNumber: task.room_number,
+          senderProfileId: staff.profile.authUserId,
+          senderName: staff.profile.name,
+          senderDepartment: staff.profile.department,
+          targetDepartment: 'reception',
+          body: `La camera ${task.room_number} \u00e8 pronta`,
+          phraseCode: 'room_ready',
+          kind: 'system',
+        }).catch(() => {})
       }
       await load()
     } catch {
@@ -115,12 +129,23 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
     }
   }
 
-  async function onSendDeptMessage(department: HousekeepingDepartment, phrase: DepartmentMessagePhrase) {
+  async function onSendDeptMessage(department: HousekeepingDepartment | null, body: string, phraseCode?: HousekeepingMessagePhraseCode) {
     if (!staff || !task) return
     setDeptMsgState({ phase: 'sending' })
     try {
-      await sendDepartmentMessage(supabase, task.property_id, department, { phrase, roomNumber: task.room_number, staffName: staff.profile.name })
+      await sendHousekeepingMessage(supabase, {
+        propertyId: task.property_id,
+        roomNumber: task.room_number,
+        senderProfileId: staff.profile.authUserId,
+        senderName: staff.profile.name,
+        senderDepartment: staff.profile.department,
+        targetDepartment: department,
+        body,
+        phraseCode,
+        kind: phraseCode ? 'canned' : 'free',
+      })
       setDeptMsgState({ phase: 'sent' })
+      setDeptMsgText('')
     } catch {
       setDeptMsgState({ phase: 'error' })
     }
@@ -249,21 +274,43 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
           <div className="flex flex-col gap-2">
             <p className="text-xs font-bold tracking-wide text-muted">{t('room.deptMessagePickDept')}</p>
             {ALL_DEPARTMENTS.filter((d) => d !== staff.profile.department).map((d) => (
-              <Button key={d} variant="secondary" size="sm" onClick={() => setDeptMsgState({ phase: 'picking_phrase', department: d })}>
+              <Button key={d} variant="secondary" size="sm" onClick={() => setDeptMsgState({ phase: 'composing', department: d })}>
                 {t(`department.${d}` as const)}
               </Button>
             ))}
+            <Button variant="secondary" size="sm" onClick={() => setDeptMsgState({ phase: 'composing', department: null })}>
+              {t('room.deptMessageAll')}
+            </Button>
           </div>
         ) : null}
 
-        {deptMsgState.phase === 'picking_phrase' ? (
+        {deptMsgState.phase === 'composing' ? (
           <div className="flex flex-col gap-2">
-            <p className="text-xs font-bold tracking-wide text-muted">{t('room.deptMessagePickPhrase', { department: t(`department.${deptMsgState.department}` as const) })}</p>
-            <Button variant="secondary" size="sm" onClick={() => void onSendDeptMessage(deptMsgState.department, 'running_late')}>
+            <p className="text-xs font-bold tracking-wide text-muted">
+              {t('room.deptMessagePickPhrase', { department: deptMsgState.department ? t(`department.${deptMsgState.department}` as const) : t('room.deptMessageAll') })}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void onSendDeptMessage(deptMsgState.department, `Manca il tempo per la camera ${task.room_number}`, 'running_late')}
+            >
               {t('room.deptMessageRunningLate', { room: task.room_number })}
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => void onSendDeptMessage(deptMsgState.department, 'guest_needs_assistance')}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void onSendDeptMessage(deptMsgState.department, `Ospite in camera ${task.room_number} chiede assistenza`, 'guest_needs_assistance')}
+            >
               {t('room.deptMessageGuestAssistance', { room: task.room_number })}
+            </Button>
+            <Textarea
+              rows={2}
+              value={deptMsgText}
+              onChange={(e) => setDeptMsgText(e.target.value)}
+              placeholder={t('room.deptMessageFreeTextPlaceholder')}
+            />
+            <Button size="sm" disabled={!deptMsgText.trim()} onClick={() => void onSendDeptMessage(deptMsgState.department, deptMsgText.trim())}>
+              {t('room.deptMessageSendFree')}
             </Button>
           </div>
         ) : null}

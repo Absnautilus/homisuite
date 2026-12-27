@@ -73,6 +73,7 @@ export interface Attachment {
 
 export interface StaffProfile {
   id: string
+  authUserId: string
   hotel_id: string
   name: string
   role: 'admin' | 'operatore'

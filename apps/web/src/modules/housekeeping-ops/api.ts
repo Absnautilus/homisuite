@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
 
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
 
@@ -608,4 +608,84 @@ export async function getAttachmentUrl(client: SupabaseClient, attachment: Attac
   const { data, error } = await client.storage.from(ATTACHMENTS_BUCKET).createSignedUrl(attachment.storage_path, 60)
   if (error) throw error
   return data.signedUrl
+}
+
+// ---------------------------------------------------------------------------
+// Messaggi -- shared with apps/staff (staff.homisuite.com) via the same
+// housekeeping_messages table and RLS (has_permission(...,'housekeeping.view')
+// here, housekeeping_staff_property_access(...) there): the whole point is
+// one cross-app channel, not two separate systems that happen to look
+// alike. See that migration's own header for why.
+// ---------------------------------------------------------------------------
+export async function listHousekeepingMessages(client: SupabaseClient, propertyId: string, limit = 100): Promise<HousekeepingMessage[]> {
+  const { data, error } = await client
+    .from('housekeeping_messages')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  return (data ?? []) as HousekeepingMessage[]
+}
+
+export function subscribeToHousekeepingMessages(client: SupabaseClient, propertyId: string, onMessage: (message: HousekeepingMessage) => void): () => void {
+  const channel = client
+    .channel(`core-housekeeping-messages-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'housekeeping_messages', filter: `property_id=eq.${propertyId}` }, (payload) => onMessage(payload.new as HousekeepingMessage))
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function sendHousekeepingMessage(
+  client: SupabaseClient,
+  params: { propertyId: string; senderProfileId: string; senderName: string; senderDepartment: HousekeepingDepartment | null; targetDepartment: HousekeepingDepartment | null; body: string },
+): Promise<void> {
+  const { error } = await client.from('housekeeping_messages').insert({
+    property_id: params.propertyId,
+    sender_profile_id: params.senderProfileId,
+    sender_name: params.senderName,
+    sender_department: params.senderDepartment,
+    target_department: params.targetDepartment,
+    body: params.body,
+    kind: 'free',
+  })
+  if (error) throw error
+}
+
+// My own property_staff_details.housekeeping_department, if any -- purely
+// informational (tags a sent message with the sender's department badge);
+// a Core account with no row there (most managers/admins) sends as null,
+// same as apps/staff's own admin accounts do.
+export async function getMyHousekeepingDepartment(client: SupabaseClient, propertyId: string, profileId: string): Promise<HousekeepingDepartment | null> {
+  const { data, error } = await client
+    .from('property_staff_details')
+    .select('housekeeping_department')
+    .eq('property_id', propertyId)
+    .eq('profile_id', profileId)
+    .maybeSingle()
+  if (error) throw error
+  return (data?.housekeeping_department as HousekeepingDepartment | null) ?? null
+}
+
+// Cross-device unread tracking for the shell bell (apps/staff keeps its
+// existing transient-alert UX instead -- see housekeeping_messages'
+// migration header).
+export async function getHousekeepingMessagesLastReadAt(client: SupabaseClient, propertyId: string, profileId: string): Promise<string | null> {
+  const { data, error } = await client
+    .from('housekeeping_message_reads')
+    .select('last_read_at')
+    .eq('property_id', propertyId)
+    .eq('profile_id', profileId)
+    .maybeSingle()
+  if (error) throw error
+  return (data?.last_read_at as string | undefined) ?? null
+}
+
+export async function markHousekeepingMessagesRead(client: SupabaseClient, propertyId: string, profileId: string): Promise<void> {
+  const { error } = await client
+    .from('housekeeping_message_reads')
+    .upsert({ profile_id: profileId, property_id: propertyId, last_read_at: new Date().toISOString() })
+  if (error) throw error
 }

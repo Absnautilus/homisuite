@@ -205,3 +205,22 @@ export const SUPPLIER_ORDER_STATUS_LABELS: Record<SupplierOrderStatus, string> =
   ordinato: 'Ordinato',
   ricevuto: 'Ricevuto',
 }
+
+// ---------------------------------------------------------------------------
+// Messaggi (cross-app con staff.homisuite.com -- vedi housekeeping_messages)
+// ---------------------------------------------------------------------------
+export type HousekeepingMessageKind = 'free' | 'canned' | 'system'
+
+export interface HousekeepingMessage {
+  id: string
+  property_id: string
+  room_number: string | null
+  sender_profile_id: string
+  sender_name: string
+  sender_department: HousekeepingDepartment | null
+  target_department: HousekeepingDepartment | null
+  body: string
+  phrase_code: string | null
+  kind: HousekeepingMessageKind
+  created_at: string
+}

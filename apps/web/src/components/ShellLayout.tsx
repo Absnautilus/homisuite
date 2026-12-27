@@ -20,6 +20,7 @@ import { LoginScreen } from './LoginScreen'
 import { PageState } from './PageState'
 import { PropertySwitcher } from './PropertySwitcher'
 import { AccountMenu } from './AccountMenu'
+import { HousekeepingMessagesBell } from './HousekeepingMessagesBell'
 
 const moduleSlugByPath: Record<string, string> = {
   '/housekeeping': 'guest_requests',
@@ -304,19 +305,25 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         <div data-tour="brand">{brandMark}</div>
         <div data-tour="property-switcher">{propertySwitcher}</div>
         <nav className="sidebar-nav" aria-label="Navigazione principale" data-tour="nav">{navSections}</nav>
-        <div className="sidebar-account" data-tour="account"><AccountMenu name={displayName} /></div>
+        <div className="sidebar-account" data-tour="account"><HousekeepingMessagesBell /><AccountMenu name={displayName} /></div>
       </aside>
 
       <div className="shell-content">
         {activeModule ? (
           <header className="mobile-header mobile-header-module">
             <Link to={navPath('/')} aria-label="Torna alla Home" className="mobile-back"><ArrowLeft size={19} /><span>{activeModule.label}</span></Link>
-            <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <HousekeepingMessagesBell />
+              <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
+            </div>
           </header>
         ) : (
           <header className="mobile-header">
             <div>{brandMark}<small>{runtime.property?.name}</small></div>
-            <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <HousekeepingMessagesBell />
+              <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
+            </div>
           </header>
         )}
         <main className="page-content"><Outlet /></main>
@@ -341,7 +348,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
             </div>
             {propertySwitcher}
             <nav className="sidebar-nav" aria-label="Navigazione principale">{navSections}</nav>
-            <div className="drawer-account"><AccountMenu name={displayName} /></div>
+            <div className="drawer-account"><HousekeepingMessagesBell /><AccountMenu name={displayName} /></div>
           </div>
         </div>
       )}

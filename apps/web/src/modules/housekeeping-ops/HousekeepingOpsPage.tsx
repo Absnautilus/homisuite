@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ModuleNav, useRememberedTab } from '@homisuite/ui'
-import { CalendarDays, ClipboardList, Package, Sparkles, Wrench } from 'lucide-react'
+import { CalendarDays, ClipboardList, MessageSquare, Package, Sparkles, Wrench } from 'lucide-react'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { PageState } from '../../components/PageState'
 import { PuliziaCameraOggiTab } from './PuliziaCameraOggiTab'
 import { PuliziaCameraChecklistTab } from './PuliziaCameraChecklistTab'
 import { ManutenzioneTab } from './ManutenzioneTab'
 import { OrdiniFornitoriTab } from './OrdiniFornitoriTab'
+import { MessaggiTab } from './MessaggiTab'
 
 // Property_id-native, same shape as ShiftPlannerPage: no ModuleGate/access
 // hook, since there's no legacy_hotel_id bridge on the manager side (see
@@ -16,6 +17,7 @@ const PRIMARY_TABS = [
   { value: 'pulizia', label: 'Pulizia camera', icon: <Sparkles /> },
   { value: 'manutenzione', label: 'Manutenzione', icon: <Wrench /> },
   { value: 'fornitori', label: 'Ordini e fornitori', icon: <Package /> },
+  { value: 'messaggi', label: 'Messaggi', icon: <MessageSquare /> },
   { value: 'calendario', label: 'Calendario', icon: <CalendarDays /> },
 ]
 
@@ -111,6 +113,9 @@ export function HousekeepingOpsPage() {
       ) : null}
       {tab === 'fornitori' ? (
         <OrdiniFornitoriTab propertyId={propertyId} canManage={canManage} subtab={fornitoriSubtab} />
+      ) : null}
+      {tab === 'messaggi' ? (
+        <MessaggiTab propertyId={propertyId} />
       ) : null}
       {tab === 'calendario' ? (
         <PageState kind="unavailable" title="Calendario" description="La pianificazione di manutenzioni, pulizie profonde e check struttura arriva in un prossimo aggiornamento." />

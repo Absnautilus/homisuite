@@ -44,9 +44,10 @@ export async function fetchStaffContext(client: SupabaseClient): Promise<StaffCo
     hotel_id: string
     property_id: string
     property_name: string
+    auth_user_id: string
   }
   return {
-    profile: { id: row.staff_id, hotel_id: row.hotel_id, name: row.staff_name, role: row.staff_role, department: row.department },
+    profile: { id: row.staff_id, authUserId: row.auth_user_id, hotel_id: row.hotel_id, name: row.staff_name, role: row.staff_role, department: row.department },
     property: { id: row.property_id, name: row.property_name },
   }
 }
@@ -254,68 +255,74 @@ export function sendRestockRequest(client: SupabaseClient, propertyId: string, p
   return sendBroadcast(client, restockRequestTopic(propertyId), 'restock', payload)
 }
 
-// housekeeping-ops UX proposal, phase 5, "Camera pronta" -- same ephemeral
-// broadcast idiom as the two above, but targeted at reception only (not a
-// property-wide alert like "Serve aiuto"/"Serve rifornimento"): reception
-// today has no visibility into Room Request at all without opening that
-// module, which is exactly the gap this closes. Sent once a room reaches
-// 'cleaned' (room-detail-screen.tsx's own transition, the staff-driven
-// completion event); an inspector's later 'inspected' confirmation in
-// apps/web is a separate, slower-paced manager flow and not wired to this.
-export interface RoomReadyPayload {
-  roomNumber: string
+// housekeeping-ops UX proposal, phase 5 REVISED -- "Camera pronta" and
+// "frasi pronte tra reparti" first shipped as Realtime Broadcast (see git
+// history), which only ever reaches another staff.homisuite tab. Reception
+// never has a staff_profiles account, only app.homisuite/Core ones, so
+// that version could never actually reach them -- the whole point of the
+// feature. Rebuilt on a persisted, cross-app table (housekeeping_messages)
+// instead: both apps read/write it under the same RLS
+// (housekeeping_staff_property_access here, has_permission(...,
+// 'housekeeping.view') on the Core side), postgres_changes crosses the
+// app boundary for free (no topic to coordinate), and a DB trigger sends a
+// native push via the same device_push_subscriptions/VAPID mechanism
+// notify-request-event already uses for guest_requests -- so it reaches
+// reception's phone/browser even with neither app's tab open.
+export type HousekeepingMessageKind = 'free' | 'canned' | 'system'
+export type HousekeepingMessagePhraseCode = 'room_ready' | 'running_late' | 'guest_needs_assistance'
+
+export interface HousekeepingMessage {
+  id: string
+  room_number: string | null
+  sender_profile_id: string
+  sender_name: string
+  sender_department: HousekeepingDepartment | null
+  target_department: HousekeepingDepartment | null
+  body: string
+  phrase_code: HousekeepingMessagePhraseCode | null
+  kind: HousekeepingMessageKind
+  created_at: string
 }
 
-function roomReadyTopic(propertyId: string): string {
-  return `staff-room-ready-${propertyId}`
+interface SendHousekeepingMessageParams {
+  propertyId: string
+  senderProfileId: string
+  senderName: string
+  senderDepartment: HousekeepingDepartment | null
+  targetDepartment: HousekeepingDepartment | null
+  roomNumber?: string
+  body: string
+  phraseCode?: HousekeepingMessagePhraseCode
+  kind: HousekeepingMessageKind
 }
 
-export function subscribeToRoomReadyAlerts(client: SupabaseClient, propertyId: string, onReady: (payload: RoomReadyPayload) => void): () => void {
+export async function sendHousekeepingMessage(client: SupabaseClient, params: SendHousekeepingMessageParams): Promise<void> {
+  const { error } = await client.from('housekeeping_messages').insert({
+    property_id: params.propertyId,
+    room_number: params.roomNumber ?? null,
+    sender_profile_id: params.senderProfileId,
+    sender_name: params.senderName,
+    sender_department: params.senderDepartment,
+    target_department: params.targetDepartment,
+    body: params.body,
+    phrase_code: params.phraseCode ?? null,
+    kind: params.kind,
+  })
+  if (error) throw error
+}
+
+// One subscription per property covers every message (room-ready,
+// department-targeted, and "a tutti"); home-screen.tsx itself narrows to
+// what this device should actually alert on (own department, broadcast,
+// or everything for an admin).
+export function subscribeToHousekeepingMessages(client: SupabaseClient, propertyId: string, onMessage: (message: HousekeepingMessage) => void): () => void {
   const channel = client
-    .channel(roomReadyTopic(propertyId))
-    .on('broadcast', { event: 'room_ready' }, ({ payload }) => onReady(payload as RoomReadyPayload))
+    .channel(`housekeeping-messages-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'housekeeping_messages', filter: `property_id=eq.${propertyId}` }, (payload) => onMessage(payload.new as HousekeepingMessage))
     .subscribe()
   return () => {
     client.removeChannel(channel)
   }
-}
-
-export function sendRoomReadyAlert(client: SupabaseClient, propertyId: string, payload: RoomReadyPayload): Promise<void> {
-  return sendBroadcast(client, roomReadyTopic(propertyId), 'room_ready', payload)
-}
-
-// housekeeping-ops UX proposal, phase 5, "Frasi pronte tra reparti": not
-// free text (the low-digital-literacy principle rules that out), a small,
-// fixed set of canned phrases, tap to send to one other department. Each
-// department has its own topic rather than one shared property-wide one
-// (unlike help/restock/room-ready above, which are meant for whoever's
-// listening) -- this one is explicitly a targeted, cross-department
-// message, so only the addressed department (and an admin, who listens on
-// all three) should see it.
-export type DepartmentMessagePhrase = 'running_late' | 'guest_needs_assistance'
-
-export interface DepartmentMessagePayload {
-  phrase: DepartmentMessagePhrase
-  roomNumber: string
-  staffName: string
-}
-
-function departmentMessageTopic(propertyId: string, department: HousekeepingDepartment): string {
-  return `staff-dept-message-${propertyId}-${department}`
-}
-
-export function subscribeToDepartmentMessages(client: SupabaseClient, propertyId: string, department: HousekeepingDepartment, onMessage: (payload: DepartmentMessagePayload) => void): () => void {
-  const channel = client
-    .channel(departmentMessageTopic(propertyId, department))
-    .on('broadcast', { event: 'dept_message' }, ({ payload }) => onMessage(payload as DepartmentMessagePayload))
-    .subscribe()
-  return () => {
-    client.removeChannel(channel)
-  }
-}
-
-export function sendDepartmentMessage(client: SupabaseClient, propertyId: string, targetDepartment: HousekeepingDepartment, payload: DepartmentMessagePayload): Promise<void> {
-  return sendBroadcast(client, departmentMessageTopic(propertyId, targetDepartment), 'dept_message', payload)
 }
 
 // "Presa in carico": claims the room for this staff member and moves it to
