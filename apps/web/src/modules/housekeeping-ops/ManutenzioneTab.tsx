@@ -81,6 +81,11 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
 
   const sortedTickets = useMemo(
     () => [...tickets].sort((a, b) => {
+      // Escalated tickets are stuck on someone else (an outside company, a
+      // parts order) and need a manager's attention regardless of their
+      // original priority -- bubble them above everything else, open or not.
+      const escalatedDiff = (b.status === 'scalato' ? 1 : 0) - (a.status === 'scalato' ? 1 : 0)
+      if (escalatedDiff !== 0) return escalatedDiff
       const rankDiff = MAINTENANCE_PRIORITY_RANK[a.priority] - MAINTENANCE_PRIORITY_RANK[b.priority]
       if (rankDiff !== 0) return rankDiff
       return b.created_at.localeCompare(a.created_at)
@@ -91,6 +96,7 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
   const stats = useMemo(() => ({
     aperti: tickets.filter((t) => t.status === 'segnalato').length,
     inCorso: tickets.filter((t) => t.status === 'in_corso').length,
+    scalati: tickets.filter((t) => t.status === 'scalato').length,
     risoltiOggi: tickets.filter((t) => t.status === 'risolto' && t.resolved_at && isToday(t.resolved_at)).length,
   }), [tickets])
 
@@ -134,6 +140,7 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
       <div className="hk-stat-row">
         <div className="hk-stat tone-amber"><span className="n">{stats.aperti}</span><span className="l">Aperti</span></div>
         <div className="hk-stat tone-accent"><span className="n">{stats.inCorso}</span><span className="l">In corso</span></div>
+        <div className="hk-stat tone-red"><span className="n">{stats.scalati}</span><span className="l">Scalati</span></div>
         <div className="hk-stat tone-green"><span className="n">{stats.risoltiOggi}</span><span className="l">Risolti oggi</span></div>
       </div>
 

@@ -476,6 +476,7 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .hk-stat.tone-accent .n { color: var(--accent-text); }
 .hk-stat.tone-green .n { color: var(--green-ink); }
 .hk-stat.tone-slate .n { color: var(--slate-ink); }
+.hk-stat.tone-red .n { color: var(--red-ink); }
 
 .hk-checklist-row td { background: var(--surface-2); padding: 14px 20px; white-space: normal; }
 .hk-checklist-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 20px; }
