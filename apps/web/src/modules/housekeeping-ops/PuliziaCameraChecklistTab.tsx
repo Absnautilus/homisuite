@@ -10,9 +10,12 @@ import {
   listChecklistItems,
   listChecklistTemplates,
   subscribeToChecklistTemplates,
+  updateChecklistItem,
   updateChecklistTemplate,
 } from './api'
-import type { ChecklistItem, ChecklistTemplate } from './types'
+import { recurrenceLabel, type ChecklistItem, type ChecklistTemplate } from './types'
+
+const RECURRENCE_OPTIONS = [1, 2, 3, 4, 7]
 
 interface PuliziaCameraChecklistTabProps {
   propertyId: string
@@ -141,6 +144,18 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
     }
   }
 
+  async function changeRecurrence(item: ChecklistItem, everyDays: number) {
+    setBusy(true)
+    try {
+      await updateChecklistItem(supabase, item.id, { recurrence_every_days: everyDays })
+      await load()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossibile aggiornare la ricorrenza.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loading) return <p style={{ padding: 20, color: 'var(--muted)', fontSize: 13 }}>Caricamento…</p>
 
   return (
@@ -208,9 +223,25 @@ export function PuliziaCameraChecklistTab({ propertyId, canManage }: PuliziaCame
                 ) : null}
               </div>
               <div>
+                <p style={{ color: 'var(--muted)', fontSize: 11.5, margin: '0 0 6px' }}>
+                  La ricorrenza vale solo per le camere in fermata (ospite che resta) -- una partenza riceve sempre la pulizia completa.
+                </p>
                 {selectedItems.map((item) => (
                   <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
                     <span style={{ flex: 1, fontSize: 13 }}>{item.label}</span>
+                    {canManage ? (
+                      <select
+                        aria-label={`Ricorrenza per ${item.label}`}
+                        value={item.recurrence_every_days}
+                        disabled={busy}
+                        onChange={(e) => void changeRecurrence(item, Number(e.target.value))}
+                        style={{ border: '1px solid var(--line-strong)', borderRadius: 'var(--r-sm)', padding: '5px 8px', font: 'inherit', fontSize: 12, background: 'var(--surface)', color: 'var(--ink)' }}
+                      >
+                        {RECURRENCE_OPTIONS.map((n) => <option key={n} value={n}>{recurrenceLabel(n)}</option>)}
+                      </select>
+                    ) : (
+                      <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{recurrenceLabel(item.recurrence_every_days)}</span>
+                    )}
                     {canManage ? (
                       <button type="button" disabled={busy} onClick={() => void removeItem(item)} style={{ all: 'unset', cursor: 'pointer', color: 'var(--muted)', padding: 4 }}>
                         <X size={14} />

@@ -20,7 +20,7 @@ import type { TranslationKey } from '@/lib/i18n/dictionaries'
 import { LoginScreen } from '@/guest/login-screen'
 import { RequestFlow } from '@/guest/request-flow'
 import { StatusList } from '@/guest/status-list'
-import { BrandedInfoBand, ContactsCard } from '@/guest/greeting'
+import { BrandedInfoBand, ContactsCard, DndToggleCard } from '@/guest/greeting'
 import { DiningFlow } from '@/guest/dining-flow'
 import { DiningMyReservations } from '@/guest/dining-my-reservations'
 import { ExperiencesFlow } from '@/guest/experiences-flow'
@@ -215,6 +215,13 @@ export function GuestApp() {
       <PublicHeader onLogout={onLogout} hotelName={stay?.hotel_name} logoUrl={stay && getHotelLogoUrl(stay)} brandColor={stay?.hotel_brand_color} />
       <div className="mx-auto max-w-xl space-y-3 px-4 pt-4">
         {stay && <BrandedInfoBand stay={stay} />}
+        {stay && token && (
+          <DndToggleCard
+            token={token}
+            stay={stay}
+            onChanged={(next) => setStay((prev) => (prev ? { ...prev, do_not_disturb: next } : prev))}
+          />
+        )}
 
         {selectedModuleSlug === null && availableModules && availableModules.length > 0 && (
           <ServicesRecap

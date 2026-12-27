@@ -510,6 +510,78 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .hk-expand-toggle { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; padding: 2px; }
 .hk-select-cell select.dining-priority-input { width: auto; }
 
+/* ---------- Camere di oggi: view switch + filters + stay tag ---------- */
+.hk-view-switch { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; }
+.hk-view-switch button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.hk-view-switch button:hover { color: var(--ink-2); }
+.hk-view-switch button.active { background: var(--accent); color: var(--accent-ink); }
+.hk-view-switch svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+.hk-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 14px; }
+.hk-chip-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.hk-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 700; padding: 6px 11px; border-radius: 999px; cursor: pointer; }
+.hk-chip.active { background: var(--accent-soft); border-color: var(--accent-soft-line); color: var(--accent-text); }
+.hk-filter-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 2px; }
+.hk-result-count { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+.hk-stay-tag { font-size: 10.5px; font-weight: 650; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.hk-stay-tag svg { width: 10px; height: 10px; flex-shrink: 0; }
+.hk-stay-tag.stayover { color: var(--accent-text); }
+.hk-room-id-col { display: flex; flex-direction: column; gap: 1px; }
+.hk-dnd-toggle { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; padding: 4px; border-radius: 999px; }
+.hk-dnd-toggle:hover { background: var(--surface-2); }
+.hk-dnd-toggle.is-active { color: var(--slate-ink); background: var(--slate-bg); }
+
+/* priority stripe on the left edge, instead of only a text label */
+.dining-dense tbody tr.hk-stripe-alta td:first-child { box-shadow: inset 3px 0 0 var(--red-ink); }
+.dining-dense tbody tr.hk-stripe-media td:first-child { box-shadow: inset 3px 0 0 var(--amber-ink); }
+.dining-dense tbody tr.hk-stripe-bassa td:first-child { box-shadow: inset 3px 0 0 var(--slate-ink); }
+.hk-kcard.hk-stripe-alta, .hk-rcard.hk-stripe-alta { border-left: 3px solid var(--red-ink); }
+.hk-kcard.hk-stripe-media, .hk-rcard.hk-stripe-media { border-left: 3px solid var(--amber-ink); }
+.hk-kcard.hk-stripe-bassa, .hk-rcard.hk-stripe-bassa { border-left: 3px solid var(--slate-ink); }
+
+/* collapsible "Non disturbare" section at the bottom of the table */
+.hk-dnd-toggle-row td { padding: 9px 10px 9px 16px; background: var(--surface-2); cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.hk-dnd-toggle-row svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 6px; transition: transform .15s; }
+.hk-dnd-toggle-row.is-open svg { transform: rotate(90deg); }
+tr.hk-dnd-row[hidden] { display: none; }
+tr.hk-dnd-row td { opacity: .75; }
+
+/* recurrence-aware checklist (stayover tasks) */
+.hk-checklist-items label.due-off { opacity: .55; }
+.hk-checklist-freq { margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.hk-checklist-items label.due-on .hk-checklist-freq { background: var(--green-bg); color: var(--green-ink); border-color: transparent; }
+
+/* ---------- Kanban per stato ---------- */
+.hk-kanban { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 0 20px 20px; }
+@media (max-width: 900px) { .hk-kanban { grid-template-columns: repeat(2, 1fr); } }
+.hk-kcol { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; min-height: 90px; transition: background .12s; }
+.hk-kcol.drop-hover { background: var(--accent-soft); }
+.hk-kcol-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding: 0 2px; }
+.hk-kcol-head .label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 750; }
+.hk-kcol-head .count { font-size: 11px; font-weight: 700; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
+.hk-kcard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-sm); padding: 9px 10px; margin-bottom: 8px; cursor: grab; }
+.hk-kcard:active { cursor: grabbing; }
+.hk-kcard.is-dragging { opacity: .4; }
+.hk-kcard:last-child { margin-bottom: 0; }
+.hk-kcard .room { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13.5px; }
+.hk-kcard .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.hk-kcard .who { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hk-kcol-empty { color: var(--muted); font-size: 11.5px; padding: 10px 4px; text-align: center; }
+
+/* ---------- Piano / zona ---------- */
+.hk-floors { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 20px; }
+.hk-floor-head { display: flex; align-items: center; gap: 10px; }
+.hk-floor-head .n { width: 26px; height: 26px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+.hk-floor-head .label { font-size: 12.5px; font-weight: 750; white-space: nowrap; }
+.hk-floor-head .progress { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.hk-floor-head .progress.is-done { color: var(--green-ink); }
+.hk-floor-head .bar { flex: 1; height: 1px; background: var(--line); }
+.hk-floor-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.hk-rcard { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; }
+.hk-rcard .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hk-rcard .room { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13.5px; }
+
 /* Same colored-pill look as .dining-pill, but on the Stato column's
    editable Select trigger -- still a real dropdown (click to change
    status), just read at a glance like the read-only pill shown to

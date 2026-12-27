@@ -1,6 +1,7 @@
 export type RoomTaskStatus = 'to_clean' | 'in_progress' | 'cleaned' | 'inspected'
 export type RoomTaskPriority = 'bassa' | 'media' | 'alta'
 export type HousekeepingDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+export type RoomTaskStayType = 'departure' | 'stayover'
 
 // ---------------------------------------------------------------------------
 // Allegati (Ordini e fornitori, Manutenzione, Pulizia camera)
@@ -27,6 +28,11 @@ export interface RoomTask {
   task_date: string
   status: RoomTaskStatus
   priority: RoomTaskPriority
+  stay_type: RoomTaskStayType
+  // Only set when stay_type = 'stayover' -- which night of the stay this
+  // is (1 = first night), used to decide which recurring checklist items
+  // (recurrence_every_days) are due today. Always null for a departure.
+  stay_night: number | null
   do_not_disturb: boolean
   clean_window_start: string | null
   clean_window_end: string | null
@@ -58,6 +64,9 @@ export interface ChecklistItem {
   template_id: string
   label: string
   sort_order: number
+  // Stayover tasks only: due when stay_night % recurrence_every_days = 0.
+  // Ignored on a departure task (always due -- full clean). 1 = every day.
+  recurrence_every_days: number
   created_at: string
 }
 
@@ -94,6 +103,15 @@ export const ROOM_TASK_PRIORITY_RANK: Record<RoomTaskPriority, number> = {
   alta: 0,
   media: 1,
   bassa: 2,
+}
+
+export const ROOM_TASK_STAY_TYPE_LABELS: Record<RoomTaskStayType, string> = {
+  departure: 'Partenza',
+  stayover: 'Fermata',
+}
+
+export function recurrenceLabel(everyDays: number): string {
+  return everyDays <= 1 ? 'Ogni giorno' : `Ogni ${everyDays} giorni`
 }
 
 // ---------------------------------------------------------------------------

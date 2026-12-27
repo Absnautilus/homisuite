@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
 
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
 
@@ -39,10 +39,14 @@ export async function getCoreHotelIdForProperty(client: SupabaseClient, property
 export interface CoreRoomOption {
   id: string
   room_number: string
+  // housekeeping-ops UX proposal phase 4 (rooms.zone) -- null until a
+  // manager sets it; the Piano/zona view falls back to grouping by the
+  // room_number's own floor digits, same as apps/staff's own fallback.
+  zone: string | null
 }
 
 export async function listCoreActiveRooms(client: SupabaseClient, hotelId: string): Promise<CoreRoomOption[]> {
-  const { data, error } = await client.from('rooms').select('id,room_number').eq('hotel_id', hotelId).eq('active', true).order('room_number')
+  const { data, error } = await client.from('rooms').select('id,room_number,zone').eq('hotel_id', hotelId).eq('active', true).order('room_number')
   if (error) throw error
   return (data ?? []) as CoreRoomOption[]
 }
@@ -70,6 +74,41 @@ export async function listTodayCheckouts(client: SupabaseClient, hotelId: string
   return ((data ?? []) as unknown as Array<{ room_id: string; guest_last_name: string; check_out_at: string; rooms: { room_number: string } | null }>)
     .filter((row) => row.rooms)
     .map((row) => ({ room_id: row.room_id, room_number: row.rooms!.room_number, guest_last_name: row.guest_last_name, check_out_at: row.check_out_at }))
+}
+
+export interface CoreStayover {
+  room_id: string
+  room_number: string
+  guest_last_name: string
+  check_in_at: string
+}
+
+// Active stays NOT checking out today (the complement of listTodayCheckouts):
+// a guest who's staying another night still needs their room looked after,
+// just with a lighter, recurrence-driven checklist instead of a full clean --
+// see stay_type/stay_night on housekeeping_room_tasks. endOfDayIso is the
+// same "start of tomorrow" boundary listTodayCheckouts uses.
+export async function listTodayStayovers(client: SupabaseClient, hotelId: string, endOfDayIso: string): Promise<CoreStayover[]> {
+  const { data, error } = await client
+    .from('stays')
+    .select('room_id,guest_last_name,check_in_at,check_out_at,rooms(room_number)')
+    .eq('hotel_id', hotelId)
+    .eq('status', 'active')
+    .gte('check_out_at', endOfDayIso)
+  if (error) throw error
+  return ((data ?? []) as unknown as Array<{ room_id: string; guest_last_name: string; check_in_at: string; rooms: { room_number: string } | null }>)
+    .filter((row) => row.rooms)
+    .map((row) => ({ room_id: row.room_id, room_number: row.rooms!.room_number, guest_last_name: row.guest_last_name, check_in_at: row.check_in_at }))
+}
+
+// stay_night = which night of the stay taskDate is (1 = check-in night),
+// the same classification guest_set_do_not_disturb() computes server-side.
+export function nightsSinceCheckIn(checkInIso: string, taskDateIso: string): number {
+  const checkIn = new Date(checkInIso)
+  const checkInDay = Date.UTC(checkIn.getFullYear(), checkIn.getMonth(), checkIn.getDate())
+  const [y, m, d] = taskDateIso.split('-').map(Number)
+  const taskDay = Date.UTC(y, m - 1, d)
+  return Math.max(1, Math.round((taskDay - checkInDay) / 86400000) + 1)
 }
 
 // ---------------------------------------------------------------------------
@@ -100,6 +139,8 @@ export interface CreateRoomTaskInput {
   room_number: string
   task_date: string
   priority: RoomTaskPriority
+  stay_type: RoomTaskStayType
+  stay_night: number | null
   do_not_disturb: boolean
   clean_window_start: string | null
   clean_window_end: string | null
@@ -149,6 +190,41 @@ export async function inspectRoomTask(client: SupabaseClient, id: string, inspec
     inspected_at: new Date().toISOString(),
     inspected_by: inspectedBy,
   })
+}
+
+// Jumps straight to any target status -- the Kanban view's drag&drop needs
+// this (a card can be dropped on any column, not just the next stage in
+// sequence), unlike the table's own start/complete/inspectRoomTask buttons
+// which only ever advance one stage at a time. Sets/clears timestamps for
+// whichever stages the jump skips past or steps back from.
+export async function setRoomTaskStatus(client: SupabaseClient, id: string, status: RoomTaskStatus): Promise<void> {
+  const now = new Date().toISOString()
+  const changes: Record<string, unknown> = { status }
+  if (status === 'to_clean') {
+    changes.started_at = null
+    changes.completed_at = null
+    changes.inspected_at = null
+    changes.inspected_by = null
+  } else if (status === 'in_progress') {
+    changes.started_at = now
+    changes.completed_at = null
+    changes.inspected_at = null
+    changes.inspected_by = null
+  } else if (status === 'cleaned') {
+    changes.completed_at = now
+    changes.inspected_at = null
+    changes.inspected_by = null
+  } else {
+    changes.inspected_at = now
+  }
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', changes)
+}
+
+// DND is manager-only (housekeeping_room_tasks_guard_staff_columns) -- this
+// is the quick row-level toggle in Pulizia camera, not the guest-facing
+// guest_set_do_not_disturb() RPC guests use from their own app.
+export async function updateRoomTaskDoNotDisturb(client: SupabaseClient, id: string, doNotDisturb: boolean): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_room_tasks', 'id', id, 'update', { do_not_disturb: doNotDisturb })
 }
 
 export async function toggleRoomTaskChecklistItem(client: SupabaseClient, task: RoomTask, itemId: string, checked: boolean): Promise<void> {
@@ -276,7 +352,7 @@ export async function createChecklistItem(client: SupabaseClient, propertyId: st
   return data as ChecklistItem
 }
 
-export async function updateChecklistItem(client: SupabaseClient, id: string, changes: Partial<Pick<ChecklistItem, 'label' | 'sort_order'>>): Promise<void> {
+export async function updateChecklistItem(client: SupabaseClient, id: string, changes: Partial<Pick<ChecklistItem, 'label' | 'sort_order' | 'recurrence_every_days'>>): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_checklist_items', 'id', id, 'update', changes)
 }
 

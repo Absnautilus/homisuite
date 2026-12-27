@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
-import { CalendarClock, Coffee, Globe, Mail, MapPin, Phone, Wifi, Wine } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { BellOff, CalendarClock, Coffee, Globe, Mail, MapPin, Phone, Wifi, Wine } from 'lucide-react'
 import { SectionCard } from '@/components/section-card'
+import { cn } from '@/lib/cn'
 import { useLocale } from '@/lib/i18n/locale-context'
-import type { StayInfo } from '@/lib/guest-api'
+import { setRoomDoNotDisturb, type StayInfo } from '@/lib/guest-api'
 
 // lucide-react ships no brand/logo icons (dropped to keep the set neutral),
 // so WhatsApp's own glyph is drawn here instead of substituting a generic
@@ -103,6 +104,61 @@ export function BrandedInfoBand({ stay }: { stay: StayInfo }) {
         )}
       </div>
     </div>
+  )
+}
+
+// Only thing a guest can flip on their own room's today's housekeeping
+// task -- see guest_set_do_not_disturb() and the "Solo interruttore DND"
+// scope decided for this: no live cleaning status here, just the toggle.
+export function DndToggleCard({ token, stay, onChanged }: { token: string; stay: Pick<StayInfo, 'do_not_disturb'>; onChanged: (next: boolean) => void }) {
+  const { t } = useLocale()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const active = stay.do_not_disturb
+
+  async function toggle() {
+    const next = !active
+    setBusy(true)
+    setError(null)
+    try {
+      await setRoomDoNotDisturb(token, next)
+      onChanged(next)
+    } catch {
+      setError(t('dnd.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SectionCard title={t('dnd.title')}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-start gap-2 text-sm text-muted">
+          <BellOff size={16} className={cn('mt-0.5 shrink-0', active && 'text-accent')} />
+          <span>{active ? t('dnd.activeHint') : t('dnd.inactiveHint')}</span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={active}
+          aria-label={t('dnd.title')}
+          disabled={busy}
+          onClick={() => void toggle()}
+          className={cn(
+            'relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-60',
+            active ? 'border-transparent bg-accent' : 'border-line bg-surface-2',
+          )}
+        >
+          <span
+            className={cn(
+              'absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform',
+              active ? 'translate-x-[22px]' : 'translate-x-0.5',
+            )}
+          />
+        </button>
+      </div>
+      {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
+    </SectionCard>
   )
 }
 

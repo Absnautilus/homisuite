@@ -408,12 +408,29 @@ export interface StayInfo {
   // fallback.
   hotel_brand_color: string | null
   hotel_website: string | null
+  // Today's housekeeping_room_tasks.do_not_disturb for this room (false if
+  // no task row exists yet) -- see setRoomDoNotDisturb below, the one
+  // thing a guest can flip themselves on that row.
+  do_not_disturb: boolean
 }
 
 export async function getStayInfo(token: string): Promise<StayInfo | null> {
-  const { data, error } = await supabase.rpc('guest_stay_info', { p_token: token })
+  const p_task_date = new Date().toISOString().slice(0, 10)
+  const { data, error } = await supabase.rpc('guest_stay_info', { p_token: token, p_task_date })
   if (error) throw error
   return data?.[0] ?? null
+}
+
+// Flips "Non disturbare" for the guest's own room, today -- writes
+// straight into the same housekeeping_room_tasks row Pulizia camera
+// (apps/web) reads, via guest_set_do_not_disturb (upserts a placeholder
+// task if the manager hasn't generated today's board yet). Nothing else
+// on that row is guest-editable; see the RPC's own guard-trigger carve-out.
+export async function setRoomDoNotDisturb(token: string, enabled: boolean): Promise<boolean> {
+  const p_task_date = new Date().toISOString().slice(0, 10)
+  const { data, error } = await supabase.rpc('guest_set_do_not_disturb', { p_token: token, p_task_date, p_enabled: enabled })
+  if (error) throw error
+  return data as boolean
 }
 
 // Same "<bucket>/<path>?v=<logoUpdatedAt>" URL apps/web's own Settings page
