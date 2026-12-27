@@ -101,8 +101,13 @@
     --accent-text: #d398f2;
     --accent-light: #e9c3fb;
     --decorative-blue: #7291f3;
-    --amber-bg: #2d2b0e;
-    --amber-ink: #feb06b;
+    /* Warmed and de-greened from #2d2b0e -- that background's green channel
+       sat almost level with red (45 vs 43), reading as a muddy dark olive
+       next to the clean blue/green/purple dark pairs (sky/green/accent)
+       the room-status icons sit beside. This keeps the same dark warm
+       family but pushes it toward brown-orange instead of olive. */
+    --amber-bg: #3d2910;
+    --amber-ink: #ffb86b;
     --red-bg: #560e0e;
     --red-ink: #ecb3b3;
     --green-bg: #212d26;
@@ -135,8 +140,8 @@
   --accent-text: #d398f2;
   --accent-light: #e9c3fb;
   --decorative-blue: #7291f3;
-  --amber-bg: #2d2b0e;
-  --amber-ink: #feb06b;
+  --amber-bg: #3d2910;
+  --amber-ink: #ffb86b;
   --red-bg: #560e0e;
   --red-ink: #ecb3b3;
   --green-bg: #212d26;
