@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bell, ChevronRight, LifeBuoy, Package, Wrench } from 'lucide-react'
+import { Bell, Check, ChevronRight, LifeBuoy, MessageSquare, Package, Wrench } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
@@ -10,14 +10,18 @@ import {
   listTodayRoomTasks,
   listTodayStayBadges,
   sendRestockRequest,
+  subscribeToDepartmentMessages,
   subscribeToHelpRequests,
   subscribeToInventoryItems,
   subscribeToMaintenanceTickets,
   subscribeToRestockRequests,
+  subscribeToRoomReadyAlerts,
   subscribeToRoomTasks,
+  type DepartmentMessagePayload,
   type HelpRequestPayload,
   type LowStockItem,
   type RestockRequestPayload,
+  type RoomReadyPayload,
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
 import { playAlertSound } from '@/lib/beep'
@@ -27,7 +31,9 @@ import { StayBadge } from '@/components/stay-badge'
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/language-toggle'
 import { TextSizeToggle } from '@/components/text-size-toggle'
-import type { MaintenanceTicket, RoomTask } from '@/lib/types'
+import type { HousekeepingDepartment, MaintenanceTicket, RoomTask } from '@/lib/types'
+
+const ALL_DEPARTMENTS: HousekeepingDepartment[] = ['housekeeping', 'reception', 'maintenance']
 
 function todayIso(): string {
   const now = new Date()
@@ -96,6 +102,8 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
   const [restockAlert, setRestockAlert] = useState<RestockRequestPayload | null>(null)
   const [restockSentIds, setRestockSentIds] = useState<Set<string>>(new Set())
   const [roomZones, setRoomZones] = useState<Map<string, string>>(new Map())
+  const [roomReadyAlert, setRoomReadyAlert] = useState<RoomReadyPayload | null>(null)
+  const [deptMessageAlert, setDeptMessageAlert] = useState<DepartmentMessagePayload | null>(null)
 
   const showRooms = staff?.profile.department === 'housekeeping' || staff?.profile.role === 'admin'
   const showTickets = staff?.profile.department === 'maintenance' || staff?.profile.role === 'admin'
@@ -218,6 +226,48 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
     return () => window.clearTimeout(timer)
   }, [helpAlert])
 
+  // housekeeping-ops UX proposal, phase 5, "Camera pronta": unlike help/
+  // restock above (anyone listening), this is targeted -- only reception
+  // needs it, an admin included since they oversee every department.
+  useEffect(() => {
+    if (!staff) return
+    if (staff.profile.department !== 'reception' && staff.profile.role !== 'admin') return
+    const unsubscribe = subscribeToRoomReadyAlerts(supabase, staff.property.id, (payload) => {
+      playAlertSound()
+      setRoomReadyAlert(payload)
+    })
+    return unsubscribe
+  }, [staff])
+
+  useEffect(() => {
+    if (!roomReadyAlert) return
+    const timer = window.setTimeout(() => setRoomReadyAlert(null), 15000)
+    return () => window.clearTimeout(timer)
+  }, [roomReadyAlert])
+
+  // housekeeping-ops UX proposal, phase 5, "Frasi pronte tra reparti": each
+  // department has its own topic (room-detail-screen.tsx's sendDepartmentMessage
+  // picks the ADDRESSEE's), so listening for messages addressed to THIS
+  // staff member means subscribing to their own department's topic -- all
+  // three for an admin, who oversees every department.
+  useEffect(() => {
+    if (!staff) return
+    const departments = staff.profile.role === 'admin' ? ALL_DEPARTMENTS : staff.profile.department ? [staff.profile.department] : []
+    const unsubscribes = departments.map((department) =>
+      subscribeToDepartmentMessages(supabase, staff.property.id, department, (payload) => {
+        playAlertSound()
+        setDeptMessageAlert(payload)
+      }),
+    )
+    return () => { for (const unsubscribe of unsubscribes) unsubscribe() }
+  }, [staff])
+
+  useEffect(() => {
+    if (!deptMessageAlert) return
+    const timer = window.setTimeout(() => setDeptMessageAlert(null), 15000)
+    return () => window.clearTimeout(timer)
+  }, [deptMessageAlert])
+
   if (!staff) return null
   const pendingCount = rooms.filter((r) => r.status !== 'inspected').length
   const roomGroups = roomZones.size > 0 ? groupRoomsByZone(rooms, roomZones) : groupRoomsByFloor(rooms)
@@ -263,6 +313,32 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
           <Package size={20} className="shrink-0 text-accent" />
           <p className="text-sm font-semibold leading-tight text-accent">
             {t('home.restockAlert', { item: restockAlert.itemName, name: restockAlert.staffName })}
+          </p>
+        </button>
+      ) : null}
+
+      {roomReadyAlert ? (
+        <button
+          type="button"
+          onClick={() => setRoomReadyAlert(null)}
+          className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-accent-soft px-5 py-4 text-left"
+        >
+          <Check size={20} className="shrink-0 text-accent" />
+          <p className="text-sm font-semibold leading-tight text-accent">
+            {t('home.roomReadyAlert', { room: roomReadyAlert.roomNumber })}
+          </p>
+        </button>
+      ) : null}
+
+      {deptMessageAlert ? (
+        <button
+          type="button"
+          onClick={() => setDeptMessageAlert(null)}
+          className="mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-accent-soft px-5 py-4 text-left"
+        >
+          <MessageSquare size={20} className="shrink-0 text-accent" />
+          <p className="text-sm font-semibold leading-tight text-accent">
+            {t(deptMessageAlert.phrase === 'running_late' ? 'home.deptMessageRunningLateAlert' : 'home.deptMessageGuestAssistanceAlert', { room: deptMessageAlert.roomNumber, name: deptMessageAlert.staffName })}
           </p>
         </button>
       ) : null}

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, GuestRequest, MaintenanceTicket, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, GuestRequest, HousekeepingDepartment, MaintenanceTicket, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
 
 const OPERATOR_EMAIL_DOMAIN = 'staff.local'
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
@@ -252,6 +252,70 @@ export function subscribeToRestockRequests(client: SupabaseClient, propertyId: s
 
 export function sendRestockRequest(client: SupabaseClient, propertyId: string, payload: RestockRequestPayload): Promise<void> {
   return sendBroadcast(client, restockRequestTopic(propertyId), 'restock', payload)
+}
+
+// housekeeping-ops UX proposal, phase 5, "Camera pronta" -- same ephemeral
+// broadcast idiom as the two above, but targeted at reception only (not a
+// property-wide alert like "Serve aiuto"/"Serve rifornimento"): reception
+// today has no visibility into Room Request at all without opening that
+// module, which is exactly the gap this closes. Sent once a room reaches
+// 'cleaned' (room-detail-screen.tsx's own transition, the staff-driven
+// completion event); an inspector's later 'inspected' confirmation in
+// apps/web is a separate, slower-paced manager flow and not wired to this.
+export interface RoomReadyPayload {
+  roomNumber: string
+}
+
+function roomReadyTopic(propertyId: string): string {
+  return `staff-room-ready-${propertyId}`
+}
+
+export function subscribeToRoomReadyAlerts(client: SupabaseClient, propertyId: string, onReady: (payload: RoomReadyPayload) => void): () => void {
+  const channel = client
+    .channel(roomReadyTopic(propertyId))
+    .on('broadcast', { event: 'room_ready' }, ({ payload }) => onReady(payload as RoomReadyPayload))
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export function sendRoomReadyAlert(client: SupabaseClient, propertyId: string, payload: RoomReadyPayload): Promise<void> {
+  return sendBroadcast(client, roomReadyTopic(propertyId), 'room_ready', payload)
+}
+
+// housekeeping-ops UX proposal, phase 5, "Frasi pronte tra reparti": not
+// free text (the low-digital-literacy principle rules that out), a small,
+// fixed set of canned phrases, tap to send to one other department. Each
+// department has its own topic rather than one shared property-wide one
+// (unlike help/restock/room-ready above, which are meant for whoever's
+// listening) -- this one is explicitly a targeted, cross-department
+// message, so only the addressed department (and an admin, who listens on
+// all three) should see it.
+export type DepartmentMessagePhrase = 'running_late' | 'guest_needs_assistance'
+
+export interface DepartmentMessagePayload {
+  phrase: DepartmentMessagePhrase
+  roomNumber: string
+  staffName: string
+}
+
+function departmentMessageTopic(propertyId: string, department: HousekeepingDepartment): string {
+  return `staff-dept-message-${propertyId}-${department}`
+}
+
+export function subscribeToDepartmentMessages(client: SupabaseClient, propertyId: string, department: HousekeepingDepartment, onMessage: (payload: DepartmentMessagePayload) => void): () => void {
+  const channel = client
+    .channel(departmentMessageTopic(propertyId, department))
+    .on('broadcast', { event: 'dept_message' }, ({ payload }) => onMessage(payload as DepartmentMessagePayload))
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export function sendDepartmentMessage(client: SupabaseClient, propertyId: string, targetDepartment: HousekeepingDepartment, payload: DepartmentMessagePayload): Promise<void> {
+  return sendBroadcast(client, departmentMessageTopic(propertyId, targetDepartment), 'dept_message', payload)
 }
 
 // "Presa in carico": claims the room for this staff member and moves it to

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Check, LifeBuoy } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, LifeBuoy, MessageSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
@@ -10,9 +10,12 @@ import {
   listChecklistItemsForTemplate,
   listTodayStayBadges,
   reportMaintenanceIssue,
+  sendDepartmentMessage,
   sendHelpRequest,
+  sendRoomReadyAlert,
   toggleRoomTaskChecklistItem,
   updateRoomTaskNote,
+  type DepartmentMessagePhrase,
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
 import { roomStatusTone } from '@/lib/status-colors'
@@ -21,9 +24,10 @@ import { StayBadge } from '@/components/stay-badge'
 import { AttachmentsSection } from '@/components/attachments-section'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/field'
-import type { ChecklistItem, RoomTask, RoomTaskStatus } from '@/lib/types'
+import type { ChecklistItem, HousekeepingDepartment, RoomTask, RoomTaskStatus } from '@/lib/types'
 
 const STATUS_ORDER: RoomTaskStatus[] = ['to_clean', 'in_progress', 'cleaned', 'inspected']
+const ALL_DEPARTMENTS: HousekeepingDepartment[] = ['housekeeping', 'reception', 'maintenance']
 
 export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; onBack: () => void }) {
   const { staff } = useAuth()
@@ -43,6 +47,14 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
     | { phase: 'error' }
   const [reportState, setReportState] = useState<ReportState>({ phase: 'idle' })
   const [reportText, setReportText] = useState('')
+  type DeptMessageState =
+    | { phase: 'idle' }
+    | { phase: 'picking_department' }
+    | { phase: 'picking_phrase'; department: HousekeepingDepartment }
+    | { phase: 'sending' }
+    | { phase: 'sent' }
+    | { phase: 'error' }
+  const [deptMsgState, setDeptMsgState] = useState<DeptMessageState>({ phase: 'idle' })
 
   async function load() {
     const row = await getRoomTask(supabase, roomTaskId)
@@ -83,17 +95,34 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   }))
 
   async function onStatusChange(next: string) {
-    if (!staff) return
+    if (!staff || !task) return
     setBusy(true)
     setError(null)
     try {
       if (next === 'in_progress') await claimRoomTask(supabase, roomTaskId, staff.profile.id)
-      else if (next === 'cleaned') await completeRoomTask(supabase, roomTaskId)
+      else if (next === 'cleaned') {
+        await completeRoomTask(supabase, roomTaskId)
+        // housekeeping-ops UX proposal, phase 5, "Camera pronta": best-effort,
+        // same posture as sendHelpRequest elsewhere -- a failed alert never
+        // blocks the room's own completion, which has already saved.
+        sendRoomReadyAlert(supabase, task.property_id, { roomNumber: task.room_number }).catch(() => {})
+      }
       await load()
     } catch {
       setError(t('room.statusUpdateError'))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function onSendDeptMessage(department: HousekeepingDepartment, phrase: DepartmentMessagePhrase) {
+    if (!staff || !task) return
+    setDeptMsgState({ phase: 'sending' })
+    try {
+      await sendDepartmentMessage(supabase, task.property_id, department, { phrase, roomNumber: task.room_number, staffName: staff.profile.name })
+      setDeptMsgState({ phase: 'sent' })
+    } catch {
+      setDeptMsgState({ phase: 'error' })
     }
   }
 
@@ -203,6 +232,49 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
             <AttachmentsSection propertyId={task.property_id} entityType="maintenance_ticket" entityId={reportState.ticketId} title={t('room.reportIssuePhotoTitle')} />
           </div>
         ) : null}
+      </div>
+
+      <div className="mt-4 px-5">
+        {deptMsgState.phase === 'idle' ? (
+          <button
+            type="button"
+            onClick={() => setDeptMsgState({ phase: 'picking_department' })}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong text-sm font-semibold text-muted"
+          >
+            <MessageSquare size={18} /> {t('room.deptMessageButton')}
+          </button>
+        ) : null}
+
+        {deptMsgState.phase === 'picking_department' ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-bold tracking-wide text-muted">{t('room.deptMessagePickDept')}</p>
+            {ALL_DEPARTMENTS.filter((d) => d !== staff.profile.department).map((d) => (
+              <Button key={d} variant="secondary" size="sm" onClick={() => setDeptMsgState({ phase: 'picking_phrase', department: d })}>
+                {t(`department.${d}` as const)}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+
+        {deptMsgState.phase === 'picking_phrase' ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-bold tracking-wide text-muted">{t('room.deptMessagePickPhrase', { department: t(`department.${deptMsgState.department}` as const) })}</p>
+            <Button variant="secondary" size="sm" onClick={() => void onSendDeptMessage(deptMsgState.department, 'running_late')}>
+              {t('room.deptMessageRunningLate', { room: task.room_number })}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void onSendDeptMessage(deptMsgState.department, 'guest_needs_assistance')}>
+              {t('room.deptMessageGuestAssistance', { room: task.room_number })}
+            </Button>
+          </div>
+        ) : null}
+
+        {deptMsgState.phase === 'sent' ? (
+          <p className="flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-3 text-sm font-semibold text-accent">
+            <MessageSquare size={16} className="shrink-0" /> {t('room.deptMessageSent')}
+          </p>
+        ) : null}
+
+        {deptMsgState.phase === 'error' ? <p className="text-xs font-semibold text-bad-ink">{t('room.deptMessageError')}</p> : null}
       </div>
 
       {items.length > 0 ? (
