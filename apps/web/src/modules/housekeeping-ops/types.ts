@@ -100,7 +100,8 @@ export const ROOM_TASK_PRIORITY_RANK: Record<RoomTaskPriority, number> = {
 // Manutenzione
 // ---------------------------------------------------------------------------
 export type MaintenanceTicketPriority = 'bassa' | 'media' | 'urgente'
-export type MaintenanceTicketStatus = 'segnalato' | 'in_corso' | 'risolto'
+export type MaintenanceTicketStatus = 'segnalato' | 'in_corso' | 'scalato' | 'risolto'
+export type MaintenanceTicketEscalationReason = 'azienda_esterna' | 'componentistica'
 
 export interface MaintenanceTicket {
   id: string
@@ -112,6 +113,7 @@ export interface MaintenanceTicket {
   status: MaintenanceTicketStatus
   assigned_staff_id: string | null
   origin_guest_request_id: string | null
+  escalation_reason: MaintenanceTicketEscalationReason | null
   note: string
   resolved_at: string | null
   created_at: string
@@ -143,7 +145,13 @@ export const MAINTENANCE_PRIORITY_RANK: Record<MaintenanceTicketPriority, number
 export const MAINTENANCE_STATUS_LABELS: Record<MaintenanceTicketStatus, string> = {
   segnalato: 'Segnalato',
   in_corso: 'In corso',
+  scalato: 'Scalato',
   risolto: 'Risolto',
+}
+
+export const MAINTENANCE_ESCALATION_REASON_LABELS: Record<MaintenanceTicketEscalationReason, string> = {
+  azienda_esterna: 'Serve un\u2019azienda esterna',
+  componentistica: 'Servono dei pezzi di ricambio',
 }
 
 // ---------------------------------------------------------------------------

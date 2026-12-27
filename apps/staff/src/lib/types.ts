@@ -38,7 +38,8 @@ export interface ChecklistItem {
 }
 
 export type MaintenanceTicketPriority = 'bassa' | 'media' | 'urgente'
-export type MaintenanceTicketStatus = 'segnalato' | 'in_corso' | 'risolto'
+export type MaintenanceTicketStatus = 'segnalato' | 'in_corso' | 'scalato' | 'risolto'
+export type MaintenanceTicketEscalationReason = 'azienda_esterna' | 'componentistica'
 
 export interface MaintenanceTicket {
   id: string
@@ -50,6 +51,7 @@ export interface MaintenanceTicket {
   status: MaintenanceTicketStatus
   assigned_staff_id: string | null
   origin_room_task_id: string | null
+  escalation_reason: MaintenanceTicketEscalationReason | null
   note: string
   resolved_at: string | null
   created_at: string

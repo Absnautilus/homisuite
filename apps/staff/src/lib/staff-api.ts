@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, GuestRequest, HousekeepingDepartment, MaintenanceTicket, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, GuestRequest, HousekeepingDepartment, MaintenanceTicket, MaintenanceTicketEscalationReason, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
 
 const OPERATOR_EMAIL_DOMAIN = 'staff.local'
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
@@ -269,7 +269,7 @@ export function sendRestockRequest(client: SupabaseClient, propertyId: string, p
 // notify-request-event already uses for guest_requests -- so it reaches
 // reception's phone/browser even with neither app's tab open.
 export type HousekeepingMessageKind = 'free' | 'canned' | 'system'
-export type HousekeepingMessagePhraseCode = 'room_ready' | 'running_late' | 'guest_needs_assistance'
+export type HousekeepingMessagePhraseCode = 'room_ready' | 'running_late' | 'guest_needs_assistance' | 'escalated_external_company' | 'escalated_parts_needed'
 
 export interface HousekeepingMessage {
   id: string
@@ -420,6 +420,49 @@ export async function setMaintenanceTicketStatus(client: SupabaseClient, ticket:
   await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, {
     status,
     resolved_at: status === 'risolto' ? new Date().toISOString() : null,
+  })
+}
+
+// "Scala la richiesta a un secondo livello": the maintenance operator can't
+// resolve the ticket alone -- an outside company has to come in, or parts
+// need ordering first. Sits alongside 'in_corso', not a terminal state: the
+// ticket still goes straight to 'risolto' once the blocker clears. Also
+// sends a housekeeping_messages row targeted at nobody in particular ('a
+// tutti') so any admin/manager (now reachable via the admin-inclusive
+// housekeeping_message_recipient_profiles branch) gets pushed, since they're
+// the ones who'd call the external company or place the parts order.
+const ESCALATION_PHRASE_CODE: Record<MaintenanceTicketEscalationReason, HousekeepingMessagePhraseCode> = {
+  azienda_esterna: 'escalated_external_company',
+  componentistica: 'escalated_parts_needed',
+}
+
+interface EscalateMaintenanceTicketSender {
+  propertyId: string
+  profileId: string
+  name: string
+  department: HousekeepingDepartment | null
+}
+
+export async function escalateMaintenanceTicket(client: SupabaseClient, ticket: MaintenanceTicket, reason: MaintenanceTicketEscalationReason, sender: EscalateMaintenanceTicketSender): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_maintenance_tickets', 'id', ticket.id, {
+    status: 'scalato',
+    escalation_reason: reason,
+    escalated_at: new Date().toISOString(),
+  })
+  const roomLabel = ticket.room_number ? `camera ${ticket.room_number}` : ticket.area ?? 'una zona comune'
+  const body = reason === 'azienda_esterna'
+    ? `Intervento scalato: serve un'azienda esterna per ${roomLabel} (${ticket.title}).`
+    : `Intervento scalato: servono dei pezzi di ricambio per ${roomLabel} (${ticket.title}).`
+  await sendHousekeepingMessage(client, {
+    propertyId: sender.propertyId,
+    senderProfileId: sender.profileId,
+    senderName: sender.name,
+    senderDepartment: sender.department,
+    targetDepartment: null,
+    roomNumber: ticket.room_number ?? undefined,
+    body,
+    phraseCode: ESCALATION_PHRASE_CODE[reason],
+    kind: 'system',
   })
 }
 

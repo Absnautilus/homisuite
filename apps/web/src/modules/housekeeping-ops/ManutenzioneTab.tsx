@@ -20,6 +20,7 @@ import {
   updateMaintenanceTicket,
 } from './api'
 import {
+  MAINTENANCE_ESCALATION_REASON_LABELS,
   MAINTENANCE_PRIORITY_LABELS,
   MAINTENANCE_PRIORITY_RANK,
   MAINTENANCE_STATUS_LABELS,
@@ -32,6 +33,16 @@ import {
 
 function isToday(iso: string): boolean {
   return iso.slice(0, 10) === new Date().toISOString().slice(0, 10)
+}
+
+// hk-pill only has CSS for the room-task status names -- reuse those for
+// the three ticket statuses they map to, plus a dedicated "escalated" look
+// (red, like a blocked/urgent state) for 'scalato'.
+function statusPillClass(status: MaintenanceTicketStatus): string {
+  if (status === 'segnalato') return 'to_clean'
+  if (status === 'in_corso') return 'in_progress'
+  if (status === 'scalato') return 'escalated'
+  return 'cleaned'
 }
 
 interface ManutenzioneTabProps {
@@ -163,6 +174,9 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                       <td>
                         {ticket.title}
                         {ticket.note ? <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--muted)' }}>{ticket.note}</div> : null}
+                        {ticket.escalation_reason ? (
+                          <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--red-ink)' }}>{MAINTENANCE_ESCALATION_REASON_LABELS[ticket.escalation_reason]}</div>
+                        ) : null}
                       </td>
                       <td><span className={`hk-pill priority-${ticket.priority}`}>{MAINTENANCE_PRIORITY_LABELS[ticket.priority]}</span></td>
                       <td>
@@ -172,13 +186,13 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                             name="status"
                             value={ticket.status}
                             disabled={disabled}
-                            triggerClassName={`dining-pill-select hk-pill status-${ticket.status === 'segnalato' ? 'to_clean' : ticket.status === 'in_corso' ? 'in_progress' : 'cleaned'}`}
+                            triggerClassName={`dining-pill-select hk-pill status-${statusPillClass(ticket.status)}`}
                             onChange={(value) => void withRowError(ticket.id, () => setMaintenanceTicketStatus(supabase, ticket, value as MaintenanceTicketStatus))}
                           >
                             {(Object.keys(MAINTENANCE_STATUS_LABELS) as MaintenanceTicketStatus[]).map((s) => <option key={s} value={s}>{MAINTENANCE_STATUS_LABELS[s]}</option>)}
                           </Select>
                         ) : (
-                          <span className={`hk-pill status-${ticket.status === 'segnalato' ? 'to_clean' : ticket.status === 'in_corso' ? 'in_progress' : 'cleaned'}`}>{MAINTENANCE_STATUS_LABELS[ticket.status]}</span>
+                          <span className={`hk-pill status-${statusPillClass(ticket.status)}`}>{MAINTENANCE_STATUS_LABELS[ticket.status]}</span>
                         )}
                       </td>
                       <td>

@@ -462,6 +462,7 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .hk-pill.status-in_progress { color: var(--accent-text); background: var(--accent-soft); }
 .hk-pill.status-cleaned { color: var(--green-ink); background: var(--green-bg); }
 .hk-pill.status-inspected { color: var(--slate-ink); background: var(--slate-bg); }
+.hk-pill.status-escalated { color: var(--red-ink); background: var(--red-bg); }
 .hk-pill.priority-alta, .hk-pill.priority-urgente { color: var(--red-ink); background: var(--red-bg); }
 .hk-pill.priority-media { color: var(--amber-ink); background: var(--amber-bg); }
 .hk-pill.priority-bassa { color: var(--slate-ink); background: var(--slate-bg); }

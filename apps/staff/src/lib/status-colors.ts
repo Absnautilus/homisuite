@@ -19,6 +19,7 @@ const ROOM_STATUS_TONE: Record<RoomTaskStatus, Tone> = {
 const TICKET_STATUS_TONE: Record<MaintenanceTicketStatus, Tone> = {
   segnalato: 'bad',
   in_corso: 'wait',
+  scalato: 'bad',
   risolto: 'ok',
 }
 
