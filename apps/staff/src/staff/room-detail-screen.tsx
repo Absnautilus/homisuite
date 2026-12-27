@@ -18,14 +18,13 @@ import {
   type StayBadge as StayBadgeValue,
 } from '@/lib/staff-api'
 import { roomStatusTone } from '@/lib/status-colors'
-import { StatusControl, type StatusOption } from '@/components/status-control'
+import { StatusPill } from '@/components/status-pill'
 import { StayBadge } from '@/components/stay-badge'
 import { AttachmentsSection } from '@/components/attachments-section'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/field'
-import type { ChecklistItem, HousekeepingDepartment, RoomTask, RoomTaskStatus } from '@/lib/types'
+import type { ChecklistItem, HousekeepingDepartment, RoomTask } from '@/lib/types'
 
-const STATUS_ORDER: RoomTaskStatus[] = ['to_clean', 'in_progress', 'cleaned', 'inspected']
 const ALL_DEPARTMENTS: HousekeepingDepartment[] = ['housekeeping', 'reception', 'maintenance']
 
 export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; onBack: () => void }) {
@@ -77,24 +76,6 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   }, [roomTaskId])
 
   if (!task || !staff) return <div className="p-5 text-sm text-muted">{t('common.loading')}</div>
-
-  // "inspected" is never tappable from this app: staff_profiles accounts
-  // with role 'admin' (the only ones allowed to inspect a room, per
-  // inspectRoomTask's own caller contract) can't log in here at all --
-  // create-staff-account only ever issues the username+PIN flow this app
-  // uses to 'operatore' accounts. A supervisor confirms "pronta" from the
-  // admin dashboard (apps/web), which already has that control.
-  const options: StatusOption[] = STATUS_ORDER.map((status) => ({
-    key: status,
-    label: t(`status.${status}` as const),
-    tone: roomStatusTone(status),
-    disabled:
-      status === task.status ||
-      status === 'to_clean' ||
-      status === 'inspected' ||
-      (status === 'in_progress' && task.status !== 'to_clean') ||
-      (status === 'cleaned' && task.status !== 'in_progress'),
-  }))
 
   async function onStatusChange(next: string) {
     if (!staff || !task) return
@@ -206,7 +187,17 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
       {error ? <p className="mx-5 mt-3 text-sm font-semibold text-bad-ink">{error}</p> : null}
 
       <div className="mt-4 px-5">
-        <StatusControl options={options} value={task.status} onChange={(v) => void onStatusChange(v)} busy={busy} />
+        <StatusPill label={t(`status.${task.status}` as const)} tone={roomStatusTone(task.status)} />
+        {task.status === 'to_clean' ? (
+          <Button size="lg" className="mt-3 w-full" disabled={busy} onClick={() => void onStatusChange('in_progress')}>
+            {t('room.claimButton')}
+          </Button>
+        ) : null}
+        {task.status === 'in_progress' ? (
+          <Button size="lg" className="mt-3 w-full" disabled={busy} onClick={() => void onStatusChange('cleaned')}>
+            {t('room.markCleaned')}
+          </Button>
+        ) : null}
         {task.status === 'cleaned' || task.status === 'inspected' ? <p className="mt-2 text-xs text-muted">{t('room.supervisorHint')}</p> : null}
       </div>
 
