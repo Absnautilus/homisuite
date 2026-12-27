@@ -522,6 +522,10 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .hk-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 700; padding: 6px 11px; border-radius: 999px; cursor: pointer; }
 .hk-chip.active { background: var(--accent-soft); border-color: var(--accent-soft-line); color: var(--accent-text); }
 .hk-filter-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 2px; }
+/* The separator reads as a floating stray line once the chip groups wrap
+   onto their own rows (narrow viewports) -- it only means something
+   between groups sitting on the same line. */
+@media (max-width: 640px) { .hk-filter-sep { display: none; } }
 .hk-result-count { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
 .hk-stay-tag { font-size: 10.5px; font-weight: 650; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }

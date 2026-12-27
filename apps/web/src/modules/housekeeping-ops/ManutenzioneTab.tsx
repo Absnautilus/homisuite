@@ -184,7 +184,7 @@ export function ManutenzioneTab({ propertyId, canManage }: ManutenzioneTabProps)
                   return (
                     <tr key={ticket.id}>
                       <td>{ticket.room_number ?? ticket.area}</td>
-                      <td>
+                      <td style={{ whiteSpace: 'normal', maxWidth: 320 }}>
                         {ticket.title}
                         {ticket.note ? <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--muted)' }}>{ticket.note}</div> : null}
                         {ticket.escalation_reason ? (
