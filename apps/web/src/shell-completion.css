@@ -464,6 +464,12 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .hk-pill.status-cleaned { color: var(--green-ink); background: var(--green-bg); }
 .hk-pill.status-inspected { color: var(--slate-ink); background: var(--slate-bg); }
 .hk-pill.status-escalated { color: var(--red-ink); background: var(--red-bg); }
+/* Room task "Pulita"/"Ispezionata" only -- dedicated classes, not the plain
+   status-cleaned/status-inspected above, which OrdiniFornitoriTab.tsx and
+   ManutenzioneTab.tsx also reuse as generic green/grey (stock OK, supplier
+   active, ticket risolto): recoloring those would repaint unrelated badges. */
+.hk-pill.status-room-cleaned { color: var(--sky-ink); background: var(--sky-bg); }
+.hk-pill.status-room-inspected { color: var(--green-ink); background: var(--green-bg); }
 .hk-pill.priority-alta, .hk-pill.priority-urgente { color: var(--red-ink); background: var(--red-bg); }
 .hk-pill.priority-media { color: var(--amber-ink); background: var(--amber-bg); }
 .hk-pill.priority-bassa { color: var(--slate-ink); background: var(--slate-bg); }

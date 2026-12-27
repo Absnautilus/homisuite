@@ -1,14 +1,16 @@
-import { ArrowUpCircle, BadgeCheck, CheckCircle2, Clock, PlayCircle, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, BadgeCheck, Bed, BroomSparkles, CheckCircle2, Clock, PlayCircle, Sparkles, type LucideIcon } from 'lucide-react'
 import type { MaintenanceTicketStatus, RoomTaskStatus } from './types'
 
-// Same icon language as apps/staff/src/lib/status-colors.ts (clock = not
-// started, filled play = in progress, checkmark = done), kept in its own
+// Room task pill: literal pictograms (lucide-react v1 added BroomSparkles,
+// matching the hospitality reference image the user asked for; Bed and
+// Sparkles are its existing general icons used as literally as Lucide
+// gets for "room not yet serviced" and "sparkling clean"). Kept in its own
 // module since this app has no shared status-colors file -- both
 // PuliziaCameraOggiTab and ManutenzioneTab's hk-pill status badges use it.
 export const ROOM_TASK_STATUS_ICON: Record<RoomTaskStatus, LucideIcon> = {
-  to_clean: Clock,
-  in_progress: PlayCircle,
-  cleaned: CheckCircle2,
+  to_clean: Bed,
+  in_progress: BroomSparkles,
+  cleaned: Sparkles,
   inspected: BadgeCheck,
 }
 

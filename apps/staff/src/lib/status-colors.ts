@@ -1,4 +1,4 @@
-import { ArrowUpCircle, BadgeCheck, CheckCircle2, Clock, PlayCircle, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, BadgeCheck, Bed, BroomSparkles, CheckCircle2, Clock, PlayCircle, Sparkles, type LucideIcon } from 'lucide-react'
 import type { MaintenanceTicketStatus, RequestStatus, RoomTaskStatus } from '@/lib/types'
 
 // Deliberately NOT the same mapping apps/web's hk-pill uses for this exact
@@ -8,11 +8,14 @@ import type { MaintenanceTicketStatus, RequestStatus, RoomTaskStatus } from '@/l
 // the admin dashboard's more muted convention. Same underlying design-
 // standard-v2 tokens either way (staff-theme.css), just assigned to stages
 // in the order the mockup settled on, with the user's explicit sign-off.
-type Tone = 'bad' | 'wait' | 'prog' | 'ok'
+// in_progress moved from 'wait' (amber) to 'accent' (the app's own purple,
+// already the color of the "Prendi in carico"/"Segna come pulita" action
+// buttons that drive this same transition) per that sign-off.
+export type Tone = 'bad' | 'wait' | 'prog' | 'ok' | 'accent'
 
 const ROOM_STATUS_TONE: Record<RoomTaskStatus, Tone> = {
   to_clean: 'bad',
-  in_progress: 'wait',
+  in_progress: 'accent',
   cleaned: 'prog',
   inspected: 'ok',
 }
@@ -41,16 +44,18 @@ export function ticketStatusTone(status: MaintenanceTicketStatus): Tone {
   return TICKET_STATUS_TONE[status]
 }
 
-// One icon language across both status pills: a clock for "not started
-// yet", a filled play for "someone's on it", a checkmark for "done". Room
-// tasks add a badge-check for the supervisor-only "inspected" step;
-// tickets add an up-arrow for "escalated" (same icon as the escalate
-// button itself), which stays distinct even though its tone is 'bad' same
-// as 'segnalato' -- it's blocked, not simply unstarted.
+// Room task pill: literal pictograms (lucide-react v1 added BroomSparkles,
+// matching the hospitality reference image the user asked for; Bed and
+// Sparkles are its existing general icons used as literally as Lucide gets
+// for "room not yet serviced" and "sparkling clean"). Ticket pill keeps the
+// prior generic language (clock/play/check), plus an up-arrow for
+// "escalated" (same icon as the escalate button itself), which stays
+// distinct even though its tone is 'bad' same as 'segnalato' -- it's
+// blocked, not simply unstarted.
 const ROOM_STATUS_ICON: Record<RoomTaskStatus, LucideIcon> = {
-  to_clean: Clock,
-  in_progress: PlayCircle,
-  cleaned: CheckCircle2,
+  to_clean: Bed,
+  in_progress: BroomSparkles,
+  cleaned: Sparkles,
   inspected: BadgeCheck,
 }
 
@@ -82,6 +87,7 @@ const TONE_CLASSES: Record<Tone, { bg: string; ink: string; dot: string }> = {
   wait: { bg: 'bg-wait-bg', ink: 'text-wait-ink', dot: 'bg-wait-ink' },
   prog: { bg: 'bg-prog-bg', ink: 'text-prog-ink', dot: 'bg-prog-ink' },
   ok: { bg: 'bg-ok-bg', ink: 'text-ok-ink', dot: 'bg-ok-ink' },
+  accent: { bg: 'bg-accent-soft', ink: 'text-accent', dot: 'bg-accent' },
 }
 
 export function toneClasses(tone: Tone): { bg: string; ink: string; dot: string } {

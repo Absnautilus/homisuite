@@ -42,10 +42,20 @@ import {
 } from './types'
 import { ROOM_TASK_STATUS_ICON } from './statusIcons'
 
+// 'cleaned'/'inspected' get their own status-room-* classes -- the plain
+// status-cleaned/status-inspected are shared generic green/grey elsewhere
+// in this module (stock OK, supplier active, ticket risolto) and keep
+// those colors; only the room task pill reads sky-blue/green here.
+function roomStatusPillClass(status: RoomTask['status']): string {
+  if (status === 'cleaned') return 'room-cleaned'
+  if (status === 'inspected') return 'room-inspected'
+  return status
+}
+
 function RoomStatusPill({ status }: { status: RoomTask['status'] }) {
   const Icon = ROOM_TASK_STATUS_ICON[status]
   return (
-    <span className={`hk-pill has-icon status-${status}`}>
+    <span className={`hk-pill has-icon status-${roomStatusPillClass(status)}`}>
       <Icon size={12} /> {ROOM_TASK_STATUS_LABELS[status]}
     </span>
   )

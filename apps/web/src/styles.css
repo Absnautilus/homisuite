@@ -54,6 +54,8 @@
   --green-ink: #1e7a46;
   --slate-bg: #edeef6;
   --slate-ink: #6b6f8a;
+  --sky-bg: #dcefff;
+  --sky-ink: #1b7fc4;
 
   --r-sm: 8px;
   --r-md: 12px;
@@ -107,6 +109,8 @@
     --green-ink: #3ddb82;
     --slate-bg: #232844;
     --slate-ink: #bfc0cd;
+    --sky-bg: #16314a;
+    --sky-ink: #7fc8ff;
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
@@ -139,6 +143,8 @@
   --green-ink: #3ddb82;
   --slate-bg: #232844;
   --slate-ink: #bfc0cd;
+  --sky-bg: #16314a;
+  --sky-ink: #7fc8ff;
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);

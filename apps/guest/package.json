@@ -16,7 +16,7 @@
     "@sentry/react": "^11.27.0",
     "@supabase/supabase-js": "^2.112.3",
     "clsx": "^2.1.1",
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "tailwind-merge": "^3.6.0"

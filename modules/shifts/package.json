@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@homisuite/ui": "*",
-    "lucide-react": "^0.468.0"
+    "lucide-react": "^1.96.0"
   },
   "peerDependencies": {
     "react": ">=19.1.0 <20",
