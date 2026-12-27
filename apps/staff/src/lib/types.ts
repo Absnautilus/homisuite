@@ -35,6 +35,10 @@ export interface ChecklistItem {
   template_id: string
   label: string
   sort_order: number
+  // Stayover rooms only: due when the stay's current night (StayBadgeInfo.
+  // night, staff-api.ts) is a multiple of this. 1 = every day. A departure
+  // room shows every item regardless -- full clean.
+  recurrence_every_days: number
 }
 
 export type MaintenanceTicketPriority = 'bassa' | 'media' | 'urgente'

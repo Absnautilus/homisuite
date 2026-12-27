@@ -15,11 +15,11 @@ import {
   toggleRoomTaskChecklistItem,
   updateRoomTaskNote,
   type HousekeepingMessagePhraseCode,
-  type StayBadge as StayBadgeValue,
+  type StayBadgeInfo,
 } from '@/lib/staff-api'
 import { roomStatusIcon, roomStatusTone } from '@/lib/status-colors'
 import { StatusPill } from '@/components/status-pill'
-import { StayBadge } from '@/components/stay-badge'
+import { DndBadge, StayBadge } from '@/components/stay-badge'
 import { AttachmentsSection } from '@/components/attachments-section'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/field'
@@ -35,7 +35,7 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [stayBadge, setStayBadge] = useState<StayBadgeValue | null>(null)
+  const [stayBadge, setStayBadge] = useState<StayBadgeInfo | null>(null)
   const [helpState, setHelpState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   type ReportState =
     | { phase: 'idle' }
@@ -76,6 +76,16 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
   }, [roomTaskId])
 
   if (!task || !staff) return <div className="p-5 text-sm text-muted">{t('common.loading')}</div>
+
+  // A departure gets the full checklist regardless. A stayover only shows
+  // items due tonight (stay night % recurrence_every_days === 0) -- the
+  // rest simply aren't shown here (unlike apps/web's manager view, which
+  // shows every item with a due/not-due badge for oversight: this app's
+  // own accessibility-first design keeps the cameriera's list to exactly
+  // what she needs to do, nothing to read past).
+  const dueItems = stayBadge?.badge === 'staying' && stayBadge.night != null
+    ? items.filter((item) => stayBadge.night! % item.recurrence_every_days === 0)
+    : items
 
   async function onStatusChange(next: string) {
     if (!staff || !task) return
@@ -181,7 +191,8 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
           <ArrowLeft size={18} />
         </button>
         <h1 className="text-lg font-extrabold text-foreground">{task.room_number}</h1>
-        {stayBadge ? <StayBadge value={stayBadge} /> : null}
+        {stayBadge ? <StayBadge info={stayBadge} /> : null}
+        {task.do_not_disturb ? <DndBadge /> : null}
       </div>
 
       {error ? <p className="mx-5 mt-3 text-sm font-semibold text-bad-ink">{error}</p> : null}
@@ -315,11 +326,11 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
         {deptMsgState.phase === 'error' ? <p className="text-xs font-semibold text-bad-ink">{t('room.deptMessageError')}</p> : null}
       </div>
 
-      {items.length > 0 ? (
+      {dueItems.length > 0 ? (
         <div className="mt-6 px-5">
           <p className="mb-2 text-xs font-bold tracking-wide text-muted">{t('room.checklistTitle')}</p>
           <div className="flex flex-col gap-2">
-            {items.map((item) => {
+            {dueItems.map((item) => {
               const checked = task.checked_item_ids.includes(item.id)
               return (
                 <button

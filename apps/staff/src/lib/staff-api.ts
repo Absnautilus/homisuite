@@ -85,6 +85,26 @@ export async function listRoomZones(client: SupabaseClient, hotelId: string): Pr
 
 export type StayBadge = 'departure' | 'staying'
 
+// StayBadgeInfo.night = which night of the stay today is (1 = check-in
+// night), only set when badge === 'staying' -- the same classification
+// apps/web's guest_set_do_not_disturb() computes server-side for its own
+// stay_type/stay_night columns, computed here client-side instead from the
+// same check_in_at this RPC already returns, so the checklist (below) can
+// decide which recurring items are due today without a round trip through
+// housekeeping_room_tasks' own (possibly stale, set-once-at-creation)
+// stay_type/stay_night.
+export interface StayBadgeInfo {
+  badge: StayBadge
+  night: number | null
+}
+
+function nightsSinceCheckIn(checkInIso: string, referenceDay: Date): number {
+  const checkIn = new Date(checkInIso)
+  const checkInDay = new Date(checkIn.getFullYear(), checkIn.getMonth(), checkIn.getDate())
+  const diffDays = Math.round((referenceDay.getTime() - checkInDay.getTime()) / 86400000)
+  return Math.max(1, diffDays + 1)
+}
+
 // housekeeping_staff_today_stays() is a narrow, purpose-built RPC, not a
 // straight RLS bridge onto rooms/stays: those carry guest_last_name/
 // guest_pin and other guest-identity fields a cleaning/maintenance round
@@ -95,7 +115,7 @@ export type StayBadge = 'departure' | 'staying'
 // prefers 'departure': that's the one that actually changes today's
 // cleaning round, same reasoning apps/web's own "genera da oggi" shortcut
 // (listTodayCheckouts) has for surfacing checkouts first.
-export async function listTodayStayBadges(client: SupabaseClient, propertyId: string): Promise<Map<string, StayBadge>> {
+export async function listTodayStayBadges(client: SupabaseClient, propertyId: string): Promise<Map<string, StayBadgeInfo>> {
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const end = new Date(start)
@@ -108,12 +128,12 @@ export async function listTodayStayBadges(client: SupabaseClient, propertyId: st
   })
   if (error) throw error
 
-  const badges = new Map<string, StayBadge>()
+  const badges = new Map<string, StayBadgeInfo>()
   for (const row of (data ?? []) as { room_number: string; check_in_at: string; check_out_at: string }[]) {
     const checkOut = new Date(row.check_out_at)
     const isDeparture = checkOut >= start && checkOut < end
     if (isDeparture || !badges.has(row.room_number)) {
-      badges.set(row.room_number, isDeparture ? 'departure' : 'staying')
+      badges.set(row.room_number, { badge: isDeparture ? 'departure' : 'staying', night: isDeparture ? null : nightsSinceCheckIn(row.check_in_at, start) })
     }
   }
   return badges

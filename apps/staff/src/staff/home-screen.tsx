@@ -20,12 +20,12 @@ import {
   type HousekeepingMessage,
   type LowStockItem,
   type RestockRequestPayload,
-  type StayBadge as StayBadgeValue,
+  type StayBadgeInfo,
 } from '@/lib/staff-api'
 import { playAlertSound } from '@/lib/beep'
 import { roomStatusIcon, roomStatusTone, ticketStatusIcon, ticketStatusTone } from '@/lib/status-colors'
 import { StatusCircle, StatusPill } from '@/components/status-pill'
-import { StayBadge } from '@/components/stay-badge'
+import { DndBadge, StayBadge } from '@/components/stay-badge'
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/language-toggle'
 import { TextSizeToggle } from '@/components/text-size-toggle'
@@ -91,7 +91,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
   const { t } = useLocale()
   const [rooms, setRooms] = useState<RoomTask[]>([])
   const [tickets, setTickets] = useState<MaintenanceTicket[]>([])
-  const [stayBadges, setStayBadges] = useState<Map<string, StayBadgeValue>>(new Map())
+  const [stayBadges, setStayBadges] = useState<Map<string, StayBadgeInfo>>(new Map())
   const [error, setError] = useState<string | null>(null)
   const [helpAlert, setHelpAlert] = useState<HelpRequestPayload | null>(null)
   const [lowStockItems, setLowStockItems] = useState<LowStockItem[]>([])
@@ -365,7 +365,8 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                       <StatusPill label={t(`status.${room.status}` as const)} tone={roomStatusTone(room.status)} icon={roomStatusIcon(room.status)} />
                       {room.priority === 'alta' ? <StatusPill label={t('priority.alta')} tone="bad" /> : null}
-                      {stayBadges.has(room.room_number) ? <StayBadge value={stayBadges.get(room.room_number)!} /> : null}
+                      {stayBadges.has(room.room_number) ? <StayBadge info={stayBadges.get(room.room_number)!} /> : null}
+                      {room.do_not_disturb ? <DndBadge /> : null}
                     </div>
                     <ChevronRight size={18} className="shrink-0 text-muted" />
                   </button>
