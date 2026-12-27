@@ -288,6 +288,21 @@ button.job-role-chip:hover { border-color: var(--accent); }
   .primary-action, .secondary-action { width: 100%; }
   .job-role-grid { gap: 6px; }
   .account-popover { position: fixed; left: 14px; right: 14px; bottom: 16px; }
+  /* The bottom-sheet rule above assumes the trigger lives at the bottom of
+     the screen (sidebar-account/drawer-account) -- fine there, since
+     anchoring by `bottom` with no `top`/height cap lets the sheet grow
+     upward from the bottom edge. HousekeepingMessagesBell also opens from
+     the TOP mobile header, where that same growth-upward behavior pushes
+     the panel's top past the viewport (and the phone's status bar) with
+     no way to scroll it back into view. Higher specificity than the bare
+     .account-popover above, so it wins for this one trigger without
+     touching the drawer/sidebar case. */
+  .mobile-header .account-popover {
+    top: calc(58px + env(safe-area-inset-top, 0px) + 8px);
+    bottom: auto;
+    max-height: calc(100vh - 58px - env(safe-area-inset-top, 0px) - 24px);
+    overflow-y: auto;
+  }
   /* The mobile drawer sizing/position for the modal shell itself lives in
      @homisuite/ui's modal.css now; this is just the content-side follow-up.
      Restore the full 44px touch target the general .ui-modal-footer .btn
