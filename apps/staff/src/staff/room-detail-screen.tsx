@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Check, LifeBuoy, MessageSquare } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, LifeBuoy, MessageSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { useLocale } from '@/lib/i18n/locale-context'
@@ -189,13 +189,13 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
       <div className="mt-4 px-5">
         <StatusPill label={t(`status.${task.status}` as const)} tone={roomStatusTone(task.status)} />
         {task.status === 'to_clean' ? (
-          <Button size="lg" className="mt-3 w-full" disabled={busy} onClick={() => void onStatusChange('in_progress')}>
-            {t('room.claimButton')}
+          <Button size="lg" className="mt-3 w-full gap-2.5 text-lg" disabled={busy} onClick={() => void onStatusChange('in_progress')}>
+            <ClipboardCheck size={24} /> {t('room.claimButton')}
           </Button>
         ) : null}
         {task.status === 'in_progress' ? (
-          <Button size="lg" className="mt-3 w-full" disabled={busy} onClick={() => void onStatusChange('cleaned')}>
-            {t('room.markCleaned')}
+          <Button size="lg" className="mt-3 w-full gap-2.5 text-lg" disabled={busy} onClick={() => void onStatusChange('cleaned')}>
+            <Check size={24} strokeWidth={3} /> {t('room.markCleaned')}
           </Button>
         ) : null}
         {task.status === 'cleaned' || task.status === 'inspected' ? <p className="mt-2 text-xs text-muted">{t('room.supervisorHint')}</p> : null}
