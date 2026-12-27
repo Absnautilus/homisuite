@@ -21,7 +21,7 @@ import { isoToZonedLocal, zonedLocalToIso } from '../lib/zonedDateTime'
 // Keep this compatibility client local until schema types are regenerated.
 const hotelDb = supabase as unknown as SupabaseClient
 
-type Room = { id: string; room_number: string; active: boolean }
+type Room = { id: string; room_number: string; active: boolean; zone?: string | null }
 type ReservationStatus = 'upcoming' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show'
 type Reservation = {
   id: string
@@ -258,7 +258,7 @@ export function CoreRoomsPage() {
 
   const reload = useCallback(async () => {
     if (!hotelId) return
-    const result = await hotelDb.from('rooms').select('id,room_number,active')
+    const result = await hotelDb.from('rooms').select('id,room_number,active,zone')
       .eq('hotel_id', hotelId).order('room_number')
     if (result.error) throw result.error
     setRooms(result.data ?? [])
@@ -316,6 +316,21 @@ export function CoreRoomsPage() {
     } catch (cause) { setError(errorText(cause)) }
   }
 
+  // housekeeping-ops UX proposal, phase 4: purely informational -- no
+  // validation, no required format, blank clears it back to "no zone".
+  async function updateZone(room: Room, zone: string) {
+    const next = zone.trim() || null
+    if (next === room.zone) return
+    setError(null)
+    try {
+      const result = await hotelDb.from('rooms').update({ zone: next })
+        .eq('hotel_id', hotelId!).eq('id', room.id).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Aggiornamento non applicato.')
+      await reload()
+    } catch (cause) { setError(errorText(cause)) }
+  }
+
   async function toggleRoom(room: Room) {
     if (room.active) {
       const ok = await confirm({ title: `Disattivare la camera ${room.room_number}?`, confirmLabel: 'Disattiva' })
@@ -340,7 +355,7 @@ export function CoreRoomsPage() {
       {hotelId ? (
         <FullscreenableCard label="Camere">
           <div className="section-heading split">
-            <div><h2>Camere</h2><p>Inventario condiviso, indipendente dai moduli attivi.</p></div>
+            <div><h2>Camere</h2><p>Inventario condiviso, indipendente dai moduli attivi. La zona è facoltativa: se la compili, l'app staff raggruppa le camere di oggi per zona invece che per piano.</p></div>
           </div>
           {canManage ? (
             <form onSubmit={(e) => { void addRoom(e) }} className="dining-field-grid" style={{ padding: '0 20px 16px', alignItems: 'end' }}>
@@ -355,6 +370,16 @@ export function CoreRoomsPage() {
                 <span className="settings-row-main"><span className="settings-row-icon"><BedDouble size={17} /></span><span><strong>Camera {room.room_number}</strong><small>{room.active ? 'Attiva' : 'Disattivata'}</small></span></span>
                 {canManage ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <label className="form-field" style={{ margin: 0 }}>
+                      <input
+                        key={room.id + (room.zone ?? '')}
+                        defaultValue={room.zone ?? ''}
+                        placeholder="Zona"
+                        aria-label={`Zona della camera ${room.room_number}`}
+                        style={{ width: 110 }}
+                        onBlur={(e) => { void updateZone(room, e.target.value) }}
+                      />
+                    </label>
                     <Switch checked={room.active} onChange={() => { void toggleRoom(room) }} aria-label={`Attiva/disattiva camera ${room.room_number}`} />
                     <button className="row-action danger" type="button" onClick={() => { void deleteRoom(room) }} aria-label={`Elimina camera ${room.room_number}`} title="Elimina"><Trash2 size={15} /></button>
                   </span>

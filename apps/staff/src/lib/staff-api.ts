@@ -65,6 +65,23 @@ export async function listTodayRoomTasks(client: SupabaseClient, propertyId: str
   return data as RoomTask[]
 }
 
+// housekeeping-ops UX proposal, phase 4: an optional, purely informational
+// "zona" label a manager sets once per room (on the persistent Core rooms
+// registry, scoped by hotel_id like guest_requests -- NOT on
+// housekeeping_room_tasks' own per-day rows, which would mean re-typing it
+// every day). Read-only here; home-screen.tsx groups today's rooms by this
+// map when at least one room has a zone set, else keeps its existing
+// floor-key grouping unchanged.
+export async function listRoomZones(client: SupabaseClient, hotelId: string): Promise<Map<string, string>> {
+  const { data, error } = await client.from('rooms').select('room_number, zone').eq('hotel_id', hotelId)
+  if (error) throw error
+  const zones = new Map<string, string>()
+  for (const row of data as { room_number: string; zone: string | null }[]) {
+    if (row.zone && row.zone.trim()) zones.set(row.room_number, row.zone.trim())
+  }
+  return zones
+}
+
 export type StayBadge = 'departure' | 'staying'
 
 // housekeeping_staff_today_stays() is a narrow, purpose-built RPC, not a

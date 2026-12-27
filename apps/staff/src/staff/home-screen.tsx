@@ -6,6 +6,7 @@ import { useLocale } from '@/lib/i18n/locale-context'
 import {
   listLowStockItems,
   listOpenMaintenanceTickets,
+  listRoomZones,
   listTodayRoomTasks,
   listTodayStayBadges,
   sendRestockRequest,
@@ -45,7 +46,8 @@ function floorKeyFor(roomNumber: string): string {
 }
 
 interface RoomGroup {
-  floor: string
+  label: string
+  isZone: boolean
   rooms: RoomTask[]
 }
 
@@ -54,9 +56,31 @@ function groupRoomsByFloor(rooms: RoomTask[]): RoomGroup[] {
   for (const room of rooms) {
     const floor = floorKeyFor(room.room_number)
     const current = groups[groups.length - 1]
-    if (current && current.floor === floor) current.rooms.push(room)
-    else groups.push({ floor, rooms: [room] })
+    if (current && !current.isZone && current.label === floor) current.rooms.push(room)
+    else groups.push({ label: floor, isZone: false, rooms: [room] })
   }
+  return groups
+}
+
+// housekeeping-ops UX proposal, phase 4: used instead of groupRoomsByFloor
+// only once a property has set at least one room's zone (see
+// listRoomZones) -- a zone label has no relation to room_number order (a
+// "VIP" zone can span several floors), so this buckets by key across the
+// whole list rather than merging contiguous runs. Rooms with no zone set
+// land in one trailing "no zone" bucket instead of being scattered among
+// the real zones, so a property can adopt zones room by room.
+function groupRoomsByZone(rooms: RoomTask[], zones: Map<string, string>): RoomGroup[] {
+  const buckets = new Map<string, RoomTask[]>()
+  const order: string[] = []
+  const unassigned: RoomTask[] = []
+  for (const room of rooms) {
+    const zone = zones.get(room.room_number)
+    if (!zone) { unassigned.push(room); continue }
+    if (!buckets.has(zone)) { buckets.set(zone, []); order.push(zone) }
+    buckets.get(zone)!.push(room)
+  }
+  const groups = order.map((zone) => ({ label: zone, isZone: true, rooms: buckets.get(zone)! }))
+  if (unassigned.length > 0) groups.push({ label: '', isZone: true, rooms: unassigned })
   return groups
 }
 
@@ -71,6 +95,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
   const [lowStockItems, setLowStockItems] = useState<LowStockItem[]>([])
   const [restockAlert, setRestockAlert] = useState<RestockRequestPayload | null>(null)
   const [restockSentIds, setRestockSentIds] = useState<Set<string>>(new Set())
+  const [roomZones, setRoomZones] = useState<Map<string, string>>(new Map())
 
   const showRooms = staff?.profile.department === 'housekeeping' || staff?.profile.role === 'admin'
   const showTickets = staff?.profile.department === 'maintenance' || staff?.profile.role === 'admin'
@@ -134,6 +159,18 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
     }
   }, [staff, showRooms])
 
+  // housekeeping-ops UX proposal, phase 4: fetched once, not subscribed --
+  // a zone label is set rarely (by the manager, not during a shift), same
+  // one-shot best-effort posture as the stay badges above.
+  useEffect(() => {
+    if (!staff || !showRooms) return
+    let active = true
+    listRoomZones(supabase, staff.profile.hotel_id)
+      .then((zones) => { if (active) setRoomZones(zones) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [staff, showRooms])
+
   useEffect(() => {
     if (!staff || !showRooms) return
     const unsubscribe = subscribeToRestockRequests(supabase, staff.property.id, (payload) => {
@@ -183,7 +220,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
 
   if (!staff) return null
   const pendingCount = rooms.filter((r) => r.status !== 'inspected').length
-  const roomGroups = groupRoomsByFloor(rooms)
+  const roomGroups = roomZones.size > 0 ? groupRoomsByZone(rooms, roomZones) : groupRoomsByFloor(rooms)
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -243,8 +280,12 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
           <div className="flex flex-col gap-4 px-5">
             {rooms.length === 0 ? <p className="text-sm text-muted">{t('home.noRooms')}</p> : null}
             {roomGroups.map((group) => (
-              <div key={group.floor} className="flex flex-col gap-2">
-                {roomGroups.length > 1 ? <p className="text-xs font-bold tracking-wide text-muted">{t('home.floorLabel', { floor: group.floor })}</p> : null}
+              <div key={`${group.isZone ? 'zone' : 'floor'}-${group.label}`} className="flex flex-col gap-2">
+                {roomGroups.length > 1 ? (
+                  <p className="text-xs font-bold tracking-wide text-muted">
+                    {group.isZone ? (group.label ? t('home.zoneLabel', { zone: group.label }) : t('home.noZoneLabel')) : t('home.floorLabel', { floor: group.label })}
+                  </p>
+                ) : null}
                 {group.rooms.map((room) => (
                   <button
                     key={room.id}
