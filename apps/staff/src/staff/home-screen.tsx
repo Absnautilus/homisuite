@@ -71,6 +71,28 @@ function groupRoomsByFloor(rooms: RoomTask[]): RoomGroup[] {
 // whole list rather than merging contiguous runs. Rooms with no zone set
 // land in one trailing "no zone" bucket instead of being scattered among
 // the real zones, so a property can adopt zones room by room.
+function RoomCard({
+  room, onOpen, stayBadge, t,
+}: {
+  room: RoomTask
+  onOpen: () => void
+  stayBadge: StayBadgeInfo | undefined
+  t: ReturnType<typeof useLocale>['t']
+}) {
+  return (
+    <button type="button" onClick={onOpen} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left">
+      <StatusCircle label={room.room_number} tone={roomStatusTone(room.status)} />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <StatusPill label={t(`status.${room.status}` as const)} tone={roomStatusTone(room.status)} icon={roomStatusIcon(room.status)} />
+        {room.priority === 'alta' ? <StatusPill label={t('priority.alta')} tone="bad" /> : null}
+        {stayBadge ? <StayBadge info={stayBadge} /> : null}
+        {room.do_not_disturb ? <DndBadge /> : null}
+      </div>
+      <ChevronRight size={18} className="shrink-0 text-muted" />
+    </button>
+  )
+}
+
 function groupRoomsByZone(rooms: RoomTask[], zones: Map<string, string>): RoomGroup[] {
   const buckets = new Map<string, RoomTask[]>()
   const order: string[] = []
@@ -258,7 +280,13 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
 
   if (!staff) return null
   const pendingCount = rooms.filter((r) => r.status !== 'inspected').length
-  const roomGroups = roomZones.size > 0 ? groupRoomsByZone(rooms, roomZones) : groupRoomsByFloor(rooms)
+  // Rooms a manager assigned specifically to this cameriera/facchino --
+  // surfaced as their own section up top (feedback: "non è chiaro se mi
+  // viene assegnata una camera"), excluded from the floor/zone groups below
+  // so a room never appears twice on the same screen.
+  const myRooms = rooms.filter((r) => r.assigned_staff_id === staff.profile.id)
+  const otherRooms = rooms.filter((r) => r.assigned_staff_id !== staff.profile.id)
+  const roomGroups = roomZones.size > 0 ? groupRoomsByZone(otherRooms, roomZones) : groupRoomsByFloor(otherRooms)
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -344,9 +372,21 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
             </p>
           </div>
 
+          {myRooms.length > 0 ? (
+            <>
+              <p className="mb-2 mt-5 px-5 text-xs font-bold tracking-wide text-accent">{t('home.assignedToMe', { count: myRooms.length })}</p>
+              <div className="flex flex-col gap-2 px-5">
+                {myRooms.map((room) => (
+                  <RoomCard key={room.id} room={room} onOpen={() => onOpenRoom(room.id)} stayBadge={stayBadges.get(room.room_number)} t={t} />
+                ))}
+              </div>
+            </>
+          ) : null}
+
           <p className="mb-2 mt-5 px-5 text-xs font-bold tracking-wide text-muted">{t('home.roomsToday')}</p>
           <div className="flex flex-col gap-4 px-5">
             {rooms.length === 0 ? <p className="text-sm text-muted">{t('home.noRooms')}</p> : null}
+            {otherRooms.length === 0 && myRooms.length > 0 ? <p className="text-sm text-muted">{t('home.allOtherRoomsAssigned')}</p> : null}
             {roomGroups.map((group) => (
               <div key={`${group.isZone ? 'zone' : 'floor'}-${group.label}`} className="flex flex-col gap-2">
                 {roomGroups.length > 1 ? (
@@ -355,21 +395,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
                   </p>
                 ) : null}
                 {group.rooms.map((room) => (
-                  <button
-                    key={room.id}
-                    type="button"
-                    onClick={() => onOpenRoom(room.id)}
-                    className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left"
-                  >
-                    <StatusCircle label={room.room_number} tone={roomStatusTone(room.status)} />
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                      <StatusPill label={t(`status.${room.status}` as const)} tone={roomStatusTone(room.status)} icon={roomStatusIcon(room.status)} />
-                      {room.priority === 'alta' ? <StatusPill label={t('priority.alta')} tone="bad" /> : null}
-                      {stayBadges.has(room.room_number) ? <StayBadge info={stayBadges.get(room.room_number)!} /> : null}
-                      {room.do_not_disturb ? <DndBadge /> : null}
-                    </div>
-                    <ChevronRight size={18} className="shrink-0 text-muted" />
-                  </button>
+                  <RoomCard key={room.id} room={room} onOpen={() => onOpenRoom(room.id)} stayBadge={stayBadges.get(room.room_number)} t={t} />
                 ))}
               </div>
             ))}
