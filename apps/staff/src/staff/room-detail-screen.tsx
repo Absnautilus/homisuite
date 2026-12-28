@@ -275,7 +275,7 @@ export function RoomDetailScreen({ roomTaskId, onBack }: { roomTaskId: string; o
         {deptMsgState.phase === 'picking_department' ? (
           <div className="flex flex-col gap-2">
             <p className="text-xs font-bold tracking-wide text-muted">{t('room.deptMessagePickDept')}</p>
-            {ALL_DEPARTMENTS.filter((d) => d !== staff.profile.department).map((d) => (
+            {ALL_DEPARTMENTS.filter((d) => !staff.profile.departments.includes(d)).map((d) => (
               <Button key={d} variant="secondary" size="sm" onClick={() => setDeptMsgState({ phase: 'composing', department: d })}>
                 {t(`department.${d}` as const)}
               </Button>

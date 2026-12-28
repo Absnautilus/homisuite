@@ -25,8 +25,9 @@ export function StaffApp() {
     )
   }
 
-  const showRooms = staff.profile.department === 'housekeeping' || staff.profile.role === 'admin'
-  const showTickets = staff.profile.department === 'maintenance' || staff.profile.role === 'admin'
+  // Multi-department membership -- see the matching comment in home-screen.tsx.
+  const showRooms = staff.profile.departments.includes('housekeeping') || staff.profile.role === 'admin'
+  const showTickets = staff.profile.departments.includes('maintenance') || staff.profile.role === 'admin'
   const activeTab: NavKey = view.tab === 'rooms' ? 'rooms' : view.tab === 'tickets' ? 'tickets' : view.tab
 
   let body: React.JSX.Element

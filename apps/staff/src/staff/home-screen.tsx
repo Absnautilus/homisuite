@@ -123,8 +123,12 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
   const [roomReadyAlert, setRoomReadyAlert] = useState<HousekeepingMessage | null>(null)
   const [deptMessageAlert, setDeptMessageAlert] = useState<HousekeepingMessage | null>(null)
 
-  const showRooms = staff?.profile.department === 'housekeeping' || staff?.profile.role === 'admin'
-  const showTickets = staff?.profile.department === 'maintenance' || staff?.profile.role === 'admin'
+  // A person can now belong to more than one reparto (e.g. a facchino
+  // flagged into both Housekeeping and Manutenzione) -- check membership,
+  // not a single equality, so every reparto they belong to shows its
+  // section. `departments` always includes `department`'s own value.
+  const showRooms = (staff?.profile.departments.includes('housekeeping') ?? false) || staff?.profile.role === 'admin'
+  const showTickets = (staff?.profile.departments.includes('maintenance') ?? false) || staff?.profile.role === 'admin'
 
   useEffect(() => {
     if (!staff) return
@@ -257,7 +261,7 @@ export function HomeScreen({ onOpenRoom, onOpenTicket }: { onOpenRoom: (id: stri
     if (!staff) return
     const unsubscribe = subscribeToHousekeepingMessages(supabase, staff.property.id, (message) => {
       if (message.sender_profile_id === staff.profile.authUserId) return
-      const relevant = staff.profile.role === 'admin' || message.target_department === null || message.target_department === staff.profile.department
+      const relevant = staff.profile.role === 'admin' || message.target_department === null || (message.target_department != null && staff.profile.departments.includes(message.target_department))
       if (!relevant) return
       playAlertSound()
       if (message.phrase_code === 'room_ready') setRoomReadyAlert(message)

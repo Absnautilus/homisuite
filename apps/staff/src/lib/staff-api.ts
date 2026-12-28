@@ -41,13 +41,22 @@ export async function fetchStaffContext(client: SupabaseClient): Promise<StaffCo
     staff_name: string
     staff_role: 'admin' | 'operatore'
     department: 'housekeeping' | 'reception' | 'maintenance' | null
+    departments: ('housekeeping' | 'reception' | 'maintenance' | 'porter')[] | null
     hotel_id: string
     property_id: string
     property_name: string
     auth_user_id: string
   }
   return {
-    profile: { id: row.staff_id, authUserId: row.auth_user_id, hotel_id: row.hotel_id, name: row.staff_name, role: row.staff_role, department: row.department },
+    profile: {
+      id: row.staff_id,
+      authUserId: row.auth_user_id,
+      hotel_id: row.hotel_id,
+      name: row.staff_name,
+      role: row.staff_role,
+      department: row.department,
+      departments: row.departments ?? [],
+    },
     property: { id: row.property_id, name: row.property_name },
   }
 }

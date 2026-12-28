@@ -6,6 +6,12 @@
 export type RoomTaskStatus = 'to_clean' | 'in_progress' | 'cleaned' | 'inspected'
 export type RoomTaskPriority = 'bassa' | 'media' | 'alta'
 export type HousekeepingDepartment = 'housekeeping' | 'reception' | 'maintenance'
+// The full set staff_my_context()'s `departments` array can report -- wider
+// than HousekeepingDepartment because a person can now also belong to
+// 'porter' (and, going forward, a hotel-defined reparto with no legacy key
+// at all, which never appears here since this array only carries the
+// legacy-tagged ones). See reparti/mansioni migration (20261228100000).
+export type StaffDepartment = HousekeepingDepartment | 'porter'
 
 export interface RoomTask {
   id: string
@@ -86,6 +92,11 @@ export interface StaffProfile {
   name: string
   role: 'admin' | 'operatore'
   department: HousekeepingDepartment | null
+  // Every reparto this person belongs to (multi-department membership) --
+  // prefer this over `department` for any visibility check; `department`
+  // stays only for display/back-compat. Always includes `department`'s own
+  // value when set.
+  departments: StaffDepartment[]
 }
 
 // guest_requests' own Department is wider than HousekeepingDepartment
