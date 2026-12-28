@@ -20,7 +20,7 @@ import { LoginScreen } from './LoginScreen'
 import { PageState } from './PageState'
 import { PropertySwitcher } from './PropertySwitcher'
 import { AccountMenu } from './AccountMenu'
-import { HousekeepingMessagesBell } from './HousekeepingMessagesBell'
+import { NotificationsBell } from './NotificationsBell'
 
 const moduleSlugByPath: Record<string, string> = {
   '/housekeeping': 'guest_requests',
@@ -311,7 +311,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         <div data-tour="brand">{brandMark}</div>
         <div data-tour="property-switcher">{propertySwitcher}</div>
         <nav className="sidebar-nav" aria-label="Navigazione principale" data-tour="nav">{navSections}</nav>
-        <div className="sidebar-account" data-tour="account"><HousekeepingMessagesBell /><AccountMenu name={displayName} /></div>
+        <div className="sidebar-account" data-tour="account"><NotificationsBell /><AccountMenu name={displayName} /></div>
       </aside>
 
       <div className="shell-content">
@@ -319,7 +319,11 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           <header className="mobile-header mobile-header-module">
             <Link to={navPath('/')} aria-label="Torna alla Home" className="mobile-back"><ArrowLeft size={19} /><span>{activeModule.label}</span></Link>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <HousekeepingMessagesBell />
+              <NotificationsBell />
+              {/* Still needed here specifically: the bottom nav (with its
+                  own "Altro" drawer shortcut) is hidden while inside a
+                  module, so this is the only way to reach the drawer
+                  without backing out to Home first. */}
               <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
             </div>
           </header>
@@ -327,8 +331,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           <header className="mobile-header">
             <div>{brandMark}<small>{runtime.property?.name}</small></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <HousekeepingMessagesBell />
-              <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
+              <NotificationsBell />
             </div>
           </header>
         )}
@@ -365,7 +368,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
             </div>
             {propertySwitcher}
             <nav className="sidebar-nav" aria-label="Navigazione principale">{navSections}</nav>
-            <div className="drawer-account"><HousekeepingMessagesBell /><AccountMenu name={displayName} /></div>
+            <div className="drawer-account"><AccountMenu name={displayName} /></div>
           </div>
         </div>
       )}
