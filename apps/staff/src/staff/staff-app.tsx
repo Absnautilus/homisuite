@@ -8,8 +8,10 @@ import { RoomDetailScreen } from '@/staff/room-detail-screen'
 import { MaintenanceDetailScreen } from '@/staff/maintenance-detail-screen'
 import { RequestsScreen } from '@/staff/requests-screen'
 import { ProfileScreen } from '@/staff/profile-screen'
+import { MessagingScreen, type ThreadSelector } from '@/staff/messaging-screen'
+import { MessageThreadScreen } from '@/staff/message-thread-screen'
 
-type View = { tab: NavKey } | { tab: 'rooms'; roomTaskId: string } | { tab: 'tickets'; ticketId: string }
+type View = { tab: NavKey } | { tab: 'rooms'; roomTaskId: string } | { tab: 'tickets'; ticketId: string } | { tab: 'messages'; thread: ThreadSelector }
 
 export function StaffApp() {
   const { session, staff, loading } = useAuth()
@@ -35,10 +37,14 @@ export function StaffApp() {
     body = <RoomDetailScreen roomTaskId={view.roomTaskId} onBack={() => setView({ tab: 'home' })} />
   } else if ('ticketId' in view) {
     body = <MaintenanceDetailScreen ticketId={view.ticketId} onBack={() => setView({ tab: 'home' })} />
+  } else if ('thread' in view) {
+    body = <MessageThreadScreen thread={view.thread} onBack={() => setView({ tab: 'messages' })} />
   } else if (view.tab === 'profile') {
     body = <ProfileScreen />
   } else if (view.tab === 'requests') {
     body = <RequestsScreen />
+  } else if (view.tab === 'messages') {
+    body = <MessagingScreen onOpenThread={(thread) => setView({ tab: 'messages', thread })} />
   } else {
     body = (
       <HomeScreen

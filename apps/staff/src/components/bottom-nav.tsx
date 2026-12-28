@@ -1,8 +1,8 @@
-import { Bell, ClipboardList, Home, User, Wrench } from 'lucide-react'
+import { Bell, ClipboardList, Home, MessageCircle, User, Wrench } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/locale-context'
 import { cn } from '@/lib/cn'
 
-export type NavKey = 'home' | 'rooms' | 'tickets' | 'requests' | 'profile'
+export type NavKey = 'home' | 'rooms' | 'tickets' | 'requests' | 'messages' | 'profile'
 
 export function BottomNav({ active, onNavigate, showRooms, showTickets }: { active: NavKey; onNavigate: (key: NavKey) => void; showRooms: boolean; showTickets: boolean }) {
   const { t } = useLocale()
@@ -15,6 +15,9 @@ export function BottomNav({ active, onNavigate, showRooms, showTickets }: { acti
     { key: 'rooms', label: t('nav.rooms'), icon: ClipboardList, show: showRooms },
     { key: 'tickets', label: t('nav.tickets'), icon: Wrench, show: showTickets },
     { key: 'requests', label: t('nav.requests'), icon: Bell, show: true },
+    // Hotel-wide, same as app.homisuite's own Messaggi nav entry -- shown
+    // regardless of department, not just to housekeeping/maintenance.
+    { key: 'messages', label: t('nav.messages'), icon: MessageCircle, show: true },
     { key: 'profile', label: t('nav.profile'), icon: User, show: true },
   ]
   return (

@@ -7,7 +7,9 @@
 .msg-list { border-right: 1px solid var(--line); max-height: calc(100vh - 220px); overflow-y: auto; display: flex; flex-direction: column; }
 .msg-list-head-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 6px; }
 .msg-list-section { font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.msg-new-dm-btn { width: 22px; height: 22px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.msg-new-dm-btn { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; line-height: 0; flex-shrink: 0; cursor: pointer; }
+.msg-new-dm-btn svg { display: block; }
+.msg-mobile-back { display: none; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); align-items: center; justify-content: center; line-height: 0; flex-shrink: 0; cursor: pointer; }
 
 .msg-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 14px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; border-left: 3px solid transparent; }
 .msg-item:hover { background: var(--surface-2); }
@@ -42,12 +44,19 @@
 .msg-new-dm-backdrop { position: fixed; inset: 0; background: rgba(20,16,40,.42); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 40; }
 .msg-new-dm-modal { width: 100%; max-width: 360px; max-height: 70vh; display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; border: 1px solid var(--line); overflow: hidden; }
 .msg-new-dm-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
-.msg-new-dm-head button { border: 0; background: transparent; cursor: pointer; color: var(--muted); }
+.msg-new-dm-head button { border: 0; background: transparent; cursor: pointer; color: var(--muted); padding: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; line-height: 0; }
 .msg-new-dm-list { overflow-y: auto; padding: 6px; }
 .msg-new-dm-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; font: inherit; text-align: left; }
 .msg-new-dm-row:hover { background: var(--surface-2); }
 
 @media (max-width: 760px) {
-  .msg-layout { grid-template-columns: 1fr; }
-  .msg-list { max-height: 300px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .msg-layout { grid-template-columns: 1fr; min-height: calc(100vh - 160px); }
+  .msg-list { border-right: 0; max-height: none; }
+  .msg-mobile-back { display: flex; }
+  /* Only one pane at a time on mobile -- which one is picked by the
+     data-mobile-view attribute MessagingPage sets; both panes still exist
+     in the DOM so state (scroll position, drafts) isn't lost switching
+     between them. */
+  .msg-layout[data-mobile-view="thread"] .msg-list { display: none; }
+  .msg-layout:not([data-mobile-view="thread"]) .msg-thread { display: none; }
 }

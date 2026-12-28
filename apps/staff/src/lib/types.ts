@@ -99,6 +99,38 @@ export interface StaffProfile {
   departments: StaffDepartment[]
 }
 
+// A real, hotel-configurable reparto (see the web app's own
+// housekeeping-ops/types.ts Department -- duplicated here for the same
+// workspace-boundary reason as everything else in this file).
+export interface Department {
+  id: string
+  name: string
+  legacy_key: StaffDepartment | null
+}
+
+export interface DirectMessage {
+  id: string
+  sender_id: string
+  recipient_id: string
+  body: string
+  created_at: string
+  read_at: string | null
+}
+
+export interface DirectMessageCandidate {
+  person_id: string
+  name: string
+  kind: 'core' | 'pin'
+}
+
+export interface DirectMessageConversation {
+  other_person_id: string
+  last_body: string
+  last_created_at: string
+  last_sender_id: string
+  unread_count: number
+}
+
 // guest_requests' own Department is wider than HousekeepingDepartment
 // above (it also has 'porter', routed by job title rather than this
 // column -- see request-queue.tsx's own comment in modules/housekeeping),

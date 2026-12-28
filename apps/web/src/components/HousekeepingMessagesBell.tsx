@@ -141,7 +141,7 @@ export function HousekeepingMessagesBell() {
               ))}
             </div>
           )}
-          <Link className="account-menu-row" to="/housekeeping-ops" onClick={() => setOpen(false)}>
+          <Link className="account-menu-row" to="/messaggi" onClick={() => setOpen(false)}>
             <MessageSquare size={16} /><span>Vedi tutti i messaggi</span>
           </Link>
         </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@homisuite/ui'
-import { Hash, Plus, Send, X } from 'lucide-react'
+import { ArrowLeft, Hash, Plus, Send, X } from 'lucide-react'
 import { PageState } from '../../components/PageState'
 import { supabase } from '../../core/client'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
@@ -51,6 +51,14 @@ export function MessagingPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Selection>({ type: 'channel', departmentId: null })
+  // Mobile only (see messaging.css's media query) -- which pane shows on a
+  // narrow screen, since list+thread stacked in one column read as a
+  // confusing jumble rather than a real two-pane layout.
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false)
+  function openThread(next: Selection) {
+    setSelected(next)
+    setMobileThreadOpen(true)
+  }
   const [channelMessages, setChannelMessages] = useState<HousekeepingMessage[]>([])
   const [dmMessages, setDmMessages] = useState<DirectMessage[]>([])
   const [threadLoading, setThreadLoading] = useState(false)
@@ -201,12 +209,12 @@ export function MessagingPage() {
       {loading ? (
         <PageState kind="loading" title="Caricamento Messaggi…" />
       ) : (
-        <div className="msg-layout">
+        <div className="msg-layout" data-mobile-view={mobileThreadOpen ? 'thread' : 'list'}>
           <div className="msg-list">
             <div className="msg-list-head-row">
               <span className="msg-list-section">Canali</span>
             </div>
-            <button type="button" className={`msg-item${selected.type === 'channel' && selected.departmentId === null ? ' active' : ''}`} onClick={() => setSelected({ type: 'channel', departmentId: null })}>
+            <button type="button" className={`msg-item${selected.type === 'channel' && selected.departmentId === null ? ' active' : ''}`} onClick={() => openThread({ type: 'channel', departmentId: null })}>
               <span className="msg-item-mk msg-item-mk-ch" style={{ background: 'var(--muted)' }}><Hash size={14} /></span>
               <span className="msg-item-body">
                 <span className="msg-item-name">Tutti</span>
@@ -215,7 +223,7 @@ export function MessagingPage() {
               {unreadChannels && selected.type === 'channel' && selected.departmentId === null ? null : null}
             </button>
             {channels.map((dept) => (
-              <button type="button" key={dept.id} className={`msg-item${selected.type === 'channel' && selected.departmentId === dept.id ? ' active' : ''}`} onClick={() => setSelected({ type: 'channel', departmentId: dept.id })}>
+              <button type="button" key={dept.id} className={`msg-item${selected.type === 'channel' && selected.departmentId === dept.id ? ' active' : ''}`} onClick={() => openThread({ type: 'channel', departmentId: dept.id })}>
                 <span className="msg-item-mk msg-item-mk-ch" style={{ background: 'var(--accent)' }}><Hash size={14} /></span>
                 <span className="msg-item-body">
                   <span className="msg-item-name">{dept.name}</span>
@@ -229,7 +237,7 @@ export function MessagingPage() {
               <button type="button" className="msg-new-dm-btn" title="Nuovo messaggio diretto" onClick={() => setNewDmOpen(true)}><Plus size={14} /></button>
             </div>
             {conversations.map((conv) => (
-              <button type="button" key={conv.other_person_id} className={`msg-item${selected.type === 'dm' && selected.personId === conv.other_person_id ? ' active' : ''}`} onClick={() => setSelected({ type: 'dm', personId: conv.other_person_id })}>
+              <button type="button" key={conv.other_person_id} className={`msg-item${selected.type === 'dm' && selected.personId === conv.other_person_id ? ' active' : ''}`} onClick={() => openThread({ type: 'dm', personId: conv.other_person_id })}>
                 <span className="msg-item-mk">{initials(nameFor(conv.other_person_id))}</span>
                 <span className="msg-item-body">
                   <span className="msg-item-name">{nameFor(conv.other_person_id)}</span>
@@ -248,6 +256,7 @@ export function MessagingPage() {
             {selected.type === 'channel' ? (
               <>
                 <div className="msg-thread-head">
+                  <button type="button" className="msg-mobile-back" aria-label="Torna alla lista" onClick={() => setMobileThreadOpen(false)}><ArrowLeft size={16} /></button>
                   <span className="msg-item-mk msg-item-mk-ch" style={{ background: selected.departmentId ? 'var(--accent)' : 'var(--muted)' }}><Hash size={15} /></span>
                   <div>
                     <div className="msg-thread-title">{selected.departmentId ? channels.find((d) => d.id === selected.departmentId)?.name : 'Tutti'}</div>
@@ -271,6 +280,7 @@ export function MessagingPage() {
             ) : (
               <>
                 <div className="msg-thread-head">
+                  <button type="button" className="msg-mobile-back" aria-label="Torna alla lista" onClick={() => setMobileThreadOpen(false)}><ArrowLeft size={16} /></button>
                   <span className="msg-item-mk">{initials(nameFor(selected.personId))}</span>
                   <div className="msg-thread-title">{nameFor(selected.personId)}</div>
                 </div>
@@ -317,7 +327,7 @@ export function MessagingPage() {
                     type="button"
                     key={candidate.person_id}
                     className="msg-new-dm-row"
-                    onClick={() => { setSelected({ type: 'dm', personId: candidate.person_id }); setNewDmOpen(false) }}
+                    onClick={() => { openThread({ type: 'dm', personId: candidate.person_id }); setNewDmOpen(false) }}
                   >
                     <span className="msg-item-mk">{initials(candidate.name)}</span>
                     <span>{candidate.name}</span>

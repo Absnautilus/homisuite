@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, GuestRequest, HousekeepingDepartment, MaintenanceTicket, MaintenanceTicketEscalationReason, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, Department, DirectMessage, DirectMessageCandidate, DirectMessageConversation, GuestRequest, HousekeepingDepartment, MaintenanceTicket, MaintenanceTicketEscalationReason, MaintenanceTicketStatus, RoomTask, StaffProfile, StaffProperty } from '@/lib/types'
 
 const OPERATOR_EMAIL_DOMAIN = 'staff.local'
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
@@ -307,6 +307,8 @@ export interface HousekeepingMessage {
   sender_name: string
   sender_department: HousekeepingDepartment | null
   target_department: HousekeepingDepartment | null
+  sender_department_id: string | null
+  target_department_id: string | null
   body: string
   phrase_code: HousekeepingMessagePhraseCode | null
   kind: HousekeepingMessageKind
@@ -348,6 +350,110 @@ export function subscribeToHousekeepingMessages(client: SupabaseClient, property
   const channel = client
     .channel(`housekeeping-messages-${propertyId}-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'housekeeping_messages', filter: `property_id=eq.${propertyId}` }, (payload) => onMessage(payload.new as HousekeepingMessage))
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Messaggi -- standalone module (channels + direct messages). Channels
+// reuse housekeeping_messages (above) via the new *_department_id columns;
+// a PIN account's own reparti live in staff_profile_departments, keyed by
+// staff_profiles.id (staff.profile.id), not the auth user id. Direct
+// messages are brand new -- see 20261228110000_housekeeping_messaging_hub
+// _schema.sql.
+// ---------------------------------------------------------------------------
+export async function listMyChannels(client: SupabaseClient, staffProfileId: string): Promise<Department[]> {
+  const { data: links, error: linksError } = await client
+    .from('staff_profile_departments')
+    .select('department_id')
+    .eq('staff_profile_id', staffProfileId)
+  if (linksError) throw linksError
+  const ids = (links ?? []).map((row) => row.department_id as string)
+  if (ids.length === 0) return []
+  const { data, error } = await client.from('departments').select('id, name, legacy_key, active').in('id', ids)
+  if (error) throw error
+  return ((data ?? []) as (Department & { active: boolean })[]).filter((dept) => dept.active)
+}
+
+export async function listChannelMessages(client: SupabaseClient, propertyId: string, departmentId: string | null, limit = 100): Promise<HousekeepingMessage[]> {
+  let query = client
+    .from('housekeeping_messages')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  query = departmentId ? query.eq('target_department_id', departmentId) : query.is('target_department_id', null)
+  const { data, error } = await query
+  if (error) throw error
+  return (data ?? []) as HousekeepingMessage[]
+}
+
+export async function sendChannelMessage(
+  client: SupabaseClient,
+  params: { propertyId: string; senderProfileId: string; senderName: string; departmentId: string | null; body: string },
+): Promise<void> {
+  const { error } = await client.from('housekeeping_messages').insert({
+    property_id: params.propertyId,
+    sender_profile_id: params.senderProfileId,
+    sender_name: params.senderName,
+    sender_department_id: params.departmentId,
+    target_department_id: params.departmentId,
+    body: params.body,
+    kind: 'free',
+  })
+  if (error) throw error
+}
+
+export async function listDirectMessageCandidates(client: SupabaseClient, propertyId: string): Promise<DirectMessageCandidate[]> {
+  const { data, error } = await client.rpc('direct_message_candidates', { p_property_id: propertyId })
+  if (error) throw error
+  return (data ?? []) as DirectMessageCandidate[]
+}
+
+export async function listDirectMessageConversations(client: SupabaseClient, propertyId: string): Promise<DirectMessageConversation[]> {
+  const { data, error } = await client.rpc('direct_message_conversations', { p_property_id: propertyId })
+  if (error) throw error
+  return (data ?? []) as DirectMessageConversation[]
+}
+
+export async function listDirectMessagesWith(client: SupabaseClient, propertyId: string, myId: string, otherPersonId: string, limit = 200): Promise<DirectMessage[]> {
+  const { data, error } = await client
+    .from('direct_messages')
+    .select('*')
+    .eq('property_id', propertyId)
+    .or(`and(sender_id.eq.${myId},recipient_id.eq.${otherPersonId}),and(sender_id.eq.${otherPersonId},recipient_id.eq.${myId})`)
+    .order('created_at', { ascending: true })
+    .limit(limit)
+  if (error) throw error
+  return (data ?? []) as DirectMessage[]
+}
+
+export async function sendDirectMessage(client: SupabaseClient, params: { propertyId: string; senderId: string; recipientId: string; body: string }): Promise<void> {
+  const { error } = await client.from('direct_messages').insert({
+    property_id: params.propertyId,
+    sender_id: params.senderId,
+    recipient_id: params.recipientId,
+    body: params.body,
+  })
+  if (error) throw error
+}
+
+export async function markDirectMessagesRead(client: SupabaseClient, myId: string, otherPersonId: string): Promise<void> {
+  const { error } = await client
+    .from('direct_messages')
+    .update({ read_at: new Date().toISOString() })
+    .eq('sender_id', otherPersonId)
+    .eq('recipient_id', myId)
+    .is('read_at', null)
+  if (error) throw error
+}
+
+export function subscribeToDirectMessages(client: SupabaseClient, propertyId: string, onMessage: (message: DirectMessage) => void): () => void {
+  const channel = client
+    .channel(`direct-messages-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: `property_id=eq.${propertyId}` }, (payload) => onMessage(payload.new as DirectMessage))
     .subscribe()
   return () => {
     client.removeChannel(channel)
