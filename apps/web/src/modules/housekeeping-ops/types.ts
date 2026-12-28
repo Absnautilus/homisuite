@@ -262,6 +262,11 @@ export interface HousekeepingMessage {
   sender_name: string
   sender_department: HousekeepingDepartment | null
   target_department: HousekeepingDepartment | null
+  // The real, hotel-configurable reparto -- see 20261228110000. Kept in
+  // sync with the enum columns above by a trigger; prefer these for any
+  // new code (the Messaggi module), the enum stays for old callers.
+  sender_department_id: string | null
+  target_department_id: string | null
   body: string
   phrase_code: string | null
   kind: HousekeepingMessageKind

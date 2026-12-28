@@ -124,13 +124,14 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
     return true
   })
   const home = shellNavigation.find((item) => item.path === '/')
+  const messaging = shellNavigation.find((item) => item.path === '/messaggi')
   // Hidden only under Admin Master's operational view (Fase C follow-up):
   // Team/Moduli/Impostazioni aren't wired to her authorization path (they
   // depend on an ordinary membership's own RLS visibility, which she never
   // has) -- team management for her lives in the Platform Admin console's
   // own panel instead. Always false, so every real staff member keeps
   // exactly this nav unchanged.
-  const platform = hidePlatformNav ? [] : shellNavigation.filter((item) => item.kind === 'platform' && item.path !== '/')
+  const platform = hidePlatformNav ? [] : shellNavigation.filter((item) => item.kind === 'platform' && item.path !== '/' && item.path !== '/messaggi')
   const activeModule = modules.find((item) => effectivePathname === item.path || effectivePathname.startsWith(`${item.path}/`))
   // A facchino (no manage, no queue-management capability) has nothing to do
   // with the sidebar, the Moduli/Piattaforma nav or the bottom nav's other
@@ -268,6 +269,11 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           <home.icon size={18} /><span>{home.label}</span>
         </NavLink>
       )}
+      {messaging && (
+        <NavLink className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`} to={navPath(messaging.path)} onClick={() => setDrawerOpen(false)}>
+          <messaging.icon size={18} /><span>{messaging.label}</span>
+        </NavLink>
+      )}
       <div className="nav-section-label">Moduli</div>
       {modules.map((item) => (
         <NavLink className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)} onClick={() => setDrawerOpen(false)}>
@@ -331,7 +337,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
 
       {!activeModule && (
         <nav className="mobile-nav" aria-label="Navigazione mobile">
-          {[shellNavigation[0], ...modules.slice(0, 3)].map((item) => (
+          {[shellNavigation[0], ...(messaging ? [messaging] : []), ...modules.slice(0, 2)].map((item) => (
             <NavLink className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)}>
               <item.icon size={19} /><span>{item.label}</span>
             </NavLink>

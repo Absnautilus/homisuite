@@ -861,3 +861,49 @@ export async function markHousekeepingMessagesRead(client: SupabaseClient, prope
     .upsert({ profile_id: profileId, property_id: propertyId, last_read_at: new Date().toISOString() })
   if (error) throw error
 }
+
+// ---------------------------------------------------------------------------
+// Messaggi -- canali per reparto (standalone Messaggi module). Reuses
+// housekeeping_messages (see its own migration header for why this table
+// is a single shared log, not a privacy boundary): a "channel" is just a
+// filtered view of the same rows by target_department_id, "Tutti" being
+// the null/broadcast case. The sender's own departments gate which
+// channels they see in the picker; reads are also available more broadly
+// since that long predates this module (nothing new is restricted here).
+// ---------------------------------------------------------------------------
+export async function listMyChannels(client: SupabaseClient, propertyId: string, profileId: string): Promise<Department[]> {
+  const ids = await listPropertyStaffDepartmentIds(client, propertyId, [profileId])
+  const myIds = new Set(ids.get(profileId) ?? [])
+  if (myIds.size === 0) return []
+  const all = await listDepartments(client, propertyId)
+  return all.filter((dept) => dept.active && myIds.has(dept.id))
+}
+
+export async function listChannelMessages(client: SupabaseClient, propertyId: string, departmentId: string | null, limit = 100): Promise<HousekeepingMessage[]> {
+  let query = client
+    .from('housekeeping_messages')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  query = departmentId ? query.eq('target_department_id', departmentId) : query.is('target_department_id', null)
+  const { data, error } = await query
+  if (error) throw error
+  return (data ?? []) as HousekeepingMessage[]
+}
+
+export async function sendChannelMessage(
+  client: SupabaseClient,
+  params: { propertyId: string; senderProfileId: string; senderName: string; senderDepartmentId: string | null; targetDepartmentId: string | null; body: string },
+): Promise<void> {
+  const { error } = await client.from('housekeeping_messages').insert({
+    property_id: params.propertyId,
+    sender_profile_id: params.senderProfileId,
+    sender_name: params.senderName,
+    sender_department_id: params.senderDepartmentId,
+    target_department_id: params.targetDepartmentId,
+    body: params.body,
+    kind: 'free',
+  })
+  if (error) throw error
+}

@@ -65,6 +65,11 @@ const CorePmsPage = lazy(async () => {
   return { default: module.CorePmsPage }
 })
 
+const MessagingPage = lazy(async () => {
+  const module = await import('../modules/messaging/MessagingPage')
+  return { default: module.MessagingPage }
+})
+
 export function App() {
   return (
     <Routes>
@@ -106,6 +111,7 @@ export function App() {
       </Route>
       <Route element={<ShellLayout />}>
         <Route index element={<HomeOrPlatformRedirect />} />
+        <Route path="messaggi" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Messaggi…" />}><MessagingPage /></Suspense>} />
         <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Room Request…" />}><HousekeepingModuleGate /></Suspense>} />
         <Route path="dining" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Ristorazione…" />}><DiningModuleGate /></Suspense>} />
         <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />

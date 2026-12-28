@@ -1,4 +1,4 @@
-import { Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -10,6 +10,12 @@ export type ShellNavItem = {
 
 export const shellNavigation: ShellNavItem[] = [
   { label: 'Home', path: '/', icon: Home, kind: 'platform' },
+  // Hotel-wide, not gated by any module entitlement (kind: 'platform' --
+  // same bucket as Team/Impostazioni) -- the whole point is reaching every
+  // staff member, not just those with a given module active. Rendered
+  // right after Home instead of inside the generic "Piattaforma" list
+  // further down (see ShellLayout.tsx).
+  { label: 'Messaggi', path: '/messaggi', icon: MessageCircle, kind: 'platform' },
   { label: 'Room Request', path: '/housekeeping', icon: ConciergeBell, kind: 'module' },
   { label: 'Housekeeping', path: '/housekeeping-ops', icon: Hotel, kind: 'module' },
   { label: 'Ristorazione', path: '/dining', icon: UtensilsCrossed, kind: 'module' },
