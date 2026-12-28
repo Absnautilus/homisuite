@@ -4,6 +4,21 @@ export type HousekeepingDepartment = 'reception' | 'housekeeping' | 'maintenance
 export type RoomTaskStayType = 'departure' | 'stayover'
 
 // ---------------------------------------------------------------------------
+// Reparti e mansioni -- hotel-configurable reparti, multi-department
+// membership. See migration 20261228100000_housekeeping_multi_department.sql.
+// ---------------------------------------------------------------------------
+export interface Department {
+  id: string
+  property_id: string
+  name: string
+  // Set only on the four reparti pre-seeded from today's fixed enum;
+  // null on any reparto the struttura creates itself.
+  legacy_key: HousekeepingDepartment | null
+  active: boolean
+  sort_order: number
+}
+
+// ---------------------------------------------------------------------------
 // Allegati (Ordini e fornitori, Manutenzione, Pulizia camera)
 // ---------------------------------------------------------------------------
 export type AttachmentEntityType = 'supplier_order' | 'maintenance_ticket' | 'room_task'

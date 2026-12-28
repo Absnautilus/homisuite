@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import type { CoreRole, HousekeepingDepartment, JobTitle, MemberPermissionStatus, ModuleEntitlement, OperatorStaffProfile, TeamMember } from '@homisuite/core-sdk'
 import { Button, Modal, ModuleNav, Tabs, useRememberedState, useUndo } from '@homisuite/ui'
-import { Boxes, BriefcaseBusiness, Building2, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { Boxes, BriefcaseBusiness, Building2, KeyRound, Pencil, Plus, ShieldCheck, Tag, Trash2, UserPlus, Users } from 'lucide-react'
 import { FullscreenableCard } from '../components/FullscreenableCard'
 import { GuestLinkRow } from '../components/GuestLinkRow'
 import { PageState } from '../components/PageState'
@@ -12,6 +12,18 @@ import { Switch } from '../components/Switch'
 import { core, supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { getPropertyLogoUrl } from '../core/propertyLogo'
+import {
+  createDepartment,
+  listDepartments,
+  listJobTitleDepartmentIds,
+  listPropertyStaffDepartmentIds,
+  listStaffProfileDepartmentIds,
+  setJobTitleDepartments,
+  setPropertyStaffDepartments,
+  setStaffProfileDepartments,
+  updateDepartment,
+} from '../modules/housekeeping-ops/api'
+import type { Department } from '../modules/housekeeping-ops/types'
 import { buildTeamMemberUpdateInput } from './teamMemberPayload'
 import { useStructureNav } from './HotelCorePages'
 import { SettingRow } from './SettingsPage'
@@ -22,8 +34,8 @@ const suggestedJobs = [
   'Sales Manager', 'Rooms Division Manager',
 ]
 
-type TeamState = { members: TeamMember[]; roles: CoreRole[]; jobTitles: JobTitle[]; canManage: boolean; operatorProfiles: OperatorStaffProfile[] }
-const emptyTeam: TeamState = { members: [], roles: [], jobTitles: [], canManage: false, operatorProfiles: [] }
+type TeamState = { members: TeamMember[]; roles: CoreRole[]; jobTitles: JobTitle[]; canManage: boolean; operatorProfiles: OperatorStaffProfile[]; departments: Department[] }
+const emptyTeam: TeamState = { members: [], roles: [], jobTitles: [], canManage: false, operatorProfiles: [], departments: [] }
 
 const UNASSIGNED_JOB_LABEL = 'Da assegnare'
 
@@ -45,12 +57,19 @@ export function TeamPage() {
   const [resettingOperatorPinId, setResettingOperatorPinId] = useRememberedState<string | null>('team.resettingOperatorPinId', null)
   const [togglingOperatorId, setTogglingOperatorId] = useState<string | null>(null)
   const [jobEditorKey, setJobEditorKey] = useRememberedState<string | null>('team.jobEditorKey', null)
+  const [departmentEditorKey, setDepartmentEditorKey] = useRememberedState<string | null>('team.departmentEditorKey', null)
+  const [memberDepartmentsForId, setMemberDepartmentsForId] = useRememberedState<string | null>('team.memberDepartmentsForId', null)
+  const [operatorDepartmentsForId, setOperatorDepartmentsForId] = useRememberedState<string | null>('team.operatorDepartmentsForId', null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [modulesForId, setModulesForId] = useRememberedState<string | null>('team.modulesForMemberId', null)
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
   const anyModuleEntitled = runtime.entitlements.some((item) => item.enabled)
+  // Reparti/mansioni membership only matters to Housekeeping today (see
+  // the 20261228100000 migration's own scope note) -- hide the whole
+  // concept for properties that don't have it enabled.
+  const housekeepingEntitled = runtime.entitlements.some((item) => item.enabled && item.slug === 'housekeeping')
   const [canManageProperty, setCanManageProperty] = useState(false)
   const [propertyOpen, setPropertyOpen] = useRememberedState('team.propertyOpen', false)
 
@@ -58,11 +77,17 @@ export function TeamPage() {
   const resettingPassword = team.members.find((member) => member.membership.id === resettingPasswordId) ?? null
   const resettingOperatorPin = team.operatorProfiles.find((profile) => profile.id === resettingOperatorPinId) ?? null
   const jobEditor = jobEditorKey === 'new' ? 'new' : team.jobTitles.find((job) => job.id === jobEditorKey) ?? null
+  const departmentEditor = departmentEditorKey === 'new' ? 'new' : team.departments.find((dept) => dept.id === departmentEditorKey) ?? null
+  const memberDepartmentsFor = team.members.find((member) => member.membership.id === memberDepartmentsForId) ?? null
+  const operatorDepartmentsFor = team.operatorProfiles.find((profile) => profile.id === operatorDepartmentsForId) ?? null
   const modulesFor = team.members.find((member) => member.membership.id === modulesForId) ?? null
   function setEditing(member: TeamMember | null) { setEditingId(member?.membership.id ?? null) }
   function setResettingPassword(member: TeamMember | null) { setResettingPasswordId(member?.membership.id ?? null) }
   function setResettingOperatorPin(profile: OperatorStaffProfile | null) { setResettingOperatorPinId(profile?.id ?? null) }
   function setJobEditor(job: JobTitle | 'new' | null) { setJobEditorKey(job === 'new' ? 'new' : job?.id ?? null) }
+  function setDepartmentEditor(dept: Department | 'new' | null) { setDepartmentEditorKey(dept === 'new' ? 'new' : dept?.id ?? null) }
+  function setMemberDepartmentsFor(member: TeamMember | null) { setMemberDepartmentsForId(member?.membership.id ?? null) }
+  function setOperatorDepartmentsFor(profile: OperatorStaffProfile | null) { setOperatorDepartmentsForId(profile?.id ?? null) }
   function setModulesFor(member: TeamMember | null) { setModulesForId(member?.membership.id ?? null) }
 
   useEffect(() => { void hasPermission('core.property.manage').then(setCanManageProperty).catch(() => setCanManageProperty(false)) }, [hasPermission])
@@ -177,12 +202,13 @@ export function TeamPage() {
     if (!options?.silent) setLoading(true)
     setError(null)
     try {
-      const [members, roles, jobTitles, canManage, operatorProfiles] = await Promise.all([
+      const [members, roles, jobTitles, canManage, operatorProfiles, departments] = await Promise.all([
         core.getTeamMembers(property.id), core.getPropertyRoles(), core.getJobTitles(property.id),
         hasPermission('core.staff.manage'),
         core.listOperatorStaffProfiles(property.id),
+        listDepartments(supabase, property.id),
       ])
-      setTeam({ members, roles, jobTitles, canManage, operatorProfiles })
+      setTeam({ members, roles, jobTitles, canManage, operatorProfiles, departments })
     } catch (cause) { setError(readableError(cause)) }
     finally { if (!options?.silent) setLoading(false) }
   }, [property, hasPermission])
@@ -257,6 +283,17 @@ export function TeamPage() {
                   <Boxes size={15} />
                 </button>
               ) : <span className="row-action-slot" aria-hidden="true" />}
+              {housekeepingEntitled && !orgWide ? (
+                <button
+                  className="row-action"
+                  type="button"
+                  onClick={() => setMemberDepartmentsFor(member)}
+                  aria-label={`Reparti di ${member.profile.fullName}`}
+                  title="Reparti"
+                >
+                  <Tag size={15} />
+                </button>
+              ) : <span className="row-action-slot" aria-hidden="true" />}
               <button
                 className="row-action danger"
                 type="button"
@@ -289,6 +326,9 @@ export function TeamPage() {
           />
         </span>
         <span role="cell" className="team-row-actions">
+          <button className="row-action" type="button" onClick={() => setOperatorDepartmentsFor(profile)} aria-label={`Reparti di ${profile.name}`} title="Reparti">
+            <Tag size={15} />
+          </button>
           <button className="row-action" type="button" onClick={() => setResettingOperatorPin(profile)} aria-label={`Reimposta PIN operatore di ${profile.name}`} title="Reimposta PIN">
             <KeyRound size={15} />
           </button>
@@ -367,6 +407,21 @@ export function TeamPage() {
         </FullscreenableCard>
       ) : null}
 
+      {housekeepingEntitled ? (
+        <section className="shell-card" data-tour="team-departments">
+          <div className="section-heading split">
+            <div><h2>Reparti della struttura</h2><p>Chi vede quali camere/ticket/messaggi su Housekeeping. Una persona può appartenere a più reparti.</p></div>
+            {team.canManage ? <button className="secondary-action" type="button" onClick={() => setDepartmentEditor('new')}><Plus size={16} /> Nuovo reparto</button> : null}
+          </div>
+          <div className="job-role-grid">
+            {team.departments.filter((dept) => dept.active).map((dept) => team.canManage
+              ? <button className="job-role-chip active" type="button" key={dept.id} onClick={() => setDepartmentEditor(dept)}><Tag size={15} /><span>{dept.name}</span><Pencil size={12} /></button>
+              : <div className="job-role-chip active" key={dept.id}><Tag size={15} /><span>{dept.name}</span></div>)}
+            {team.departments.filter((dept) => dept.active).length === 0 ? <span className="muted">Nessun reparto attivo.</span> : null}
+          </div>
+        </section>
+      ) : null}
+
       <section className="shell-card" data-tour="team-jobs">
         <div className="section-heading split">
           <div><h2>Mansioni della struttura</h2><p>Attiva solo quelle utili o creane di specifiche per l’hotel.</p></div>
@@ -385,7 +440,10 @@ export function TeamPage() {
       <EditMemberModal member={editing} roles={assignableRoles} jobTitles={team.jobTitles.filter((job) => job.active)} currentProfileId={runtime.profile?.id ?? ''} propertyId={property?.id ?? ''} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await loadTeam({ silent: true }) }} />
       <ResetPasswordModal member={resettingPassword} onClose={() => setResettingPassword(null)} />
       <ResetOperatorPinModal profile={resettingOperatorPin} onClose={() => setResettingOperatorPin(null)} />
-      <JobModal job={jobEditor} propertyId={property?.id ?? ''} onClose={() => setJobEditor(null)} onSaved={async () => { setJobEditor(null); await loadTeam({ silent: true }) }} />
+      <JobModal job={jobEditor} propertyId={property?.id ?? ''} departments={team.departments.filter((dept) => dept.active)} onClose={() => setJobEditor(null)} onSaved={async () => { setJobEditor(null); await loadTeam({ silent: true }) }} />
+      <DepartmentModal department={departmentEditor} propertyId={property?.id ?? ''} onClose={() => setDepartmentEditor(null)} onSaved={async () => { setDepartmentEditor(null); await loadTeam({ silent: true }) }} />
+      <MemberDepartmentsModal member={memberDepartmentsFor} propertyId={property?.id ?? ''} departments={team.departments.filter((dept) => dept.active)} onClose={() => setMemberDepartmentsFor(null)} onSaved={() => setMemberDepartmentsFor(null)} />
+      <OperatorDepartmentsModal profile={operatorDepartmentsFor} departments={team.departments.filter((dept) => dept.active)} onClose={() => setOperatorDepartmentsFor(null)} onSaved={() => setOperatorDepartmentsFor(null)} />
       <ModulesModal member={modulesFor} propertyId={property?.id ?? ''} entitlements={runtime.entitlements} onClose={() => { setModulesFor(null); void loadTeam({ silent: true }) }} />
       <PropertyModal open={propertyOpen} onClose={() => setPropertyOpen(false)} onSaved={async () => { setPropertyOpen(false); await runtime.refresh() }} />
       {confirmDialog}
@@ -886,17 +944,37 @@ function EditMemberModal({ member, roles, jobTitles, currentProfileId, propertyI
   </Modal>
 }
 
-function JobModal({ job, propertyId, onClose, onSaved }: { job: JobTitle | 'new' | null; propertyId: string; onClose: () => void; onSaved: () => Promise<void> }) {
+function JobModal({ job, propertyId, departments, onClose, onSaved }: { job: JobTitle | 'new' | null; propertyId: string; departments: Department[]; onClose: () => void; onSaved: () => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [selectedDeptIds, setSelectedDeptIds] = useState<Set<string>>(new Set())
   const existing = job && job !== 'new' ? job : null
-  useEffect(() => { if (job) { setSaving(false); setError(null) } }, [job])
+  useEffect(() => {
+    if (!job) return
+    setSaving(false); setError(null)
+    if (existing) {
+      listJobTitleDepartmentIds(supabase, [existing.id])
+        .then((map) => setSelectedDeptIds(new Set(map.get(existing.id) ?? [])))
+        .catch(() => setSelectedDeptIds(new Set()))
+    } else {
+      setSelectedDeptIds(new Set())
+    }
+  }, [job]) // eslint-disable-line react-hooks/exhaustive-deps
+  function toggleDept(id: string) {
+    setSelectedDeptIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError(null)
     try {
       const name = String(new FormData(event.currentTarget).get('name'))
+      const jobId = existing ? existing.id : (await core.createJobTitle(propertyId, name)).id
       if (existing) await core.updateJobTitle(existing.id, { name })
-      else await core.createJobTitle(propertyId, name)
+      await setJobTitleDepartments(supabase, jobId, [...selectedDeptIds])
       await onSaved()
     }
     catch (cause) { setError(readableError(cause)); setSaving(false) }
@@ -908,7 +986,142 @@ function JobModal({ job, propertyId, onClose, onSaved }: { job: JobTitle | 'new'
     catch (cause) { setError(readableError(cause)); setSaving(false) }
   }
   return <Modal open={Boolean(job)} title={existing ? 'Modifica mansione' : 'Nuova mansione'} description="La mansione descrive il lavoro, non modifica i permessi Homisuite." onClose={onClose} footer={<>{existing ? <Button variant="danger" className="push-left" onClick={() => void deactivate()} disabled={saving}>Disattiva</Button> : null}<Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="job-form" disabled={saving}>{saving ? 'Salvataggio…' : 'Salva'}</Button></>}>
-    <form className="modal-form" id="job-form" onSubmit={submit}><Field label="Nome mansione"><input name="name" required minLength={1} maxLength={80} defaultValue={existing?.name ?? ''} /></Field>{error ? <p className="form-error" role="alert">{error}</p> : null}</form>
+    <form className="modal-form" id="job-form" onSubmit={submit}>
+      <Field label="Nome mansione"><input name="name" required minLength={1} maxLength={80} defaultValue={existing?.name ?? ''} /></Field>
+      {departments.length > 0 ? (
+        <div className="form-field">
+          <span>Reparti</span>
+          <div className="job-role-grid">
+            {departments.map((dept) => (
+              <button type="button" key={dept.id} className={selectedDeptIds.has(dept.id) ? 'job-role-chip active' : 'job-role-chip'} onClick={() => toggleDept(dept.id)}>
+                <Tag size={13} /><span>{dept.name}</span>
+              </button>
+            ))}
+          </div>
+          <small>Reparti a cui chi ha questa mansione appartiene di default (modificabile per singola persona).</small>
+        </div>
+      ) : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+    </form>
+  </Modal>
+}
+
+function DepartmentModal({ department, propertyId, onClose, onSaved }: { department: Department | 'new' | null; propertyId: string; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const existing = department && department !== 'new' ? department : null
+  useEffect(() => { if (department) { setSaving(false); setError(null) } }, [department])
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError(null)
+    try {
+      const name = String(new FormData(event.currentTarget).get('name'))
+      if (existing) await updateDepartment(supabase, existing.id, { name })
+      else await createDepartment(supabase, propertyId, name)
+      await onSaved()
+    }
+    catch (cause) { setError(readableError(cause)); setSaving(false) }
+  }
+  async function deactivate() {
+    if (!existing) return
+    setSaving(true); setError(null)
+    try { await updateDepartment(supabase, existing.id, { active: false }); await onSaved() }
+    catch (cause) { setError(readableError(cause)); setSaving(false) }
+  }
+  return <Modal open={Boolean(department)} title={existing ? 'Modifica reparto' : 'Nuovo reparto'} description="Il reparto decide chi vede quali camere, ticket e messaggi su Housekeeping." onClose={onClose} footer={<>{existing ? <Button variant="danger" className="push-left" onClick={() => void deactivate()} disabled={saving}>Disattiva</Button> : null}<Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" type="submit" form="department-form" disabled={saving}>{saving ? 'Salvataggio…' : 'Salva'}</Button></>}>
+    <form className="modal-form" id="department-form" onSubmit={submit}><Field label="Nome reparto"><input name="name" required minLength={1} maxLength={60} defaultValue={existing?.name ?? ''} /></Field>{error ? <p className="form-error" role="alert">{error}</p> : null}</form>
+  </Modal>
+}
+
+// Core member's own reparto membership -- authoritative (not derived from
+// their mansione's own default flags, see the migration's own header).
+function MemberDepartmentsModal({ member, propertyId, departments, onClose, onSaved }: { member: TeamMember | null; propertyId: string; departments: Department[]; onClose: () => void; onSaved: () => void }) {
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedDeptIds, setSelectedDeptIds] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!member) return
+    setSaving(false); setError(null); setLoading(true)
+    listPropertyStaffDepartmentIds(supabase, propertyId, [member.profile.id])
+      .then((map) => setSelectedDeptIds(new Set(map.get(member.profile.id) ?? [])))
+      .catch((cause) => setError(readableError(cause)))
+      .finally(() => setLoading(false))
+  }, [member, propertyId])
+  function toggleDept(id: string) {
+    setSelectedDeptIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  async function submit() {
+    if (!member) return
+    setSaving(true); setError(null)
+    try {
+      await setPropertyStaffDepartments(supabase, propertyId, member.profile.id, [...selectedDeptIds])
+      onSaved()
+    } catch (cause) { setError(readableError(cause)); setSaving(false) }
+  }
+  return <Modal open={Boolean(member)} title={member ? `Reparti di ${member.profile.fullName}` : 'Reparti'} description="Una persona può appartenere a più reparti -- es. un facchino che vede sia Reception che Housekeeping." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || loading}>{saving ? 'Salvataggio…' : 'Salva'}</Button></>}>
+    {loading ? <p className="muted">Caricamento…</p> : (
+      <div className="job-role-grid">
+        {departments.map((dept) => (
+          <button type="button" key={dept.id} className={selectedDeptIds.has(dept.id) ? 'job-role-chip active' : 'job-role-chip'} onClick={() => toggleDept(dept.id)}>
+            <Tag size={13} /><span>{dept.name}</span>
+          </button>
+        ))}
+        {departments.length === 0 ? <span className="muted">Nessun reparto attivo.</span> : null}
+      </div>
+    )}
+    {error ? <p className="form-error" role="alert">{error}</p> : null}
+  </Modal>
+}
+
+// The PIN-account (staff_profiles) counterpart -- these have no mansione
+// concept at all, so reparto membership is direct, same as it always was,
+// just multi-valued now.
+function OperatorDepartmentsModal({ profile, departments, onClose, onSaved }: { profile: OperatorStaffProfile | null; departments: Department[]; onClose: () => void; onSaved: () => void }) {
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedDeptIds, setSelectedDeptIds] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!profile) return
+    setSaving(false); setError(null); setLoading(true)
+    listStaffProfileDepartmentIds(supabase, [profile.id])
+      .then((map) => setSelectedDeptIds(new Set(map.get(profile.id) ?? [])))
+      .catch((cause) => setError(readableError(cause)))
+      .finally(() => setLoading(false))
+  }, [profile])
+  function toggleDept(id: string) {
+    setSelectedDeptIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  async function submit() {
+    if (!profile) return
+    setSaving(true); setError(null)
+    try {
+      await setStaffProfileDepartments(supabase, profile.id, [...selectedDeptIds])
+      onSaved()
+    } catch (cause) { setError(readableError(cause)); setSaving(false) }
+  }
+  return <Modal open={Boolean(profile)} title={profile ? `Reparti di ${profile.name}` : 'Reparti'} description="Una persona può appartenere a più reparti -- es. un facchino che vede sia Reception che Housekeeping." onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Annulla</Button><Button variant="primary" onClick={() => void submit()} disabled={saving || loading}>{saving ? 'Salvataggio…' : 'Salva'}</Button></>}>
+    {loading ? <p className="muted">Caricamento…</p> : (
+      <div className="job-role-grid">
+        {departments.map((dept) => (
+          <button type="button" key={dept.id} className={selectedDeptIds.has(dept.id) ? 'job-role-chip active' : 'job-role-chip'} onClick={() => toggleDept(dept.id)}>
+            <Tag size={13} /><span>{dept.name}</span>
+          </button>
+        ))}
+        {departments.length === 0 ? <span className="muted">Nessun reparto attivo.</span> : null}
+      </div>
+    )}
+    {error ? <p className="form-error" role="alert">{error}</p> : null}
   </Modal>
 }
 

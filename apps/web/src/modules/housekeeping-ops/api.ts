@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, Department, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
 
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
 
@@ -280,6 +280,102 @@ export async function listStaffRoster(client: SupabaseClient, propertyId: string
   const { data, error } = await client.rpc('housekeeping_staff_roster', { p_property_id: propertyId })
   if (error) throw error
   return (data ?? []) as StaffRosterRow[]
+}
+
+// ---------------------------------------------------------------------------
+// Reparti e mansioni -- hotel-configurable departments, multi-department
+// membership for job titles and for both staff identity systems. See
+// 20261228100000_housekeeping_multi_department.sql.
+// ---------------------------------------------------------------------------
+export async function listDepartments(client: SupabaseClient, propertyId: string): Promise<Department[]> {
+  const { data, error } = await client
+    .from('departments')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('sort_order')
+  if (error) throw error
+  return data as Department[]
+}
+
+export async function createDepartment(client: SupabaseClient, propertyId: string, name: string): Promise<Department> {
+  const { data, error } = await client.from('departments').insert({ property_id: propertyId, name }).select('*').single()
+  if (error) throw error
+  return data as Department
+}
+
+export async function updateDepartment(client: SupabaseClient, id: string, changes: { name?: string; active?: boolean }): Promise<void> {
+  const { error } = await client.from('departments').update(changes).eq('id', id)
+  if (error) throw error
+}
+
+// job_title_departments -- which reparti a mansione belongs to by default
+// (suggestion/prefill only, never authoritative for access -- see the
+// migration's own header).
+export async function listJobTitleDepartmentIds(client: SupabaseClient, jobTitleIds: string[]): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>()
+  if (jobTitleIds.length === 0) return result
+  const { data, error } = await client.from('job_title_departments').select('job_title_id, department_id').in('job_title_id', jobTitleIds)
+  if (error) throw error
+  for (const row of (data ?? []) as { job_title_id: string; department_id: string }[]) {
+    const list = result.get(row.job_title_id)
+    if (list) list.push(row.department_id)
+    else result.set(row.job_title_id, [row.department_id])
+  }
+  return result
+}
+
+export async function setJobTitleDepartments(client: SupabaseClient, jobTitleId: string, departmentIds: string[]): Promise<void> {
+  const { error: deleteError } = await client.from('job_title_departments').delete().eq('job_title_id', jobTitleId)
+  if (deleteError) throw deleteError
+  if (departmentIds.length === 0) return
+  const { error: insertError } = await client.from('job_title_departments').insert(departmentIds.map((departmentId) => ({ job_title_id: jobTitleId, department_id: departmentId })))
+  if (insertError) throw insertError
+}
+
+// property_staff_departments -- the authoritative reparto membership for a
+// Core team member (property_id, profile_id).
+export async function listPropertyStaffDepartmentIds(client: SupabaseClient, propertyId: string, profileIds: string[]): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>()
+  if (profileIds.length === 0) return result
+  const { data, error } = await client.from('property_staff_departments').select('profile_id, department_id').eq('property_id', propertyId).in('profile_id', profileIds)
+  if (error) throw error
+  for (const row of (data ?? []) as { profile_id: string; department_id: string }[]) {
+    const list = result.get(row.profile_id)
+    if (list) list.push(row.department_id)
+    else result.set(row.profile_id, [row.department_id])
+  }
+  return result
+}
+
+export async function setPropertyStaffDepartments(client: SupabaseClient, propertyId: string, profileId: string, departmentIds: string[]): Promise<void> {
+  const { error: deleteError } = await client.from('property_staff_departments').delete().eq('property_id', propertyId).eq('profile_id', profileId)
+  if (deleteError) throw deleteError
+  if (departmentIds.length === 0) return
+  const { error: insertError } = await client.from('property_staff_departments').insert(departmentIds.map((departmentId) => ({ property_id: propertyId, profile_id: profileId, department_id: departmentId })))
+  if (insertError) throw insertError
+}
+
+// staff_profile_departments -- the authoritative reparto membership for a
+// legacy PIN account (staff_profiles, no job title concept at all).
+export async function listStaffProfileDepartmentIds(client: SupabaseClient, staffProfileIds: string[]): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>()
+  if (staffProfileIds.length === 0) return result
+  const { data, error } = await client.from('staff_profile_departments').select('staff_profile_id, department_id').in('staff_profile_id', staffProfileIds)
+  if (error) throw error
+  for (const row of (data ?? []) as { staff_profile_id: string; department_id: string }[]) {
+    const list = result.get(row.staff_profile_id)
+    if (list) list.push(row.department_id)
+    else result.set(row.staff_profile_id, [row.department_id])
+  }
+  return result
+}
+
+export async function setStaffProfileDepartments(client: SupabaseClient, staffProfileId: string, departmentIds: string[]): Promise<void> {
+  const { error: deleteError } = await client.from('staff_profile_departments').delete().eq('staff_profile_id', staffProfileId)
+  if (deleteError) throw deleteError
+  if (departmentIds.length === 0) return
+  const { error: insertError } = await client.from('staff_profile_departments').insert(departmentIds.map((departmentId) => ({ staff_profile_id: staffProfileId, department_id: departmentId })))
+  if (insertError) throw insertError
 }
 
 // ---------------------------------------------------------------------------
