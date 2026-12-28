@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Menu, X } from 'lucide-react'
+import { ArrowLeft, Boxes, Menu, X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useDropdownTransition } from '@homisuite/ui'
 import { isSimpleModeEnabled, SIMPLE_MODE_CHANGE_EVENT } from '@homisuite/housekeeping-module'
-import { shellNavigation } from '../app/navigation'
+import { shellNavigation, type ShellNavItem } from '../app/navigation'
 import { GENERAL_HELP_KEY } from '../content/helpContent'
 import { HelpButton } from './HelpButton'
 import { SimplifiedSettingsButton } from './SimplifiedSettingsButton'
@@ -108,6 +108,14 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
   const [drawerOpen, setDrawerOpen] = useState(false)
   const { state: drawerState, mounted: drawerMounted } = useDropdownTransition(drawerOpen, 220)
   const drawerRef = useRef<HTMLDivElement>(null)
+  // A second, independent sheet -- same shape as the drawer, but scoped to
+  // just the enabled modules, so switching modules on mobile doesn't mean
+  // wading through Team/Partner/Impostazioni first. Its own open state and
+  // focus trap, not a tab inside the drawer, so the two can't fight over
+  // which content is showing when either opens.
+  const [modulesOpen, setModulesOpen] = useState(false)
+  const { state: modulesState, mounted: modulesMounted } = useDropdownTransition(modulesOpen, 220)
+  const modulesRef = useRef<HTMLDivElement>(null)
   const enabledSlugs = new Set(runtime.entitlements.filter((item) => item.enabled).map((item) => item.slug))
   // Housekeeping needs an extra check beyond "entitled": a property can be
   // entitled without being bridged to a legacy hotel, or the current user
@@ -133,6 +141,19 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
   // exactly this nav unchanged.
   const platform = hidePlatformNav ? [] : shellNavigation.filter((item) => item.kind === 'platform' && item.path !== '/' && item.path !== '/messaggi')
   const activeModule = modules.find((item) => effectivePathname === item.path || effectivePathname.startsWith(`${item.path}/`))
+  // Same "which section am I in" question as activeModule, for the
+  // Piattaforma pages (Team, Moduli, Partner, Impostazioni) -- so the
+  // mobile header can show a real title there too, instead of only inside
+  // modules. Team's own sub-pages (Camere, Soggiorni) share its sidebar
+  // highlighting quirk: neither path starts with /team, so they're matched
+  // explicitly, same as the sidebar's own structureActive check above.
+  const activePlatform = platform.find((item) => {
+    if (item.path === '/team') {
+      return effectivePathname === '/team' || effectivePathname.startsWith('/settings/rooms') || effectivePathname.startsWith('/settings/stays')
+    }
+    return effectivePathname === item.path || effectivePathname.startsWith(`${item.path}/`)
+  })
+  const titledSection = activeModule ?? activePlatform
   // A facchino (no manage, no queue-management capability) has nothing to do
   // with the sidebar, the Moduli/Piattaforma nav or the bottom nav's other
   // module icons -- Housekeeping is the only screen they ever see, so they
@@ -178,6 +199,22 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
       previous?.focus()
     }
   }, [drawerOpen])
+
+  useEffect(() => {
+    if (!modulesOpen) return
+    const previous = document.activeElement as HTMLElement | null
+    const firstButton = modulesRef.current?.querySelector<HTMLElement>('button, a[href]')
+    firstButton?.focus()
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setModulesOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      previous?.focus()
+    }
+  }, [modulesOpen])
 
   const brandMark = <div className="brand"><img className="mark" src="/icon-192.png" alt="" width={28} height={28} /><span>Homisuite</span></div>
 
@@ -262,6 +299,19 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
 
   const displayName = runtime.profile?.fullName ?? 'Staff'
 
+  const renderPlatformItem = (item: ShellNavItem) => {
+    // "Struttura e Team" (/team) also covers Camere and Soggiorni
+    // (/settings/rooms, /settings/stays) -- NavLink's own path-prefix
+    // match can't see that, since neither starts with /team.
+    const structureActive = item.path === '/team' && (location.pathname === '/team' || location.pathname.startsWith('/settings/rooms') || location.pathname.startsWith('/settings/stays'))
+    return (
+      <NavLink className={({ isActive }) => `nav-item${isActive || structureActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)} onClick={() => setDrawerOpen(false)}>
+        <item.icon size={18} /><span>{item.label}</span>
+      </NavLink>
+    )
+  }
+
+  // Desktop sidebar only -- the full nav, unchanged.
   const navSections = (
     <>
       {home && (
@@ -281,17 +331,19 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         </NavLink>
       ))}
       {platform.length > 0 && <div className="nav-section-label platform">Piattaforma</div>}
-      {platform.map((item) => {
-        // "Struttura e Team" (/team) also covers Camere and Soggiorni
-        // (/settings/rooms, /settings/stays) -- NavLink's own path-prefix
-        // match can't see that, since neither starts with /team.
-        const structureActive = item.path === '/team' && (location.pathname === '/team' || location.pathname.startsWith('/settings/rooms') || location.pathname.startsWith('/settings/stays'))
-        return (
-          <NavLink className={({ isActive }) => `nav-item${isActive || structureActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)} onClick={() => setDrawerOpen(false)}>
-            <item.icon size={18} /><span>{item.label}</span>
-          </NavLink>
-        )
-      })}
+      {platform.map(renderPlatformItem)}
+    </>
+  )
+
+  // Mobile "Altro" drawer: Piattaforma only. Home, Messaggi and Moduli each
+  // already have their own bottom-nav slot (the sheet below, and the
+  // dedicated Moduli sheet) -- repeating them here would just be the same
+  // destinations reachable two ways for no reason.
+  const drawerPlatform = platform.filter((item) => item.path !== '/modules')
+  const drawerSections = (
+    <>
+      {drawerPlatform.length > 0 && <div className="nav-section-label">Piattaforma</div>}
+      {drawerPlatform.map(renderPlatformItem)}
     </>
   )
 
@@ -315,9 +367,9 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
       </aside>
 
       <div className="shell-content">
-        {activeModule ? (
+        {titledSection ? (
           <header className="mobile-header mobile-header-module">
-            <Link to={navPath('/')} aria-label="Torna alla Home" className="mobile-back"><ArrowLeft size={19} /><span>{activeModule.label}</span></Link>
+            <Link to={navPath('/')} aria-label="Torna alla Home" className="mobile-back"><ArrowLeft size={19} /><span>{titledSection.label}</span></Link>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <NotificationsBell />
             </div>
@@ -339,15 +391,23 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           means "Altro" alone is enough; no header menu button needed at
           all anymore. */}
       <nav className="mobile-nav" aria-label="Navigazione mobile">
-        {[shellNavigation[0], ...(messaging ? [messaging] : []), ...modules.slice(0, 1)].map((item) => (
+        {[shellNavigation[0], ...(messaging ? [messaging] : [])].map((item) => (
           <NavLink className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)}>
             <item.icon size={19} /><span>{item.label}</span>
           </NavLink>
         ))}
-        {/* "Altro" opens the same drawer the hamburger used to, rather than
-            hard-slicing the enabled modules down to whatever fits --
-            every module stays one tap away instead of some silently
-            losing their bottom-nav slot depending on activation order. */}
+        {/* A fixed icon with one fixed meaning -- "see your modules" --
+            rather than a shortcut to one arbitrary module (static, often
+            wrong) or whichever one you're currently in (dynamic, changes
+            under your thumb). One extra tap into the sheet below, but
+            never a guess. */}
+        <button
+          type="button"
+          className={`mobile-nav-item${modulesOpen ? ' active' : ''}`}
+          onClick={() => setModulesOpen(true)}
+        >
+          <Boxes size={19} /><span>Moduli</span>
+        </button>
         <button
           type="button"
           className={`mobile-nav-item${drawerOpen ? ' active' : ''}`}
@@ -357,6 +417,24 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         </button>
       </nav>
 
+      {modulesMounted && (
+        <div className={`drawer-scrim${modulesState === 'open' ? ' is-open' : ''}`} onClick={() => setModulesOpen(false)}>
+          <div ref={modulesRef} className={`drawer-panel${modulesState === 'open' ? ' is-open' : ''}`} onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Moduli">
+            <div className="drawer-header">
+              <strong>Moduli</strong>
+              <button type="button" aria-label="Chiudi" onClick={() => setModulesOpen(false)}><X size={20} /></button>
+            </div>
+            <nav className="sidebar-nav" aria-label="Moduli">
+              {modules.map((item) => (
+                <NavLink className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)} onClick={() => setModulesOpen(false)}>
+                  <item.icon size={18} /><span>{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+        </div>
+      )}
+
       {drawerMounted && (
         <div className={`drawer-scrim${drawerState === 'open' ? ' is-open' : ''}`} onClick={() => setDrawerOpen(false)}>
           <div ref={drawerRef} className={`drawer-panel${drawerState === 'open' ? ' is-open' : ''}`} onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Menu">
@@ -365,7 +443,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
               <button type="button" aria-label="Chiudi menu" onClick={() => setDrawerOpen(false)}><X size={20} /></button>
             </div>
             {propertySwitcher}
-            <nav className="sidebar-nav" aria-label="Navigazione principale">{navSections}</nav>
+            <nav className="sidebar-nav" aria-label="Navigazione principale">{drawerSections}</nav>
             <div className="drawer-account"><AccountMenu name={displayName} /></div>
           </div>
         </div>
