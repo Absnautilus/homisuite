@@ -620,28 +620,13 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
   .drawer-panel .property-switcher { margin-bottom: 14px; }
 }
 
-/* Floating help button -- present on every real-staff screen (see
-   HelpButton.tsx), always the same corner so it's never something to
-   relocate. Sits above the mobile nav bar on narrow screens rather than
-   under it; desktop has no bottom bar to clear. */
-.help-fab {
-  position: fixed; right: 20px; bottom: 20px; z-index: 20;
-  width: 50px; height: 50px; border-radius: 999px; border: 1px solid var(--line-strong);
-  background: var(--accent); color: #fff; display: grid; place-items: center;
-  box-shadow: var(--shadow-lg); cursor: pointer;
-  transition: transform var(--motion-panel) var(--motion-ease), filter var(--motion-panel) var(--motion-ease);
-}
-.help-fab:hover { filter: brightness(1.06); transform: translateY(-2px); }
-.help-fab.has-update { animation: help-fab-pulse 2.2s ease-in-out infinite; }
-
-/* Housekeeping's minimal bar (facchino tier, or "Modalità semplice" opted
-   into) has its own top row with a way out already in it -- a second,
-   bottom-right floating "?" there reads as a stray control rather than
-   part of that bar. HelpButton portals the trigger into that row's own
-   slot instead (see HELP_SLOT_ID in HelpButton.tsx), so this is a real
-   flex sibling there, not a fixed-position guess -- just needs the same
-   small icon-button look as that row's own controls (Esci, Impostazioni)
-   rather than the big accent circle. */
+/* The "?" help trigger's one visual style everywhere: a real flex sibling
+   of the account/notifications controls (sidebar on desktop, mobile header
+   on phone -- see ShellLayout.tsx), not a fixed-position floating circle
+   that has to dodge the bottom nav. Housekeeping's minimal bar (facchino
+   tier, or "Modalità semplice" opted into) reuses this same look via a
+   portal into its own top row instead (see HELP_SLOT_ID in
+   HelpButton.tsx), next to that row's own Esci/Impostazioni controls. */
 .help-fab-inline {
   position: relative; width: 40px; height: 40px; border-radius: 999px; border: 0;
   background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer;
@@ -652,11 +637,6 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
   position: absolute; top: -2px; right: -2px; width: 14px; height: 14px; border-radius: 999px;
   background: var(--red-ink); border: 2px solid var(--surface);
 }
-@keyframes help-fab-pulse {
-  0%, 100% { box-shadow: var(--shadow-lg), 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
-  50% { box-shadow: var(--shadow-lg), 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent); }
-}
-
 /* The guided-step body: one icon + heading + short list per step, swapped
    out (not scrolled through) as the person moves between steps -- a
    carousel reads as a guided walkthrough, a long scrolling list reads as
@@ -673,7 +653,6 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .help-fab.has-update { animation: none; }
   .help-step { animation: none; }
 }
 
@@ -682,10 +661,6 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
 .help-dot { width: 7px; height: 7px; border-radius: 999px; border: 0; padding: 0; background: var(--line-strong); cursor: pointer; transition: width .22s var(--motion-ease), background .22s var(--motion-ease); }
 .help-dot.is-active { width: 20px; border-radius: 999px; background: var(--accent); }
 .help-footer-actions { display: flex; justify-content: flex-end; gap: 8px; }
-
-@media (max-width: 920px) {
-  .help-fab { right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); }
-}
 
 /* The interactive tour (TourOverlay) -- spotlights a real element already
    on the page instead of describing it in a modal. .tour-dim is the

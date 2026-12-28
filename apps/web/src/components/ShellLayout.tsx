@@ -363,7 +363,10 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         <div data-tour="brand">{brandMark}</div>
         <div data-tour="property-switcher">{propertySwitcher}</div>
         <nav className="sidebar-nav" aria-label="Navigazione principale" data-tour="nav">{navSections}</nav>
-        <div className="sidebar-account" data-tour="account"><NotificationsBell /><AccountMenu name={displayName} /></div>
+        <div className="sidebar-account" data-tour="account">
+          {!helpDock && <HelpButton moduleKey={helpKeyForPath(effectivePathname)} inline />}
+          <NotificationsBell /><AccountMenu name={displayName} />
+        </div>
       </aside>
 
       <div className="shell-content">
@@ -371,6 +374,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           <header className="mobile-header mobile-header-module">
             <Link to={navPath('/')} aria-label="Torna alla Home" className="mobile-back"><ArrowLeft size={19} /><span>{titledSection.label}</span></Link>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {!helpDock && <HelpButton moduleKey={helpKeyForPath(effectivePathname)} inline />}
               <NotificationsBell />
             </div>
           </header>
@@ -378,6 +382,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           <header className="mobile-header">
             <div>{brandMark}<small>{runtime.property?.name}</small></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {!helpDock && <HelpButton moduleKey={helpKeyForPath(effectivePathname)} inline />}
               <NotificationsBell />
             </div>
           </header>
@@ -449,7 +454,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         </div>
       )}
 
-      <HelpButton moduleKey={helpKeyForPath(effectivePathname)} dock={helpDock} />
+      {helpDock && <HelpButton moduleKey={helpKeyForPath(effectivePathname)} dock />}
       <SimplifiedSettingsButton dock={helpDock} canToggleSimpleMode={!isFacchino} />
     </div>
   )
