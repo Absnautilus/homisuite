@@ -613,7 +613,7 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
   .module-card { padding: 20px 20px 18px; }
   .module-card-decor { display: none; }
   .mobile-nav { position: fixed; z-index: 30; inset: auto 0 0 0; min-height: 64px; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface); border-top: 1px solid var(--line); }
-  .mobile-nav-item { display: grid; place-items: center; align-content: center; gap: 4px; color: var(--muted); font-size: 0.67rem; font-weight: 650; }
+  .mobile-nav-item { display: grid; place-items: center; align-content: center; gap: 4px; color: var(--muted); font-size: 0.67rem; font-weight: 650; background: transparent; border: 0; padding: 0; }
   .mobile-nav-item.active { color: var(--accent-text); }
   .drawer-scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(16, 15, 30, 0.4); opacity: 0; transition: opacity var(--motion-panel) var(--motion-ease); }
   .drawer-scrim.is-open { opacity: 1; }

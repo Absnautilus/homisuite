@@ -337,11 +337,22 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
 
       {!activeModule && (
         <nav className="mobile-nav" aria-label="Navigazione mobile">
-          {[shellNavigation[0], ...(messaging ? [messaging] : []), ...modules.slice(0, 2)].map((item) => (
+          {[shellNavigation[0], ...(messaging ? [messaging] : []), ...modules.slice(0, 1)].map((item) => (
             <NavLink className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)}>
               <item.icon size={19} /><span>{item.label}</span>
             </NavLink>
           ))}
+          {/* "Altro" opens the same drawer the hamburger does, rather than
+              hard-slicing the enabled modules down to whatever fits --
+              every module stays one tap away instead of some silently
+              losing their bottom-nav slot depending on activation order. */}
+          <button
+            type="button"
+            className={`mobile-nav-item${drawerOpen ? ' active' : ''}`}
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Menu size={19} /><span>Altro</span>
+          </button>
         </nav>
       )}
 
