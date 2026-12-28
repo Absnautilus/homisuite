@@ -320,11 +320,6 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
             <Link to={navPath('/')} aria-label="Torna alla Home" className="mobile-back"><ArrowLeft size={19} /><span>{activeModule.label}</span></Link>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <NotificationsBell />
-              {/* Still needed here specifically: the bottom nav (with its
-                  own "Altro" drawer shortcut) is hidden while inside a
-                  module, so this is the only way to reach the drawer
-                  without backing out to Home first. */}
-              <MenuToggle open={drawerOpen} onToggle={() => setDrawerOpen((open) => !open)} />
             </div>
           </header>
         ) : (
@@ -338,26 +333,29 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         <main className="page-content"><Outlet /></main>
       </div>
 
-      {!activeModule && (
-        <nav className="mobile-nav" aria-label="Navigazione mobile">
-          {[shellNavigation[0], ...(messaging ? [messaging] : []), ...modules.slice(0, 1)].map((item) => (
-            <NavLink className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)}>
-              <item.icon size={19} /><span>{item.label}</span>
-            </NavLink>
-          ))}
-          {/* "Altro" opens the same drawer the hamburger does, rather than
-              hard-slicing the enabled modules down to whatever fits --
-              every module stays one tap away instead of some silently
-              losing their bottom-nav slot depending on activation order. */}
-          <button
-            type="button"
-            className={`mobile-nav-item${drawerOpen ? ' active' : ''}`}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <Menu size={19} /><span>Altro</span>
-          </button>
-        </nav>
-      )}
+      {/* Always shown, module pages included -- it used to hide here, which
+          left the drawer reachable only through a header hamburger that
+          only the module header had. One consistent bottom nav everywhere
+          means "Altro" alone is enough; no header menu button needed at
+          all anymore. */}
+      <nav className="mobile-nav" aria-label="Navigazione mobile">
+        {[shellNavigation[0], ...(messaging ? [messaging] : []), ...modules.slice(0, 1)].map((item) => (
+          <NavLink className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)}>
+            <item.icon size={19} /><span>{item.label}</span>
+          </NavLink>
+        ))}
+        {/* "Altro" opens the same drawer the hamburger used to, rather than
+            hard-slicing the enabled modules down to whatever fits --
+            every module stays one tap away instead of some silently
+            losing their bottom-nav slot depending on activation order. */}
+        <button
+          type="button"
+          className={`mobile-nav-item${drawerOpen ? ' active' : ''}`}
+          onClick={() => setDrawerOpen(true)}
+        >
+          <Menu size={19} /><span>Altro</span>
+        </button>
+      </nav>
 
       {drawerMounted && (
         <div className={`drawer-scrim${drawerState === 'open' ? ' is-open' : ''}`} onClick={() => setDrawerOpen(false)}>
@@ -376,18 +374,5 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
       <HelpButton moduleKey={helpKeyForPath(effectivePathname)} dock={helpDock} />
       <SimplifiedSettingsButton dock={helpDock} canToggleSimpleMode={!isFacchino} />
     </div>
-  )
-}
-
-// Menu morphs into X in place, instead of swapping to a different button, so
-// the same control reads as continuous across opening and closing. Both
-// icons come from lucide (same stroke weight as the rest of the header,
-// e.g. the back arrow) rather than hand-drawn bars.
-function MenuToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" aria-label={open ? 'Chiudi menu' : 'Apri menu'} className="menu-toggle" onClick={onToggle}>
-      <Menu size={20} className={`menu-toggle-icon${open ? ' is-hidden' : ''}`} aria-hidden="true" />
-      <X size={20} className={`menu-toggle-icon${open ? '' : ' is-hidden'}`} aria-hidden="true" />
-    </button>
   )
 }
