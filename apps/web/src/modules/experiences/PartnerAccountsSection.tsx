@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Button, Tabs, useUndo } from '@homisuite/ui'
+import { Button, Tabs } from '@homisuite/ui'
 import { supabase } from '../../core/client'
-import { HotelPartnerConnections } from '../partnerDirectory/HotelPartnerConnections'
-import { createServicePartner, createServicePartnerUserCredentials, inviteServicePartnerUser, setServicePartnerUserActive } from '../dining/api'
-import type { ServicePartnerUser, ServicePartnerWithContext } from '../dining/types'
+import { PartnerDirectorySearch } from '../partnerDirectory/PartnerDirectorySearch'
+import { PartnerOperatorSlideOver } from '../partnerDirectory/PartnerOperatorSlideOver'
+import { PartnerRequestsList } from '../partnerDirectory/PartnerRequestsList'
+import { createServicePartner } from '../dining/api'
+import type { ServicePartnerWithContext } from '../dining/types'
 import { listServicePartnersForHotel } from './api'
 import { readableExperiencesError } from './readableExperiencesError'
 
@@ -12,30 +14,20 @@ interface PartnerAccountsSectionProps {
   canManage: boolean
 }
 
-const EMPTY_CREDENTIALS_FORM = { fullName: '', email: '', password: '' }
-const EMPTY_INVITE_FORM = { fullName: '', email: '' }
-
-// Same manual-creation ("Credenziali") + email-invite ("Invito email")
-// shape as Dining's own PartnerAccountsSection -- createServicePartner/
-// createServicePartnerUserCredentials/inviteServicePartnerUser/
-// setServicePartnerUserActive are generic across service_partners.kind,
-// so only the listing query (listServicePartnersForHotel, Experiences'
-// own, joining through `experiences` instead of `restaurants`) is
-// module-specific here.
+// Same shape as Dining's own PartnerAccountsSection -- see its header
+// comment for the reasoning (account management/negotiation live in
+// PartnerOperatorSlideOver now, reached via "Gestisci"; createServicePartner
+// is generic across service_partners.kind; only the listing query,
+// Experiences' own listServicePartnersForHotel joining through
+// `experiences` instead of `restaurants`, is module-specific here).
 export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSectionProps) {
+  const [subTab, setSubTab] = useState<'partner' | 'scopri' | 'richieste'>('partner')
   const [partners, setPartners] = useState<ServicePartnerWithContext[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [creatingFor, setCreatingFor] = useState<string | null>(null)
-  const [createMode, setCreateMode] = useState<'credentials' | 'email'>('credentials')
-  const [credentialsForm, setCredentialsForm] = useState(EMPTY_CREDENTIALS_FORM)
-  const [inviteForm, setInviteForm] = useState(EMPTY_INVITE_FORM)
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
-  const [inviteSentFor, setInviteSentFor] = useState<string | null>(null)
   const [newPartnerName, setNewPartnerName] = useState('')
   const [creatingPartner, setCreatingPartner] = useState(false)
   const [partnerError, setPartnerError] = useState<string | null>(null)
-  const pushUndo = useUndo()
+  const [managingPartner, setManagingPartner] = useState<ServicePartnerWithContext | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -48,52 +40,6 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
 
   useEffect(() => { void load() }, [load])
 
-  function openCreateForm(partnerId: string) {
-    setCreatingFor(partnerId)
-    setCreateMode('credentials')
-    setCredentialsForm(EMPTY_CREDENTIALS_FORM)
-    setInviteForm(EMPTY_INVITE_FORM)
-    setCreateError(null)
-    setInviteSentFor(null)
-  }
-
-  async function submitCredentials(event: FormEvent<HTMLFormElement>, partnerId: string) {
-    event.preventDefault()
-    setCreating(true)
-    setCreateError(null)
-    try {
-      await createServicePartnerUserCredentials(supabase, partnerId, credentialsForm.fullName.trim(), credentialsForm.email.trim(), credentialsForm.password)
-      setCreatingFor(null)
-      await load()
-    } catch (cause) {
-      setCreateError(readableExperiencesError(cause))
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  async function submitInvite(event: FormEvent<HTMLFormElement>, partnerId: string) {
-    event.preventDefault()
-    setCreating(true)
-    setCreateError(null)
-    try {
-      await inviteServicePartnerUser(supabase, partnerId, inviteForm.fullName.trim(), inviteForm.email.trim())
-      setInviteSentFor(partnerId)
-      setInviteForm(EMPTY_INVITE_FORM)
-    } catch (cause) {
-      setCreateError(readableExperiencesError(cause))
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  // Creates the partner org itself -- the step that was missing entirely:
-  // every partner-account helper below this one only ever adds a login to
-  // a service_partners row that already exists, which until now could only
-  // come from an experience's own "Gestisci" panel. A freshly created
-  // partner has no login yet, so this opens that same create-account form
-  // immediately rather than leaving the person to find the new row in the
-  // list and click again.
   async function submitNewPartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const name = newPartnerName.trim()
@@ -101,10 +47,9 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
     setCreatingPartner(true)
     setPartnerError(null)
     try {
-      const created = await createServicePartner(supabase, 'experience_operator', name)
+      await createServicePartner(supabase, 'experience_operator', name)
       setNewPartnerName('')
       await load()
-      openCreateForm(created.id)
     } catch (cause) {
       setPartnerError(readableExperiencesError(cause))
     } finally {
@@ -112,121 +57,94 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
     }
   }
 
-  async function toggleActive(user: ServicePartnerUser) {
-    const was = user.active
-    setError(null)
-    try {
-      await setServicePartnerUserActive(supabase, user.id, !was)
-      await load()
-      pushUndo({
-        message: `${user.full_name} ${was ? 'disattivato' : 'riattivato'}.`,
-        undo: async () => {
-          await setServicePartnerUserActive(supabase, user.id, was)
-          await load()
-        },
-      })
-    } catch (cause) {
-      setError(readableExperiencesError(cause))
-    }
-  }
-
   return (
     <div className="page-stack">
-    <section className="shell-card">
-      <div className="section-heading" style={{ padding: '16px 20px 0' }}>
-        <h2>Operatori partner</h2>
-        <p>
-          {partners === null ? "Gli account con cui lo staff dell'operatore partner accede a Homisuite Partner per gestire le prenotazioni."
-            : partners.length === 0 ? 'Nessun operatore partner creato finora.'
-            : `${partners.length} ${partners.length === 1 ? 'operatore partner' : 'operatori partner'}.`}
-        </p>
-      </div>
-      <div style={{ padding: '16px 20px 20px', display: 'grid', gap: 16 }}>
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <Tabs
+        aria-label="Sezioni Partner Esperienze"
+        items={[
+          { value: 'partner', label: 'Partner' },
+          { value: 'scopri', label: 'Scopri' },
+          { value: 'richieste', label: 'Richieste' },
+        ]}
+        value={subTab}
+        onValueChange={(next) => setSubTab(next as typeof subTab)}
+      />
 
-        {canManage ? (
-          <form onSubmit={submitNewPartner} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-            <label className="form-field" style={{ flex: 1, margin: 0 }}><span>Nuovo operatore partner</span>
-              <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Nome dell'operatore partner" maxLength={120} />
-            </label>
-            <Button type="submit" variant="secondary" disabled={creatingPartner || !newPartnerName.trim()}>{creatingPartner ? 'Creazione…' : 'Crea'}</Button>
-          </form>
-        ) : null}
-        {partnerError ? <p className="form-error" role="alert">{partnerError}</p> : null}
+      {subTab === 'richieste' ? (
+        <section className="shell-card">
+          <div className="section-heading" style={{ padding: '16px 20px 0' }}>
+            <h2>Richieste di collaborazione</h2>
+            <p>Inviti ricevuti da operatori partner, e lo stato di quelli che hai inviato tu.</p>
+          </div>
+          <div style={{ padding: '16px 20px 20px' }}>
+            <PartnerRequestsList hotelId={hotelId} kind="experience_operator" />
+          </div>
+        </section>
+      ) : subTab === 'scopri' ? (
+        <section className="shell-card">
+          <div className="section-heading" style={{ padding: '16px 20px 0' }}>
+            <h2>Scopri nuovi partner</h2>
+            <p>Tutti gli operatori partner disponibili, con filtro e ricerca per nome.</p>
+          </div>
+          <div style={{ padding: '16px 20px 20px' }}>
+            <PartnerDirectorySearch hotelId={hotelId} kind="experience_operator" onInvited={() => void load()} />
+          </div>
+        </section>
+      ) : (
+        <section className="shell-card">
+          <div className="section-heading" style={{ padding: '16px 20px 0' }}>
+            <h2>Operatori partner</h2>
+            <p>
+              {partners === null ? "Gli account con cui lo staff dell'operatore partner accede a Homisuite Partner per gestire le prenotazioni."
+                : partners.length === 0 ? 'Nessun operatore partner creato finora.'
+                : `${partners.length} ${partners.length === 1 ? 'operatore partner' : 'operatori partner'}.`}
+            </p>
+          </div>
+          <div style={{ padding: '16px 20px 20px', display: 'grid', gap: 16 }}>
+            {error ? <p className="form-error" role="alert">{error}</p> : null}
 
-        {partners === null ? (
-          <p className="muted">Caricamento…</p>
-        ) : (
-          partners.map((partner) => (
-            <div key={partner.id} style={{ border: '1px solid var(--line, #e3e5f3)', borderRadius: 12, padding: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                <strong>{partner.name}</strong>
-                <span className="muted" style={{ fontSize: 12 }}>{partner.restaurantNames.length > 0 ? partner.restaurantNames.join(', ') : 'Non ancora collegato a nessuna esperienza'}</span>
-              </div>
+            {canManage ? (
+              <form onSubmit={submitNewPartner} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                <label className="form-field" style={{ flex: 1, margin: 0 }}><span>Nuovo operatore partner</span>
+                  <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} placeholder="Nome dell'operatore partner" maxLength={120} />
+                </label>
+                <Button type="submit" variant="secondary" disabled={creatingPartner || !newPartnerName.trim()}>{creatingPartner ? 'Creazione…' : 'Crea'}</Button>
+              </form>
+            ) : null}
+            {partnerError ? <p className="form-error" role="alert">{partnerError}</p> : null}
 
-              <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
-                {partner.users.length === 0 ? 'Nessun account creato.' : `${partner.users.length} ${partner.users.length === 1 ? 'account' : 'account'} creati.`}
-              </p>
-              <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0', display: 'grid', gap: 6 }}>
-                {partner.users.map((user) => (
-                  <li key={user.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span>{user.full_name}{!user.active ? ' · disattivato' : ''}</span>
-                    {canManage ? (
-                      <Button variant="secondary" size="sm" onClick={() => void toggleActive(user)}>
-                        {user.active ? 'Disattiva' : 'Riattiva'}
-                      </Button>
-                    ) : null}
+            {partners === null ? (
+              <p className="muted">Caricamento…</p>
+            ) : partners.length === 0 ? null : (
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+                {partners.map((partner) => (
+                  <li key={partner.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>
+                      {partner.name}
+                      <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>
+                        {partner.restaurantNames.length > 0 ? partner.restaurantNames.join(', ') : 'Non ancora collegato a nessuna esperienza'}
+                      </span>
+                    </span>
+                    <Button variant="secondary" size="sm" onClick={() => setManagingPartner(partner)}>Gestisci</Button>
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+        </section>
+      )}
 
-              {canManage ? (
-                creatingFor === partner.id ? (
-                  <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
-                    <Tabs
-                      aria-label="Modalità di creazione account"
-                      items={[
-                        { value: 'credentials', label: 'Credenziali' },
-                        { value: 'email', label: 'Invito email' },
-                      ]}
-                      value={createMode}
-                      onValueChange={(next) => { setCreateMode(next as typeof createMode); setCreateError(null) }}
-                    />
-                    {createMode === 'credentials' ? (
-                      <form onSubmit={(event) => void submitCredentials(event, partner.id)} style={{ display: 'grid', gap: 8 }}>
-                        <input required autoComplete="off" placeholder="Nome e cognome" value={credentialsForm.fullName} onChange={(e) => setCredentialsForm((f) => ({ ...f, fullName: e.target.value }))} />
-                        <input required type="email" autoComplete="off" placeholder="Email" value={credentialsForm.email} onChange={(e) => setCredentialsForm((f) => ({ ...f, email: e.target.value }))} />
-                        <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} placeholder="Password (min. 8 caratteri)" value={credentialsForm.password} onChange={(e) => setCredentialsForm((f) => ({ ...f, password: e.target.value }))} />
-                        {createError ? <p className="form-error" role="alert">{createError}</p> : null}
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <Button type="submit" disabled={creating}>{creating ? 'Creazione…' : 'Crea account'}</Button>
-                          <Button type="button" variant="ghost" onClick={() => setCreatingFor(null)}>Annulla</Button>
-                        </div>
-                      </form>
-                    ) : (
-                      <form onSubmit={(event) => void submitInvite(event, partner.id)} style={{ display: 'grid', gap: 8 }}>
-                        <input required autoComplete="off" placeholder="Nome e cognome" value={inviteForm.fullName} onChange={(e) => setInviteForm((f) => ({ ...f, fullName: e.target.value }))} />
-                        <input required type="email" autoComplete="off" placeholder="Email" value={inviteForm.email} onChange={(e) => setInviteForm((f) => ({ ...f, email: e.target.value }))} />
-                        {createError ? <p className="form-error" role="alert">{createError}</p> : null}
-                        {inviteSentFor === partner.id ? <p className="dining-visibility-note" style={{ marginBottom: 0 }}>Invito inviato.</p> : null}
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <Button type="submit" disabled={creating || !inviteForm.fullName.trim() || !inviteForm.email.trim()}>{creating ? 'Invio…' : 'Invia invito'}</Button>
-                          <Button type="button" variant="ghost" onClick={() => setCreatingFor(null)}>Annulla</Button>
-                        </div>
-                      </form>
-                    )}
-                  </div>
-                ) : (
-                  <Button variant="secondary" style={{ marginTop: 12 }} onClick={() => openCreateForm(partner.id)}>+ Crea account</Button>
-                )
-              ) : null}
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-
-    <HotelPartnerConnections hotelId={hotelId} canManage={canManage} kind="experience_operator" />
+      {managingPartner ? (
+        <PartnerOperatorSlideOver
+          open
+          onClose={() => setManagingPartner(null)}
+          hotelId={hotelId}
+          kind="experience_operator"
+          servicePartnerId={managingPartner.id}
+          partnerName={managingPartner.name}
+          canManage={canManage}
+        />
+      ) : null}
     </div>
   )
 }
