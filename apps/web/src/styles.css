@@ -90,14 +90,22 @@
     --muted: #9294b8;
     --line: #332f55;
     --line-strong: #413c68;
-    --accent: #c77dee;
-    --accent-ink: #1b0c24;
+    /* Same saturated purple as light mode (not a paler dark-mode-only
+       tint): that paler tint needed near-black ink to read, which put the
+       one bright pastel-on-black combo in an otherwise all-dark-surfaces/
+       light-text UI -- it read as a stuck-on sticker rather than part of
+       the theme. This hue reads fine on a dark page at normal UI sizes,
+       and keeps the "accent fill + white ink" formula identical across
+       both themes. */
+    --accent: #9c4fc7;
+    --accent-ink: #ffffff;
     --accent-soft: #2c1e3b;
     --accent-soft-line: #4a3260;
-    /* One step lighter than --accent (#c77dee) rather than equal to it: on
-       --accent-soft, #c77dee itself only read at 5.6:1 (fails the 7:1 AAA
-       text minimum, found auditing .select-option.highlighted). Still reads
-       at 7.6:1+ everywhere --accent-text was already used against --surface. */
+    /* Lighter than --accent on purpose, for AAA text contrast on
+       --accent-soft specifically (the plain --accent fill only read at
+       5.6:1 there, found auditing .select-option.highlighted -- under the
+       7:1 AAA text minimum). Reads at 7.6:1+ everywhere --accent-text was
+       already used against --surface. */
     --accent-text: #d398f2;
     --accent-light: #e9c3fb;
     --decorative-blue: #7291f3;
@@ -133,8 +141,9 @@
   --muted: #9294b8;
   --line: #332f55;
   --line-strong: #413c68;
-  --accent: #c77dee;
-  --accent-ink: #1b0c24;
+  /* Same values and reasoning as the prefers-color-scheme block above. */
+  --accent: #9c4fc7;
+  --accent-ink: #ffffff;
   --accent-soft: #2c1e3b;
   --accent-soft-line: #4a3260;
   --accent-text: #d398f2;
