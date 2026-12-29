@@ -10,15 +10,19 @@ import { Button, ModuleNav } from '@homisuite/ui'
 import {
   getMyPartner,
   listMyDrivers,
+  listMyHotelRequests,
   listMyReservations,
+  listMyTerms,
   listMyTransfers,
   NoPartnerAccountError,
+  selfRegisterServicePartner,
   subscribeToReservations,
   subscribeToTransfers,
 } from '../api'
+import { clearPendingSignup, readPendingSignup } from './SignupScreen'
 import { supabase } from '../lib/supabase'
 import { TERMINAL_RESERVATION_STATUSES } from '../types'
-import type { PartnerCapacity, PartnerDriver, PartnerKind, PartnerReservation, PartnerTransfer } from '../types'
+import type { PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerKind, PartnerReservation, PartnerTerms, PartnerTransfer } from '../types'
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
 import { TransfersPanel } from './TransfersPanel'
@@ -57,6 +61,9 @@ export function Dashboard() {
   const [noAccount, setNoAccount] = useState(false)
   const [tab, setTab] = useState<MainTab>('hub')
   const [email, setEmail] = useState<string | null>(null)
+  const [directoryAccess, setDirectoryAccess] = useState(false)
+  const [hotelRequests, setHotelRequests] = useState<PartnerHotelRequest[]>([])
+  const [terms, setTerms] = useState<PartnerTerms[]>([])
 
   // AuthGate only ever renders this once a session exists, so this is just
   // reading what's already there -- not re-checking whether one does.
@@ -68,10 +75,19 @@ export function Dashboard() {
     setError(null)
     try {
       const partner = await getMyPartner()
+      // Confirms a pending self-registration (if any) truly finished --
+      // only cleared once an account demonstrably exists, never pre-
+      // emptively in the catch block below, so a genuinely failed attempt
+      // keeps retrying on the next load instead of being silently dropped.
+      clearPendingSignup()
       setServicePartnerId(partner.servicePartnerId)
       setBusinessName(partner.businessName)
       setKind(partner.kind)
       setCapacity(partner.capacity)
+      setDirectoryAccess(partner.directoryAccess)
+      const [hotelRequestList, termsList] = await Promise.all([listMyHotelRequests(), listMyTerms()])
+      setHotelRequests(hotelRequestList)
+      setTerms(termsList)
       const capability = await supabase.rpc('partner_capability', { p_partner: partner.servicePartnerId })
       setRole(capability.data === 'manager' || capability.data === 'accounts' ? capability.data : 'operator')
       if (partner.kind === 'taxi_company') {
@@ -97,6 +113,36 @@ export function Dashboard() {
       }
     } catch (cause) {
       if (cause instanceof NoPartnerAccountError) {
+        // A pending self-registration (see SignupScreen) means the person
+        // signed up but their project requires confirming their email
+        // first -- signUp() gave no session back then, so
+        // selfRegisterServicePartner was never actually called. This is
+        // the first real session they get afterwards (right after
+        // confirming and logging in), so finish it now instead of ever
+        // showing "Accesso non disponibile" for a company that was never
+        // actually created.
+        const pending = readPendingSignup()
+        if (pending) {
+          try {
+            await selfRegisterServicePartner(pending.name, pending.kind, pending.fullName)
+          } catch {
+            // Could be a genuine failure, or this same effect firing twice
+            // in quick succession (React StrictMode double-invokes effects
+            // in dev; nothing rules out some other double-call in
+            // production either) racing two calls against
+            // self_register_service_partner's own "already registered"
+            // guard -- indistinguishable from here, and the harmless case
+            // is common enough not to give up on first failure. Retrying
+            // the load either way is the right next step: if an account
+            // exists now (this call made it, or the other racing one
+            // did), that retry's own getMyPartner() succeeds and clears
+            // pending for real; if it genuinely never got created,
+            // NoPartnerAccountError just fires again with pending still
+            // in localStorage, and this exact branch runs once more.
+          }
+          await load()
+          return
+        }
         setNoAccount(true)
         return
       }
@@ -255,6 +301,10 @@ export function Dashboard() {
             drivers={drivers}
             reload={load}
             agreements={current === 'agreements'}
+            servicePartnerId={servicePartnerId}
+            directoryAccess={directoryAccess}
+            hotelRequests={hotelRequests}
+            terms={terms}
           />
         ) : current === 'experiences' || current === 'specials' ? (
           <ServicesPanel

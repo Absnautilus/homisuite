@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { Button, Modal, PageHeader } from '@homisuite/ui'
 import { CalendarDays, Car, Inbox, Utensils } from 'lucide-react'
 import { TERMINAL_RESERVATION_STATUSES, TRANSFER_STATUS_LABELS } from '../types'
-import type { PartnerDriver, PartnerReservation, PartnerTransfer } from '../types'
+import type { PartnerDriver, PartnerHotelRequest, PartnerReservation, PartnerTerms, PartnerTransfer } from '../types'
 import { ServicesPanel, type Service, type RequestRow } from './ServicesPanel'
 import { TransfersPanel } from './TransfersPanel'
 import { ReservationsPanel } from './ReservationsPanel'
+import { HotelConnections } from './HotelConnections'
 
 const labels = { dining: 'Ristoranti', experiences: 'Experiences', specials: 'Specials', transfer: 'Transfer' }
 const states: Record<string, string> = {
@@ -31,6 +32,10 @@ export function Hub({
   drivers,
   reload,
   agreements,
+  servicePartnerId,
+  directoryAccess,
+  hotelRequests,
+  terms,
 }: {
   catalog: Service[]
   requests: RequestRow[]
@@ -40,6 +45,10 @@ export function Hub({
   drivers: PartnerDriver[]
   reload: () => Promise<void>
   agreements: boolean
+  servicePartnerId: string | null
+  directoryAccess: boolean
+  hotelRequests: PartnerHotelRequest[]
+  terms: PartnerTerms[]
 }) {
   const [hotel, H] = useState('')
   const [module, M] = useState('')
@@ -144,6 +153,15 @@ export function Hub({
           title="Hotel e commissioni"
           description="Condizioni concordate per servizio. Le percentuali indicano le tariffe, non gli importi liquidati."
         />
+        {servicePartnerId ? (
+          <HotelConnections
+            servicePartnerId={servicePartnerId}
+            directoryAccess={directoryAccess}
+            hotelRequests={hotelRequests}
+            terms={terms}
+            reload={reload}
+          />
+        ) : null}
         {!hotels.length && <p>Nessun hotel collegato.</p>}
         {hotels.map((h) => (
           <section className="partner-card" key={h}>

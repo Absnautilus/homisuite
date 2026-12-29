@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Tabs, useUndo } from '@homisuite/ui'
 import { supabase } from '../../core/client'
+import { HotelPartnerConnections } from '../partnerDirectory/HotelPartnerConnections'
 import { createServicePartner, createServicePartnerUserCredentials, inviteServicePartnerUser, setServicePartnerUserActive } from '../dining/api'
 import type { ServicePartnerUser, ServicePartnerWithContext } from '../dining/types'
 import { listServicePartnersForHotel } from './api'
@@ -130,6 +131,7 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
   }
 
   return (
+    <div className="page-stack">
     <section className="shell-card">
       <div className="section-heading" style={{ padding: '16px 20px 0' }}>
         <h2>Operatori partner</h2>
@@ -223,5 +225,8 @@ export function PartnerAccountsSection({ hotelId, canManage }: PartnerAccountsSe
         )}
       </div>
     </section>
+
+    <HotelPartnerConnections hotelId={hotelId} canManage={canManage} kind="experience_operator" />
+    </div>
   )
 }

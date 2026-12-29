@@ -1,5 +1,9 @@
 import { supabase } from './lib/supabase'
-import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind, PartnerReservation, PartnerTransfer } from './types'
+import type {
+  CommercialAgreement, CommissionBasis, CommissionType, HotelDirectoryResult, HotelRequestInitiator, HotelRequestStatus,
+  NegotiationStatus, PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerHours, PartnerKind,
+  PartnerReservation, PartnerTerms, PartnerTransfer, SelfRegisterableKind,
+} from './types'
 
 // Untyped SupabaseClient (see lib/supabase.ts) -- same escape hatch the
 // dining module's own apps/web/src/modules/dining/api.ts already uses for
@@ -28,20 +32,21 @@ export class NoPartnerAccountError extends Error {}
 // same transaction, see invite-service-partner-user), but a deactivated
 // account hits this too -- surfaced as its own error so the dashboard can
 // show a clear "access revoked" message instead of an empty list.
-export async function getMyPartner(): Promise<{ servicePartnerId: string; businessName: string; kind: PartnerKind; capacity: PartnerCapacity }> {
+export async function getMyPartner(): Promise<{ servicePartnerId: string; businessName: string; kind: PartnerKind; capacity: PartnerCapacity; directoryAccess: boolean }> {
   const { data, error } = await supabase
     .from('service_partner_users')
-    .select('service_partner_id, service_partners(name, kind, seats_indoor, seats_outdoor, availability_notes)')
+    .select('service_partner_id, service_partners(name, kind, seats_indoor, seats_outdoor, availability_notes, directory_access)')
     .eq('active', true)
     .maybeSingle()
   if (error) throw error
-  const partner = data?.service_partners as unknown as { name: string; kind: PartnerKind; seats_indoor: number | null; seats_outdoor: number | null; availability_notes: string | null } | null
+  const partner = data?.service_partners as unknown as { name: string; kind: PartnerKind; seats_indoor: number | null; seats_outdoor: number | null; availability_notes: string | null; directory_access: boolean } | null
   if (!data || !partner) throw new NoPartnerAccountError('no_active_partner_account')
   return {
     servicePartnerId: data.service_partner_id as string,
     businessName: partner.name,
     kind: partner.kind,
     capacity: { seatsIndoor: partner.seats_indoor, seatsOutdoor: partner.seats_outdoor, availabilityNotes: partner.availability_notes },
+    directoryAccess: partner.directory_access,
   }
 }
 
@@ -334,4 +339,91 @@ export function subscribeToTransfers(onChange: () => void) {
   return () => {
     supabase.removeChannel(channel)
   }
+}
+
+// --- Self-registration ---------------------------------------------------
+
+// Called once, right after signUp() gives this brand-new user a session.
+// If email confirmation is on and signUp() returns no session yet, the
+// caller (SignupScreen) stashes these same three values instead and
+// AuthGate/Dashboard retries this exact call the first time a session
+// *does* show up with no service_partner_users row yet -- see
+// Dashboard.tsx's own NoPartnerAccountError branch.
+export async function selfRegisterServicePartner(name: string, kind: SelfRegisterableKind, fullName: string): Promise<string> {
+  const { data, error } = await supabase.rpc('self_register_service_partner', { p_name: name, p_kind: kind, p_full_name: fullName })
+  if (error) throw error
+  return data as string
+}
+
+// --- Hotel directory (paid: directory_access on this account's own
+// service_partners row gates whether search_hotel_directory even runs) ---
+
+export async function searchHotelDirectory(query: string): Promise<HotelDirectoryResult[]> {
+  const { data, error } = await supabase.rpc('search_hotel_directory', { p_query: query.trim() || null })
+  if (error) throw error
+  return (data ?? []) as HotelDirectoryResult[]
+}
+
+export async function createHotelRequest(servicePartnerId: string, hotelId: string, message: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('service_partner_hotel_requests')
+    .insert({ service_partner_id: servicePartnerId, hotel_id: hotelId, initiated_by: 'partner', created_by: (await supabase.auth.getUser()).data.user?.id, message })
+  if (error) throw error
+}
+
+export async function listMyHotelRequests(): Promise<PartnerHotelRequest[]> {
+  const { data, error } = await supabase
+    .from('service_partner_hotel_requests')
+    .select('id, hotel_id, initiated_by, status, message, created_at, responded_at, hotels(name)')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data as unknown as Array<{
+    id: string; hotel_id: string; initiated_by: HotelRequestInitiator; status: HotelRequestStatus
+    message: string | null; created_at: string; responded_at: string | null; hotels: { name: string } | null
+  }>).map((row) => ({
+    id: row.id, hotelId: row.hotel_id, hotelName: row.hotels?.name ?? '—', initiatedBy: row.initiated_by,
+    status: row.status, message: row.message, createdAt: row.created_at, respondedAt: row.responded_at,
+  }))
+}
+
+export async function respondToHotelRequest(requestId: string, accept: boolean): Promise<void> {
+  const { error } = await supabase.rpc('respond_to_partner_hotel_request', { p_request_id: requestId, p_accept: accept })
+  if (error) throw error
+}
+
+// --- Terms (commission/partnership), one row per hotel this partner has
+// a relationship with -- visible and proposable from both sides now. ----
+
+export async function listMyTerms(): Promise<PartnerTerms[]> {
+  const { data, error } = await supabase
+    .from('service_partner_terms')
+    .select('hotel_id, commercial_agreement, commission_rate, commission_type, commission_basis, booking_notes, negotiation_status, proposed_by, hotels(name)')
+    .order('updated_at', { ascending: false })
+  if (error) throw error
+  return (data as unknown as Array<{
+    hotel_id: string; commercial_agreement: CommercialAgreement; commission_rate: number | null
+    commission_type: CommissionType; commission_basis: CommissionBasis; booking_notes: string | null
+    negotiation_status: NegotiationStatus; proposed_by: HotelRequestInitiator | null; hotels: { name: string } | null
+  }>).map((row) => ({
+    hotelId: row.hotel_id, hotelName: row.hotels?.name ?? '—', commercialAgreement: row.commercial_agreement,
+    commissionRate: row.commission_rate, commissionType: row.commission_type, commissionBasis: row.commission_basis,
+    bookingNotes: row.booking_notes, negotiationStatus: row.negotiation_status, proposedBy: row.proposed_by,
+  }))
+}
+
+export async function proposeTerms(
+  servicePartnerId: string, hotelId: string,
+  terms: { commercialAgreement: CommercialAgreement; commissionRate: number | null; commissionType: CommissionType; commissionBasis: CommissionBasis; bookingNotes: string | null },
+): Promise<void> {
+  const { error } = await supabase.rpc('propose_partner_terms', {
+    p_hotel_id: hotelId, p_service_partner_id: servicePartnerId,
+    p_commercial_agreement: terms.commercialAgreement, p_commission_rate: terms.commissionRate,
+    p_commission_type: terms.commissionType, p_commission_basis: terms.commissionBasis, p_booking_notes: terms.bookingNotes,
+  })
+  if (error) throw error
+}
+
+export async function acceptTerms(servicePartnerId: string, hotelId: string): Promise<void> {
+  const { error } = await supabase.rpc('accept_partner_terms', { p_hotel_id: hotelId, p_service_partner_id: servicePartnerId })
+  if (error) throw error
 }

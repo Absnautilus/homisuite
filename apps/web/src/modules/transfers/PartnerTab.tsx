@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Button, Tabs, useUndo } from '@homisuite/ui'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
+import { HotelPartnerConnections } from '../partnerDirectory/HotelPartnerConnections'
 import { createServicePartnerUserCredentials, inviteServicePartnerUser, setServicePartnerUserActive } from '../dining/api'
 import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS } from '../dining/types'
 import type { CommissionBasis, CommissionType, ServicePartnerUser } from '../dining/types'
@@ -348,6 +349,8 @@ export function PartnerTab({ hotelId, canManage }: PartnerTabProps) {
           </section>
         )
       })}
+
+      <HotelPartnerConnections hotelId={hotelId} canManage={canManage} kind="taxi_company" />
     </div>
   )
 }

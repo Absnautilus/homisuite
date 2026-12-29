@@ -120,3 +120,58 @@ export interface PartnerBlackoutDate {
 }
 
 export const DAY_LABELS = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato']
+
+// The only three kinds a self-registering company can declare itself as
+// (self_register_service_partner's own check) -- 'spa'/'other' stay
+// admin-only, same as today, since nobody registers as those on their own.
+export type SelfRegisterableKind = 'taxi_company' | 'restaurant' | 'experience_operator'
+
+export interface HotelDirectoryResult {
+  id: string
+  name: string
+}
+
+export type HotelRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled'
+export type HotelRequestInitiator = 'hotel' | 'partner'
+
+export interface PartnerHotelRequest {
+  id: string
+  hotelId: string
+  hotelName: string
+  initiatedBy: HotelRequestInitiator
+  status: HotelRequestStatus
+  message: string | null
+  createdAt: string
+  respondedAt: string | null
+}
+
+export type NegotiationStatus = 'proposed' | 'agreed'
+export type CommercialAgreement = 'partner_commission' | 'partner_no_commission' | 'none'
+export type CommissionType = 'percentage' | 'fixed_amount'
+export type CommissionBasis = 'per_guest' | 'total'
+
+export const COMMERCIAL_AGREEMENT_LABELS: Record<CommercialAgreement, string> = {
+  partner_commission: 'Con commissione',
+  partner_no_commission: 'Senza commissione',
+  none: 'Da definire',
+}
+export const COMMISSION_TYPE_LABELS: Record<CommissionType, string> = {
+  percentage: 'Percentuale',
+  fixed_amount: 'Importo fisso',
+}
+export const COMMISSION_BASIS_LABELS: Record<CommissionBasis, string> = {
+  per_guest: 'Per ospite',
+  total: 'Sul totale',
+}
+
+export interface PartnerTerms {
+  hotelId: string
+  hotelName: string
+  commercialAgreement: CommercialAgreement
+  commissionRate: number | null
+  commissionType: CommissionType
+  commissionBasis: CommissionBasis
+  bookingNotes: string | null
+  negotiationStatus: NegotiationStatus
+  proposedBy: HotelRequestInitiator | null
+}

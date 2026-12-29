@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { PasswordField } from '../components/PasswordField'
 
@@ -44,6 +45,7 @@ export function LoginScreen() {
           {error ? <p className="login-error" role="alert">{error}</p> : null}
           <button className="login-submit" type="submit" disabled={pending}>{pending ? 'Accesso…' : 'Accedi'}</button>
         </form>
+        <p className="signup-switch">Nuova attività? <Link to="/registrati">Registrala</Link></p>
       </section>
     </main>
   )
