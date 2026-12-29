@@ -363,11 +363,12 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         <div data-tour="brand">{brandMark}</div>
         <div data-tour="property-switcher">{propertySwitcher}</div>
         <nav className="sidebar-nav" aria-label="Navigazione principale" data-tour="nav">{navSections}</nav>
-        <div className="sidebar-account" data-tour="account">
-          {!helpDock && <HelpButton moduleKey={helpKeyForPath(effectivePathname)} inline />}
-          <NotificationsBell /><AccountMenu name={displayName} />
-        </div>
+        <div className="sidebar-account" data-tour="account"><AccountMenu name={displayName} /></div>
       </aside>
+      {/* Desktop only (hidden under 920px, see styles.css) -- a top-right
+          corner rather than tucked into the sidebar's account row, so it
+          reads as a global utility instead of part of the account menu. */}
+      <div className="desktop-notifications-corner"><NotificationsBell /></div>
 
       <div className="shell-content">
         {titledSection ? (
@@ -454,7 +455,12 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
         </div>
       )}
 
-      {helpDock && <HelpButton moduleKey={helpKeyForPath(effectivePathname)} dock />}
+      {helpDock
+        ? <HelpButton moduleKey={helpKeyForPath(effectivePathname)} dock />
+        /* Desktop's own floating circle (hidden under 920px in CSS) -- the
+           mobile headers above already carry their own inline instance,
+           so this one only ever shows up once, on the wide layout. */
+        : <HelpButton moduleKey={helpKeyForPath(effectivePathname)} />}
       <SimplifiedSettingsButton dock={helpDock} canToggleSimpleMode={!isFacchino} />
     </div>
   )

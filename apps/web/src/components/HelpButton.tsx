@@ -39,11 +39,11 @@ function markSeen(key: string, version: number) {
 
 // Present on every real-staff screen so there's always the same "?"
 // reachable, regardless of which module is open. ShellLayout mounts it
-// inline (see `inline`) next to the account/notifications controls --
-// sidebar on desktop, mobile header on phone -- the same "one component,
-// several simultaneous instances, CSS picks which one shows" shape already
-// used for NotificationsBell, rather than a single floating circle that
-// has to dodge the bottom nav on narrow screens. Clicking it always opens
+// inline (see `inline`) in each mobile header, next to NotificationsBell --
+// the bottom nav is always visible there now, so a fixed-position circle
+// has no dead corner left to float in without colliding with it. Desktop
+// keeps the plain floating circle (no bottom bar to dodge), mounted once
+// with no extra props. Clicking it always opens
 // this screen's own guide (the HelpTopic modal below) -- it never jumps
 // straight into the tour on its own, so it behaves the same everywhere and
 // never fires something the person didn't ask for. When this module also
@@ -139,19 +139,22 @@ export function HelpButton({ moduleKey, dock = false, inline = false }: { module
   const section = topic.sections[stepIndex]!
   const Icon = section.icon
 
-  // Every real rendering path -- inline, or docked into the minimal bar's
-  // own slot -- uses the same small icon-button look; there's no longer a
-  // floating full-size circle variant to size up for.
+  // Small icon-button look when actually inline (mobile header) or docked
+  // into the minimal bar's own slot; the floating full-size circle is
+  // desktop's own, separate look (see .help-fab, hidden under 920px --
+  // mobile never renders this branch since every mobile call site passes
+  // `inline`).
+  const small = inline || Boolean(helpSlot)
   const trigger = (
     <button
       ref={triggerRef}
       type="button"
       data-tour="help-fab"
-      className="help-fab-inline"
+      className={small ? 'help-fab-inline' : 'help-fab'}
       aria-label={hasUpdate ? 'Guida di questa sezione (aggiornata)' : 'Guida di questa sezione'}
       onClick={onFabClick}
     >
-      <CircleHelp size={18} />
+      <CircleHelp size={small ? 18 : 22} />
       {hasUpdate ? <span className="help-fab-dot" aria-hidden="true" /> : null}
     </button>
   )
