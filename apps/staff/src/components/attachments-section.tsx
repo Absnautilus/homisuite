@@ -57,7 +57,6 @@ export function AttachmentsSection({ propertyId, entityType, entityId, title }: 
 
   return (
     <div>
-      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">{title}</p>
       {error ? <p className="mb-2 text-sm font-semibold text-bad-ink">{error}</p> : null}
       {attachments.length > 0 ? (
         <div className="mb-3 flex flex-wrap gap-2">
@@ -79,15 +78,18 @@ export function AttachmentsSection({ propertyId, entityType, entityId, title }: 
         </div>
       ) : null}
       <input ref={fileInputRef} type="file" accept={ACCEPT.join(',')} multiple capture="environment" className="hidden" onChange={(e) => void onFilesSelected(e)} />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => fileInputRef.current?.click()}
-        className="flex h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong text-sm font-semibold text-muted disabled:opacity-50"
-      >
-        <Camera size={18} />
-        {busy ? t('common.uploading') : t('room.addPhoto')}
-      </button>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+        <span className="text-sm font-semibold text-foreground">{busy ? t('common.uploading') : title}</span>
+        <button
+          type="button"
+          aria-label={title}
+          disabled={busy}
+          onClick={() => fileInputRef.current?.click()}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-foreground/70 disabled:opacity-45"
+        >
+          <Camera size={18} />
+        </button>
+      </div>
     </div>
   )
 }
