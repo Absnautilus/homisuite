@@ -223,7 +223,7 @@ function Section({
             <input
               className="handover-room-edit"
               maxLength={16}
-              placeholder="Camera (opz.)"
+              placeholder="Camera"
               aria-label={`Numero camera per la nuova voce in ${label}`}
               value={addRoom}
               onChange={(event) => onAddRoomChange(event.target.value)}
@@ -296,6 +296,9 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
         room_number: roomNumber,
         due_at: null,
       })
+      // Don't wait on the realtime round-trip to show the author's own new
+      // entry -- refetch right away; the subscription still covers other clients.
+      await reload()
     } catch (cause) {
       setDrafts((current) => ({ ...current, [dept]: text }))
       setAddType((current) => ({ ...current, [dept]: entryType }))
@@ -325,6 +328,7 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
     const next = entry.status === 'resolved' ? 'open' : 'resolved'
     try {
       await setHandoverStatus(supabase, entry.id, next, runtime.profile?.id ?? null)
+      await reload()
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -334,6 +338,7 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
     const next = PRIORITY_ORDER[(PRIORITY_ORDER.indexOf(entry.priority) + 1) % PRIORITY_ORDER.length]!
     try {
       await setHandoverPriority(supabase, entry.id, next)
+      await reload()
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -343,6 +348,7 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
     const next = ENTRY_TYPE_ORDER[(ENTRY_TYPE_ORDER.indexOf(entry.entry_type) + 1) % ENTRY_TYPE_ORDER.length]!
     try {
       await setHandoverEntryType(supabase, entry.id, next)
+      await reload()
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -351,6 +357,7 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
   async function remove(entry: HandoverEntry) {
     try {
       await deleteHandoverEntry(supabase, entry.id)
+      await reload()
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -368,6 +375,7 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
     if (!id || !value) return
     try {
       await setHandoverTitle(supabase, id, value)
+      await reload()
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -385,6 +393,7 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
     if (!id || !value) return
     try {
       await setHandoverRoomNumber(supabase, id, value)
+      await reload()
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -401,7 +410,9 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
     const reordered = [...openIds]
     reordered.splice(fromIdx, 1)
     reordered.splice(toIdx, 0, draggedId)
-    void reorderHandoverEntries(supabase, reordered).catch((cause) => setFormError(cause instanceof Error ? cause.message : String(cause)))
+    void reorderHandoverEntries(supabase, reordered)
+      .then(() => reload())
+      .catch((cause) => setFormError(cause instanceof Error ? cause.message : String(cause)))
   }
 
   const urgentFromModules = todoGroups.filter((group) => group.urgent)
