@@ -739,3 +739,14 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
 .stay-link-results { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; max-width: 320px; }
 .stay-link-results button { width: 100%; text-align: left; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .stay-link-results button:hover { border-color: var(--accent); }
+
+/* Reception's "Oggi" summary strip (modules/reception/TodayTab.tsx). */
+.reception-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; padding: 4px 0; }
+.reception-summary-tile { display: flex; align-items: center; gap: 10px; padding: 14px 20px; color: var(--muted); border-right: 1px solid var(--line); }
+.reception-summary-tile:last-child { border-right: none; }
+.reception-summary-tile .value { margin: 0; font-family: var(--f-head); font-size: 20px; font-weight: 800; color: var(--ink); }
+.reception-summary-tile .label { margin: 0; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+@media (max-width: 720px) {
+  .reception-summary { grid-template-columns: repeat(2, 1fr); }
+  .reception-summary-tile { border-right: none; border-bottom: 1px solid var(--line); }
+}

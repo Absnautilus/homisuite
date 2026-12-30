@@ -2,6 +2,7 @@ import { ModuleNav, useRememberedTab } from '@homisuite/ui'
 import { CalendarClock, ClipboardList, DoorOpen, PackageSearch, Siren, Users } from 'lucide-react'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { PageState } from '../../components/PageState'
+import { TodayTab } from './TodayTab'
 
 // Property_id-native, same shape as HousekeepingOpsPage/ShiftPlannerPage: no
 // ModuleGate/access hook, since Reception reads across already
@@ -43,7 +44,7 @@ export function ReceptionPage() {
       />
 
       {tab === 'oggi' ? (
-        <PageState kind="empty" title="Oggi" description="Il cruscotto operativo giornaliero (arrivi, partenze, camere, consegne aperte) arriva in un prossimo aggiornamento." />
+        <TodayTab propertyId={propertyId} />
       ) : null}
       {tab === 'consegne' ? (
         <PageState kind="empty" title="Consegne di turno" description="Il registro delle consegne tra turni arriva in un prossimo aggiornamento." />
