@@ -488,6 +488,10 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .hk-pill.priority-alta, .hk-pill.priority-urgente { color: var(--red-ink); background: var(--red-bg); }
 .hk-pill.priority-media { color: var(--amber-ink); background: var(--amber-bg); }
 .hk-pill.priority-bassa { color: var(--slate-ink); background: var(--slate-bg); }
+/* Platform Integrazioni's PMS sync status badge (IntegrationsPage.tsx). */
+.hk-pill.status-success { color: var(--green-ink); background: var(--green-bg); }
+.hk-pill.status-error { color: var(--red-ink); background: var(--red-bg); }
+.hk-pill.status-never { color: var(--slate-ink); background: var(--slate-bg); }
 
 /* ---------- small KPI row (Housekeeping's "Camere di oggi" summary) ---------- */
 .hk-stat-row { display: flex; gap: 12px; flex-wrap: wrap; }

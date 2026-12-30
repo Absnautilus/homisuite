@@ -6,6 +6,7 @@ import { HomePage } from '../pages/HomePage'
 import { HomeOrPlatformRedirect } from './HomeOrPlatformRedirect'
 import { ModulesPage } from '../pages/ModulesPage'
 import { InformationPage } from '../pages/InformationPage'
+import { IntegrationsPage } from '../pages/IntegrationsPage'
 import { TeamPage } from '../pages/TeamPage'
 import { PartnerPage } from '../pages/PartnerPage'
 import { SettingsPage } from '../pages/SettingsPage'
@@ -129,6 +130,7 @@ export function App() {
         <Route path="transfer" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Transfer…" />}><TransfersModuleGate /></Suspense>} />
         <Route path="modules" element={<ModulesPage />} />
         <Route path="informazioni" element={<InformationPage />} />
+        <Route path="integrazioni" element={<IntegrationsPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="partner" element={<PartnerPage />} />
         <Route path="settings" element={<SettingsPage />} />

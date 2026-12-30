@@ -61,57 +61,59 @@ Deno.serve(async (req: Request) => {
     } = await callerClient.auth.getUser()
     if (!user) return json({ error: 'invalid_session' }, 401)
 
-    // caller.active stays explicit here, unlike create-staff-account (see
-    // its comment for why that one dropped it): this function's own
-    // authorization primitives, guest_requests_property_for_hotel() +
-    // has_permission() below, were never touched by migration
-    // 20260827122600 -- only get_pms_integration_status()/
-    // save_pms_integration() (the two PL/pgSQL RPCs the UI calls directly)
-    // gained a current_staff_active() check, not the raw building blocks
-    // this Edge Function composes itself. has_permission() only checks
-    // memberships.status, never staff_profiles.active -- confirmed by
-    // reading 0006_rls_helpers.sql, not assumed.
-    const { data: caller, error: callerError } = await callerClient
+    // The legacy Housekeeping staff_profiles row is now optional (see
+    // docs/architecture/hotel-core-pms-ownership.md, step 2): the new
+    // Platform "Integrazioni" page calls this function for a Core
+    // property_admin/organization_admin who may never have a
+    // staff_profiles row at all (guest_requests disabled, or never
+    // provisioned for Housekeeping). Where one exists and is active, it is
+    // still used to resolve which hotel an org-wide ("master") caller is
+    // targeting, exactly as before -- the authorization decision itself
+    // is the has_permission() check further down, never this row's mere
+    // existence.
+    const { data: staffRow } = await callerClient
       .from('staff_profiles')
       .select('id, hotel_id, active')
       .eq('auth_user_id', user.id)
       .maybeSingle()
 
-    if (callerError || !caller || !caller.active) {
-      return json({ error: 'forbidden' }, 403)
-    }
-
-    // current_staff_is_master(): Core-derived, used only to resolve which
-    // hotel the caller may target (org-wide vs. pinned to their own),
-    // exactly as before. The authorization decision is the single
-    // has_permission() call below, once hotelId resolves to a property_id.
-    const { data: isOrgWide, error: orgWideError } = await callerClient.rpc('current_staff_is_master')
-    if (orgWideError) {
-      return json({ error: 'forbidden' }, 403)
-    }
-
     const body = await req.json().catch(() => ({}))
-    const hotelId = isOrgWide ? String(body.hotelId ?? '') : caller.hotel_id
+    let hotelId: string
+    if (staffRow?.active) {
+      const { data: isOrgWide, error: orgWideError } = await callerClient.rpc('current_staff_is_master')
+      if (orgWideError) return json({ error: 'forbidden' }, 403)
+      hotelId = isOrgWide ? String(body.hotelId ?? '') : staffRow.hotel_id
+    } else {
+      // No active legacy profile -- the caller must be the Core page,
+      // which already resolved its own property's legacy hotel id via
+      // core_hotel_id_for_property() before calling this function.
+      hotelId = String(body.hotelId ?? '')
+    }
     if (!hotelId) return json({ error: 'invalid_input' }, 400)
 
-    // The sole authorization gate: guest_requests_property_for_hotel()
-    // resolves hotelId to a property_id (null if unmapped), then
-    // has_permission() checks guest_requests.pms.manage there -- module-
-    // owned, so this also automatically denies when the guest_requests
-    // module is disabled for that property (has_permission() folds module
-    // entitlement in for module-owned permissions), which the legacy check
-    // never verified at all. Must run before any privileged (service-role)
-    // operation below.
-    const { data: propertyId, error: propertyError } = await callerClient.rpc('guest_requests_property_for_hotel', {
+    // The sole authorization gate: legacy_hotel_property_id() resolves
+    // hotelId to a Core property_id directly (null if unmapped) -- no
+    // guest_requests dependency, unlike the legacy
+    // guest_requests_property_for_hotel() this replaces -- then
+    // has_permission() accepts either core.property.manage (Core, what
+    // the new Platform Integrazioni page and core_save_pms_integration()
+    // both require) or, for the legacy Housekeeping tab during its
+    // compatibility window, the module-owned guest_requests.pms.manage
+    // (which also denies when guest_requests is disabled for that
+    // property). Must run before any privileged (service-role) operation
+    // below.
+    const { data: propertyId, error: propertyError } = await callerClient.rpc('legacy_hotel_property_id', {
       p_hotel_id: hotelId,
     })
-    if (propertyError) {
+    if (propertyError || !propertyId) {
       return json({ error: 'forbidden' }, 403)
     }
-    const { data: allowed, error: allowedError } = await callerClient.rpc('has_permission', {
-      p_property_id: propertyId,
-      p_permission_slug: 'guest_requests.pms.manage',
-    })
+    const [{ data: allowedCore, error: allowedCoreError }, { data: allowedLegacy, error: allowedLegacyError }] = await Promise.all([
+      callerClient.rpc('has_permission', { p_property_id: propertyId, p_permission_slug: 'core.property.manage' }),
+      callerClient.rpc('has_permission', { p_property_id: propertyId, p_permission_slug: 'guest_requests.pms.manage' }),
+    ])
+    const allowed = (!allowedCoreError && allowedCore) || (!allowedLegacyError && allowedLegacy)
+    const allowedError = allowedCoreError && allowedLegacyError ? allowedCoreError : null
     if (allowedError || !allowed) {
       return json({ error: 'forbidden' }, 403)
     }
