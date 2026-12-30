@@ -1,4 +1,4 @@
--- 20261230244000_housekeeping_set_null_column_lists: deleting a category,
+-- 20261230245000_housekeeping_set_null_column_lists: deleting a category,
 -- supplier or inventory item that is still referenced clears only the
 -- reference and keeps the referencing row, property_id included. Runs the
 -- deletes as a property_admin, the way the Ordini e fornitori UI does.
