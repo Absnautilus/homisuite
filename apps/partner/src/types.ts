@@ -34,6 +34,20 @@ export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
   cancelled: 'Annullato',
 }
 
+// 'online' is reserved for a future prepaid/online-checkout flow -- that
+// row is only ever written by that provider's own webhook, never by
+// partner_set_transfer_payment, so no partner-facing UI lets anyone pick
+// it by hand today (see PAYMENT_METHOD_LABELS below, which only offers
+// cash/card_pos).
+export type TransferPaymentStatus = 'unpaid' | 'paid'
+export type TransferPaymentMethod = 'cash' | 'card_pos' | 'online'
+
+export const PAYMENT_METHOD_LABELS: Record<TransferPaymentMethod, string> = {
+  cash: 'Contanti',
+  card_pos: 'POS',
+  online: 'Online',
+}
+
 // Flattened shape of transfers joined with the hotel name -- same
 // reasoning as PartnerReservation below: this account only ever sees rows
 // for its own service_partner (transfers_partner_read), so there's no
@@ -60,6 +74,10 @@ export interface PartnerTransfer {
   vehicle_id: string | null
   driver_id: string | null
   driver_name: string | null
+  price: number | null
+  payment_status: TransferPaymentStatus
+  payment_method: TransferPaymentMethod | null
+  paid_at: string | null
   created_at: string
 }
 

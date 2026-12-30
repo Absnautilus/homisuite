@@ -161,6 +161,17 @@ body { background: var(--bg); min-height: 100vh; }
 
 .partner-main { max-width: 860px; margin: 0 auto; width: 100%; padding: 24px; display: grid; gap: 20px; }
 .partner-panel { display: grid; gap: 16px; }
+.partner-transfers-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.partner-view-toggle { display: flex; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 2px; }
+.partner-view-btn { border: 0; background: transparent; color: var(--muted); border-radius: calc(var(--r-sm) - 2px); padding: 6px 9px; display: flex; cursor: pointer; }
+.partner-view-btn.is-active { background: var(--accent); color: var(--accent-ink); }
+.partner-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+.partner-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.partner-table th { text-align: start; padding: 10px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.partner-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.partner-table-row { cursor: pointer; }
+.partner-table-row:hover { background: var(--accent-soft); }
+.partner-table-detail-row td { white-space: normal; background: var(--bg); padding: 14px 16px; display: grid; gap: 10px; }
 .partner-subtabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .partner-subtab { border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .partner-subtab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -170,12 +181,14 @@ body { background: var(--bg); min-height: 100vh; }
 .partner-card-title { font-weight: 800; }
 .partner-card-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .partner-badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
-.partner-badge.pending, .partner-badge.awaiting_taxi, .partner-badge.new, .partner-badge.scheduled, .partner-badge.unavailable { background: var(--wait-bg); color: var(--wait-ink); }
-.partner-badge.confirmed, .partner-badge.completed { background: var(--ok-bg); color: var(--ok-ink); }
+.partner-badge.pending, .partner-badge.awaiting_taxi, .partner-badge.new, .partner-badge.scheduled, .partner-badge.unavailable, .partner-badge.payment-unpaid { background: var(--wait-bg); color: var(--wait-ink); }
+.partner-badge.confirmed, .partner-badge.completed, .partner-badge.payment-paid { background: var(--ok-bg); color: var(--ok-ink); }
 .partner-badge.declined, .partner-badge.cancelled, .partner-badge.rejected_by_taxi { background: var(--bad-bg); color: var(--bad-ink); }
 .partner-badge.assigned, .partner-badge.in_progress { background: var(--accent-soft); color: var(--accent); }
+.partner-card-price-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.partner-card-price { font-size: 19px; font-weight: 800; }
 .partner-card-notes { font-size: 13px; color: var(--muted); }
-.partner-card-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.partner-card-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .partner-attendance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; padding-top: 4px; border-top: 1px dashed var(--line); }
 .partner-attendance-actions { display: flex; gap: 6px; }
 .partner-btn { border: 0; border-radius: var(--r-sm); padding: 9px 16px; font-weight: 750; font-size: 13px; cursor: pointer; }
@@ -247,6 +260,7 @@ body { background: var(--bg); min-height: 100vh; }
   flex: 1 1 140px; min-width: 0; padding: 10px; font: inherit; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md);
 }
+.hub-checkbox-field { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); width: 100%; }
 .hub-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px; }
 .hub-metrics button, .hub-row { cursor: pointer; color: var(--ink); text-align: start; font: 600 14px var(--f-body); overflow-wrap: anywhere; }
 .hub-metrics strong { font: 800 24px var(--f-head); }

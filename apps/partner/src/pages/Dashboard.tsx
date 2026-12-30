@@ -8,6 +8,8 @@ import { ProfilePanel } from './ProfilePanel'
 import { LayoutDashboard, Car, CalendarDays, Utensils, Compass, Gift, Hotel, Store, Settings } from 'lucide-react'
 import { Button, ModuleNav } from '@homisuite/ui'
 import {
+  getCanViewAllTransfers,
+  getMyDriverId,
   getMyPartner,
   listMyDrivers,
   listMyHotelRequests,
@@ -64,6 +66,8 @@ export function Dashboard() {
   const [directoryAccess, setDirectoryAccess] = useState(false)
   const [hotelRequests, setHotelRequests] = useState<PartnerHotelRequest[]>([])
   const [terms, setTerms] = useState<PartnerTerms[]>([])
+  const [myDriverId, setMyDriverId] = useState<string | null>(null)
+  const [canViewAllTransfers, setCanViewAllTransfers] = useState(false)
 
   // AuthGate only ever renders this once a session exists, so this is just
   // reading what's already there -- not re-checking whether one does.
@@ -94,6 +98,11 @@ export function Dashboard() {
           ? capability.data
           : 'operator',
       )
+      if (capability.data === 'driver') {
+        const [driverId, broadAccess] = await Promise.all([getMyDriverId(), getCanViewAllTransfers(partner.servicePartnerId)])
+        setMyDriverId(driverId)
+        setCanViewAllTransfers(broadAccess)
+      }
       if (partner.kind === 'taxi_company') {
         const [transferList, driverList] = await Promise.all([listMyTransfers(), listMyDrivers()])
         setTransfers(transferList)
@@ -235,7 +244,15 @@ export function Dashboard() {
           {!loaded ? (
             <p className="muted">Caricamento…</p>
           ) : (
-            <TransfersPanel transfers={transfers ?? []} vehicles={vehicles} drivers={[]} onReload={load} isDriver />
+            <TransfersPanel
+              transfers={transfers ?? []}
+              vehicles={vehicles}
+              drivers={drivers}
+              onReload={load}
+              isDriver
+              myDriverId={myDriverId}
+              canViewAllTransfers={canViewAllTransfers}
+            />
           )}
         </main>
         <footer className="partner-footer">

@@ -17,7 +17,15 @@ function readableInviteError(error: unknown): string {
 }
 
 const roles = { operator: 'Operatività', accounts: 'Operatività e contabilità', manager: 'Responsabile', driver: 'Autista' }
-type Member = { member: string; display_name: string; capability: keyof typeof roles; active: boolean; me: boolean; driver_id: string | null }
+type Member = {
+  member: string
+  display_name: string
+  capability: keyof typeof roles
+  active: boolean
+  me: boolean
+  driver_id: string | null
+  can_view_all_transfers: boolean
+}
 const modules = { dining: 'Ristoranti', experiences: 'Experiences', specials: 'Specials', transfers: 'Transfer' }
 type Entry = {
   booking: string
@@ -227,6 +235,19 @@ export function Administration({
                       </option>
                     ))}
                   </select>
+                ) : null}
+                {m.capability === 'driver' ? (
+                  <label className="hub-checkbox-field">
+                    <input
+                      type="checkbox"
+                      disabled={busy || !m.active}
+                      checked={m.can_view_all_transfers}
+                      onChange={(e) =>
+                        void apply('partner_set_driver_broad_access', { p_member: m.member, p_enabled: e.target.checked })
+                      }
+                    />
+                    Vede tutte le corse (non solo le proprie)
+                  </label>
                 ) : null}
               </div>
             ))}

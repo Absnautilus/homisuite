@@ -210,6 +210,10 @@ interface RawTransferRow {
   taxi_response_note: string | null
   vehicle_id: string | null
   driver_id: string | null
+  price: number | null
+  payment_status: PartnerTransfer['payment_status']
+  payment_method: PartnerTransfer['payment_method']
+  paid_at: string | null
   created_at: string
   hotels: { name: string } | null
   transfer_drivers: { name: string } | null
@@ -219,7 +223,7 @@ interface RawTransferRow {
 // restaurant_reservation_requests' dual path to hotels), so neither embed
 // needs a !fkey hint.
 export async function listMyTransfers(): Promise<PartnerTransfer[]> {
-  const fields = 'id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, vehicle_id, driver_id, created_at, hotels(name), transfer_drivers(name)'
+  const fields = 'id, guest_first_name, guest_last_name, room_number, booking_number, pax, transfer_date, transfer_time, direction, route_from, route_to, arrival_mode, estimated_arrival_time, flight_or_train_number, notes, status, taxi_response_note, vehicle_id, driver_id, price, payment_status, payment_method, paid_at, created_at, hotels(name), transfer_drivers(name)'
   const query = (columns: string) => supabase.from('transfers').select(columns)
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })
@@ -250,6 +254,10 @@ export async function listMyTransfers(): Promise<PartnerTransfer[]> {
     vehicle_id: row.vehicle_id ?? null,
     driver_id: row.driver_id,
     driver_name: row.transfer_drivers?.name ?? null,
+    price: row.price,
+    payment_status: row.payment_status,
+    payment_method: row.payment_method,
+    paid_at: row.paid_at,
     created_at: row.created_at,
   }))
 }
@@ -277,6 +285,34 @@ export async function updateTripStatus(transferId: string, status: 'in_progress'
     p_status: status,
   })
   if (error) throw error
+}
+
+// p_method is required when paid=true ('cash'/'card_pos' -- 'online' is
+// reserved for a future provider webhook, never settable by hand here) and
+// ignored when paid=false, which just undoes a mis-tap.
+export async function setTransferPayment(transferId: string, paid: boolean, method?: 'cash' | 'card_pos'): Promise<void> {
+  const { error } = await supabase.rpc('partner_set_transfer_payment', {
+    p_transfer_id: transferId,
+    p_paid: paid,
+    p_method: paid ? method : null,
+  })
+  if (error) throw error
+}
+
+// The transfer_drivers.id linked to the current driver-capability login, or
+// null if this account isn't one (or isn't linked to a roster entry yet).
+export async function getMyDriverId(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('partner_my_driver_id')
+  if (error) throw error
+  return (data as string | null) ?? null
+}
+
+// Whether a manager has granted this driver login the extra "vede tutte le
+// corse" permission (false for every non-driver login too).
+export async function getCanViewAllTransfers(servicePartnerId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('partner_driver_can_view_all', { p_partner: servicePartnerId })
+  if (error) throw error
+  return Boolean(data)
 }
 
 export async function listMyDrivers(): Promise<PartnerDriver[]> {
