@@ -192,7 +192,17 @@ export const MAINTENANCE_ESCALATION_REASON_LABELS: Record<MaintenanceTicketEscal
 // ---------------------------------------------------------------------------
 // Ordini e fornitori
 // ---------------------------------------------------------------------------
-export type SupplierOrderStatus = 'richiesto' | 'ordinato' | 'ricevuto'
+// consegnato: at the property. catalogato: linked to an inventory item.
+// immagazzinato: put away in a storage location, quantity added to stock.
+export type SupplierOrderStatus = 'richiesto' | 'ordinato' | 'consegnato' | 'catalogato' | 'immagazzinato'
+
+export interface StorageLocation {
+  id: string
+  property_id: string
+  name: string
+  created_at: string
+  updated_at: string
+}
 
 export interface Supplier {
   id: string
@@ -239,6 +249,9 @@ export interface SupplierOrder {
   order_date: string
   total_amount: number | null
   note: string
+  // Set if and only if status is 'immagazzinato' (enforced by the database).
+  storage_location_id: string | null
+  storage_detail: string
   created_at: string
   updated_at: string
 }
@@ -246,7 +259,9 @@ export interface SupplierOrder {
 export const SUPPLIER_ORDER_STATUS_LABELS: Record<SupplierOrderStatus, string> = {
   richiesto: 'Richiesto',
   ordinato: 'Ordinato',
-  ricevuto: 'Ricevuto',
+  consegnato: 'Consegnato',
+  catalogato: 'Catalogato',
+  immagazzinato: 'Immagazzinato',
 }
 
 // ---------------------------------------------------------------------------

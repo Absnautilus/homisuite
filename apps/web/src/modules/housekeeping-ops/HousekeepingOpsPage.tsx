@@ -30,6 +30,7 @@ const PULIZIA_SUBTABS = [
 const FORNITORI_SUBTABS = [
   { value: 'scorte', label: 'Scorte' },
   { value: 'ordini', label: 'Ordini' },
+  { value: 'magazzino', label: 'Magazzino' },
   { value: 'anagrafica', label: 'Fornitori' },
   { value: 'categorie', label: 'Categorie' },
 ]
