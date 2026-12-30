@@ -3,7 +3,7 @@ import { MailboxUnavailableError, openMailbox } from '../_shared/smart-inbox/pro
 import { isWindowClosed, sendText } from '../_shared/smart-inbox/whatsapp.ts'
 import { loadWhatsApp, WhatsAppUnavailableError } from '../_shared/smart-inbox/whatsappAccount.ts'
 import { ComposeError, composePasted, PASTED_SOURCES, type PastedSource, processMessage, reviseDraft } from '../_shared/smart-inbox/pipeline.ts'
-import { adminClient, anthropicClientOrNull, callerClient, corsHeaders, json, readConfig, readUuid, requirePermission } from '../_shared/smart-inbox/runtime.ts'
+import { adminClient, anthropicClientOrNull, callerClient, corsHeaders, json, readConfig, readEmailAddress, readUuid, requirePermission } from '../_shared/smart-inbox/runtime.ts'
 import { appendSignature, type SignAs, signatureFor } from '../_shared/smart-inbox/signature.ts'
 
 // Staff actions (JWT required, smart_inbox.view on the property):
@@ -23,6 +23,10 @@ import { appendSignature, type SignAs, signatureFor } from '../_shared/smart-inb
 //        reply ("Componi risposta").
 //   { action: 'refine', draftId, instruction, body } -> rewrite the draft
 //        following a staff instruction ("più breve", "aggiungi il parcheggio").
+//   { action: 'send_supplier_email', supplierId, subject, body } -> a new
+//        email from the connected mailbox to a Housekeeping supplier. The
+//        recipient is always the address saved on the supplier, never one
+//        sent by the client. Also requires housekeeping.manage.
 //
 // Reads go through the caller's own client first, so RLS decides whether
 // the draft/message is visible to them at all; the service-role client is
@@ -31,6 +35,7 @@ import { appendSignature, type SignAs, signatureFor } from '../_shared/smart-inb
 const MAX_BODY_CHARS = 20_000
 const MAX_PASTE_CHARS = 40_000
 const MAX_INSTRUCTION_CHARS = 1_000
+const MAX_SUBJECT_CHARS = 250
 
 function readSignAs(value: unknown): SignAs | null {
   if (value === undefined || value === null) return 'agent'
@@ -238,6 +243,48 @@ Deno.serve(async (request: Request) => {
       if (outcome === 'budget_exceeded') return json({ error: 'ai_budget_exceeded' }, 503)
       if (outcome === 'refused') return json({ error: 'ai_refused' }, 422)
       return json({ ok: true })
+    }
+
+    if (body.action === 'send_supplier_email') {
+      const supplierId = readUuid(body.supplierId)
+      const subject = typeof body.subject === 'string' ? body.subject.replace(/\s+/g, ' ').trim() : ''
+      const text = typeof body.body === 'string' ? body.body.trim() : ''
+      if (!supplierId || !subject || subject.length > MAX_SUBJECT_CHARS || !text || text.length > MAX_BODY_CHARS) {
+        return json({ error: 'invalid_input' }, 400)
+      }
+      const { data: visible, error: visibleError } = await caller
+        .from('housekeeping_suppliers')
+        .select('property_id, email')
+        .eq('id', supplierId)
+        .maybeSingle()
+      if (visibleError) throw visibleError
+      if (!visible) return json({ error: 'not_found' }, 404)
+      const supplier = visible as { property_id: string; email: string | null }
+
+      // Both: ordering for the property, and using its mailbox.
+      for (const permission of ['housekeeping.manage', 'smart_inbox.view'] as const) {
+        const auth = await requirePermission(caller, supplier.property_id, permission)
+        if (auth instanceof Response) return auth
+      }
+      const to = readEmailAddress(supplier.email)
+      if (!to) return json({ error: 'invalid_recipient' }, 422)
+
+      const { data: mailbox, error: mailboxError } = await caller
+        .from('smart_inbox_mailboxes')
+        .select('id')
+        .eq('property_id', supplier.property_id)
+        .maybeSingle()
+      if (mailboxError) throw mailboxError
+      if (!mailbox) return json({ error: 'mailbox_disconnected' }, 409)
+      try {
+        const client = await openMailbox(admin, config, (mailbox as { id: string }).id)
+        await client.send(to, subject, text)
+      } catch (error) {
+        console.error('smart-inbox-actions: supplier email failed', error)
+        const code = error instanceof ReauthRequiredError ? 'reauth_required' : error instanceof MailboxUnavailableError ? 'mailbox_disconnected' : 'send_failed'
+        return json({ error: code }, 502)
+      }
+      return json({ ok: true, to })
     }
 
     return json({ error: 'invalid_input' }, 400)

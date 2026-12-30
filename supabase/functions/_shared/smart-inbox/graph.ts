@@ -184,6 +184,21 @@ export function replyWithComment(token: string, messageId: string, commentHtml: 
   })
 }
 
+// A new email (not a reply); Outlook keeps a copy in Sent Items.
+export function sendNewMail(token: string, to: string, subject: string, text: string): Promise<void> {
+  return graph<void>(token, '/me/sendMail', {
+    method: 'POST',
+    body: JSON.stringify({
+      message: {
+        subject,
+        body: { contentType: 'Text', content: text },
+        toRecipients: [{ emailAddress: { address: to } }],
+      },
+      saveToSentItems: true,
+    }),
+  })
+}
+
 // Plain text (what staff edit) -> the minimal HTML Graph's `comment` expects.
 export function textToHtml(text: string): string {
   const escaped = text

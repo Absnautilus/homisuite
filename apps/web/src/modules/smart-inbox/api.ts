@@ -206,6 +206,12 @@ export function sendReply(client: SupabaseClient, draftId: string, body: string,
   return invoke(client, 'smart-inbox-actions', { action: 'send', draftId, body, signAs })
 }
 
+// A new email to a Housekeeping supplier, from the connected mailbox. The
+// server reads the recipient from the supplier itself.
+export function sendSupplierEmail(client: SupabaseClient, input: { supplierId: string; subject: string; body: string }): Promise<{ ok: true; to: string }> {
+  return invoke(client, 'smart-inbox-actions', { action: 'send_supplier_email', ...input })
+}
+
 export function composeReply(client: SupabaseClient, propertyId: string, input: { source: PastedSource; text: string; guestName: string }): Promise<{ messageId: string; threadId: string | null; status: MessageStatus }> {
   return invoke(client, 'smart-inbox-actions', { action: 'compose', propertyId, ...input })
 }

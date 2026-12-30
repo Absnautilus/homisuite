@@ -151,14 +151,20 @@ export function readUuid(value: unknown): string | null {
   return typeof value === 'string' && UUID.test(value) ? value : null
 }
 
-// Resolves the signed-in caller and checks one Smart Inbox capability on a
+// One plain address: no lists, display names, spaces or line breaks.
+export function readEmailAddress(value: unknown): string | null {
+  const address = typeof value === 'string' ? value.trim() : ''
+  return address.length <= 254 && /^[^\s@<>"(),:;\\[\]]+@[^\s@<>"(),:;\\[\]]+\.[^\s@<>"(),:;\\[\]]+$/.test(address) ? address : null
+}
+
+// Resolves the signed-in caller and checks one capability on a
 // property through the caller's own JWT -- has_permission() is evaluated
 // as them, so entitlement and role are enforced by the database exactly as
 // for RLS.
 export async function requirePermission(
   caller: SupabaseClient,
   propertyId: string,
-  permission: 'smart_inbox.view' | 'smart_inbox.manage',
+  permission: 'smart_inbox.view' | 'smart_inbox.manage' | 'housekeeping.manage',
 ): Promise<{ userId: string } | Response> {
   const { data: userData, error: userError } = await caller.auth.getUser()
   if (userError || !userData.user) return json({ error: 'invalid_session' }, 401)
