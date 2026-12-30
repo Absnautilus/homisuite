@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, Department, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, Supplier, SupplierOrder, SupplierOrderStatus } from './types'
+import type { Attachment, AttachmentEntityType, CalendarActivity, ChecklistItem, ChecklistTemplate, Department, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, StorageLocation, Supplier, SupplierOrder } from './types'
 
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
 
@@ -656,6 +656,8 @@ export interface CreateInventoryItemInput {
   stock_quantity: number
   reorder_threshold: number
   preferred_supplier_id: string | null
+  storage_location_id?: string | null
+  storage_detail?: string
 }
 
 export async function createInventoryItem(client: SupabaseClient, propertyId: string, input: CreateInventoryItemInput): Promise<InventoryItem> {
@@ -666,6 +668,10 @@ export async function createInventoryItem(client: SupabaseClient, propertyId: st
 
 export async function updateInventoryItem(client: SupabaseClient, id: string, changes: Partial<CreateInventoryItemInput>): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_inventory_items', 'id', id, 'update', changes)
+}
+
+export async function deleteInventoryItem(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_inventory_items', 'id', id, 'delete')
 }
 
 export async function listSupplierOrders(client: SupabaseClient, propertyId: string): Promise<SupplierOrder[]> {
@@ -700,16 +706,60 @@ export async function createSupplierOrder(client: SupabaseClient, propertyId: st
   return data as SupplierOrder
 }
 
-export async function updateSupplierOrderStatus(client: SupabaseClient, id: string, status: SupplierOrderStatus): Promise<void> {
-  await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'update', { status })
+// Everything a step of the warehouse flow can change. Always written
+// together, so an order is never stored without a location or vice versa;
+// the stock change happens in the same transaction (database trigger).
+export type SupplierOrderProgress = Pick<SupplierOrder, 'status' | 'item_id' | 'storage_location_id' | 'storage_detail'>
+
+export async function setSupplierOrderProgress(client: SupabaseClient, id: string, progress: SupplierOrderProgress): Promise<void> {
+  const { status, item_id, storage_location_id, storage_detail } = progress
+  await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'update', { status, item_id, storage_location_id, storage_detail })
 }
 
-export async function updateSupplierOrder(client: SupabaseClient, id: string, changes: Partial<CreateSupplierOrderInput>): Promise<void> {
+export async function updateSupplierOrder(client: SupabaseClient, id: string, changes: Partial<CreateSupplierOrderInput & Pick<SupplierOrder, 'storage_location_id' | 'storage_detail'>>): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'update', changes)
 }
 
 export async function deleteSupplierOrder(client: SupabaseClient, id: string): Promise<void> {
   await mutateOneOrThrow(client, 'housekeeping_supplier_orders', 'id', id, 'delete')
+}
+
+// Undo of deleteSupplierOrder: same id, so its attachments still match.
+export async function restoreSupplierOrder(client: SupabaseClient, order: SupplierOrder): Promise<void> {
+  const { id, property_id, supplier_id, item_id, item_description, quantity, status, order_date, total_amount, note, storage_location_id, storage_detail } = order
+  const { error } = await client.from('housekeeping_supplier_orders').insert({ id, property_id, supplier_id, item_id, item_description, quantity, status, order_date, total_amount, note, storage_location_id, storage_detail })
+  if (error) throw error
+}
+
+export async function listStorageLocations(client: SupabaseClient, propertyId: string): Promise<StorageLocation[]> {
+  const { data, error } = await client.from('housekeeping_storage_locations').select('*').eq('property_id', propertyId).order('name')
+  if (error) throw error
+  return data as StorageLocation[]
+}
+
+export function subscribeToStorageLocations(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`housekeeping-storage-locations-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'housekeeping_storage_locations', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+// Pass id only to restore a location that was just deleted (undo).
+export async function createStorageLocation(client: SupabaseClient, propertyId: string, name: string, id?: string): Promise<StorageLocation> {
+  const { data, error } = await client.from('housekeeping_storage_locations').insert({ ...(id ? { id } : {}), property_id: propertyId, name }).select('*').single()
+  if (error) throw error
+  return data as StorageLocation
+}
+
+export async function updateStorageLocation(client: SupabaseClient, id: string, name: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_storage_locations', 'id', id, 'update', { name })
+}
+
+export async function deleteStorageLocation(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_storage_locations', 'id', id, 'delete')
 }
 
 // ---------------------------------------------------------------------------
@@ -859,6 +909,68 @@ export async function markHousekeepingMessagesRead(client: SupabaseClient, prope
   const { error } = await client
     .from('housekeeping_message_reads')
     .upsert({ profile_id: profileId, property_id: propertyId, last_read_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+// ---------------------------------------------------------------------------
+// Calendario
+// ---------------------------------------------------------------------------
+export type CalendarActivityInput = Pick<CalendarActivity, 'kind' | 'title' | 'room_number' | 'area' | 'scheduled_date' | 'start_time' | 'recurrence' | 'recurrence_until' | 'assigned_staff_id' | 'note'>
+
+export async function listCalendarActivities(client: SupabaseClient, propertyId: string): Promise<CalendarActivity[]> {
+  const { data, error } = await client
+    .from('housekeeping_calendar_activities')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('scheduled_date')
+  if (error) throw error
+  return data as CalendarActivity[]
+}
+
+export function subscribeToCalendarActivities(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const table = { schema: 'public', table: 'housekeeping_calendar_activities' }
+  const filter = `property_id=eq.${propertyId}`
+  const channel = client
+    .channel(`housekeeping-calendar-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { ...table, event: 'INSERT', filter }, onChange)
+    .on('postgres_changes', { ...table, event: 'UPDATE', filter }, onChange)
+    // Realtime can't filter deletes by property (the payload is only the id).
+    .on('postgres_changes', { ...table, event: 'DELETE' }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function createCalendarActivity(client: SupabaseClient, propertyId: string, input: CalendarActivityInput): Promise<CalendarActivity> {
+  const { data, error } = await client
+    .from('housekeeping_calendar_activities')
+    .insert({ ...input, property_id: propertyId })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as CalendarActivity
+}
+
+// Undoes a delete: same id, same completed dates.
+export async function restoreCalendarActivity(client: SupabaseClient, activity: CalendarActivity): Promise<void> {
+  const { id, property_id, kind, title, room_number, area, scheduled_date, start_time, recurrence, recurrence_until, completed_dates, assigned_staff_id, note } = activity
+  const { error } = await client
+    .from('housekeeping_calendar_activities')
+    .insert({ id, property_id, kind, title, room_number, area, scheduled_date, start_time, recurrence, recurrence_until, completed_dates, assigned_staff_id, note })
+  if (error) throw error
+}
+
+export async function updateCalendarActivity(client: SupabaseClient, id: string, changes: Partial<CalendarActivityInput & Pick<CalendarActivity, 'completed_dates'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_calendar_activities', 'id', id, 'update', changes)
+}
+
+export async function deleteCalendarActivity(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_calendar_activities', 'id', id, 'delete')
+}
+
+export async function setCalendarActivityDone(client: SupabaseClient, id: string, date: string, done: boolean): Promise<void> {
+  const { error } = await client.rpc('housekeeping_calendar_set_done', { p_activity_id: id, p_date: date, p_done: done })
   if (error) throw error
 }
 

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap;
-select plan(55);
+select plan(56);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: A and B are entitled properties in different organizations;
@@ -381,11 +381,18 @@ select throws_ok(
   '42501', null,
   'a property without Smart Inbox cannot be configured'
 );
-select throws_ok(
+-- The knowledge base is Platform-level since 20261230242000: it no longer
+-- depends on the module, but stays limited to the manager's own property.
+select lives_ok(
   $$insert into smart_inbox_knowledge_entries (property_id, title, content)
     values ('00000089-0000-0000-0000-000000000013', 'x', 'y')$$,
+  'a property without Smart Inbox can have a knowledge base'
+);
+select throws_ok(
+  $$insert into smart_inbox_knowledge_entries (property_id, title, content)
+    values ('00000089-0000-0000-0000-000000000011', 'x', 'y')$$,
   '42501', null,
-  'a property without Smart Inbox cannot get a knowledge base'
+  'a manager without Smart Inbox cannot write another property knowledge base'
 );
 
 reset role;

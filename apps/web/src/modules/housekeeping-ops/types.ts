@@ -192,7 +192,17 @@ export const MAINTENANCE_ESCALATION_REASON_LABELS: Record<MaintenanceTicketEscal
 // ---------------------------------------------------------------------------
 // Ordini e fornitori
 // ---------------------------------------------------------------------------
-export type SupplierOrderStatus = 'richiesto' | 'ordinato' | 'ricevuto'
+// consegnato: at the property. catalogato: linked to an inventory item.
+// immagazzinato: put away in a storage location, quantity added to stock.
+export type SupplierOrderStatus = 'richiesto' | 'ordinato' | 'consegnato' | 'catalogato' | 'immagazzinato'
+
+export interface StorageLocation {
+  id: string
+  property_id: string
+  name: string
+  created_at: string
+  updated_at: string
+}
 
 export interface Supplier {
   id: string
@@ -224,6 +234,8 @@ export interface InventoryItem {
   stock_quantity: number
   reorder_threshold: number
   preferred_supplier_id: string | null
+  storage_location_id: string | null
+  storage_detail: string
   created_at: string
   updated_at: string
 }
@@ -239,6 +251,9 @@ export interface SupplierOrder {
   order_date: string
   total_amount: number | null
   note: string
+  // Set if and only if status is 'immagazzinato' (enforced by the database).
+  storage_location_id: string | null
+  storage_detail: string
   created_at: string
   updated_at: string
 }
@@ -246,7 +261,50 @@ export interface SupplierOrder {
 export const SUPPLIER_ORDER_STATUS_LABELS: Record<SupplierOrderStatus, string> = {
   richiesto: 'Richiesto',
   ordinato: 'Ordinato',
-  ricevuto: 'Ricevuto',
+  consegnato: 'Consegnato',
+  catalogato: 'Catalogato',
+  immagazzinato: 'Immagazzinato',
+}
+
+// ---------------------------------------------------------------------------
+// Calendario
+// ---------------------------------------------------------------------------
+export type CalendarActivityKind = 'manutenzione' | 'pulizia_profonda' | 'check_struttura'
+export type CalendarRecurrence = 'none' | 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly'
+
+export interface CalendarActivity {
+  id: string
+  property_id: string
+  kind: CalendarActivityKind
+  title: string
+  // Both null: the whole property.
+  room_number: string | null
+  area: string | null
+  // First occurrence; the others follow from recurrence.
+  scheduled_date: string
+  start_time: string | null
+  recurrence: CalendarRecurrence
+  recurrence_until: string | null
+  completed_dates: string[]
+  assigned_staff_id: string | null
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export const CALENDAR_KIND_LABELS: Record<CalendarActivityKind, string> = {
+  manutenzione: 'Manutenzione',
+  pulizia_profonda: 'Pulizia profonda',
+  check_struttura: 'Check struttura',
+}
+
+export const CALENDAR_RECURRENCE_LABELS: Record<CalendarRecurrence, string> = {
+  none: 'Non si ripete',
+  weekly: 'Ogni settimana',
+  monthly: 'Ogni mese',
+  quarterly: 'Ogni 3 mesi',
+  semiannual: 'Ogni 6 mesi',
+  yearly: 'Ogni anno',
 }
 
 // ---------------------------------------------------------------------------
