@@ -8,6 +8,7 @@ import { supabase } from '../../core/client'
 import { AttachmentsSection } from './AttachmentsSection'
 import { CatalogOrderModal, MagazzinoPanel, NEW, readableError, StoreOrderModal } from './MagazzinoPanel'
 import { itemPosition, lastOrderPosition, nextOrderStatus, positionLabel, previousOrderProgress, SUPPLIER_ORDER_STATUS_PILL } from './orderFlow'
+import { orderMailto } from './supplierMail'
 import {
   createInventoryItem,
   createItemCategory,
@@ -65,11 +66,12 @@ const NEXT_STEP_ICONS: Record<SupplierOrder['status'], LucideIcon> = {
 
 interface OrdiniFornitoriTabProps {
   propertyId: string
+  propertyName: string
   canManage: boolean
   subtab: string
 }
 
-export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniFornitoriTabProps) {
+export function OrdiniFornitoriTab({ propertyId, propertyName, canManage, subtab }: OrdiniFornitoriTabProps) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [items, setItems] = useState<InventoryItem[]>([])
   const [orders, setOrders] = useState<SupplierOrder[]>([])
@@ -204,6 +206,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                   <tbody>
                     {items.map((item) => {
                       const low = item.stock_quantity <= item.reorder_threshold
+                      const preferred = suppliers.find((s) => s.id === item.preferred_supplier_id)
                       return (
                         <tr key={item.id}>
                           <td>{item.name}</td>
@@ -217,6 +220,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                             {canManage ? (
                               <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                                 {low ? <button type="button" className="dining-activity-btn" title="Crea ordine" aria-label={`Crea ordine per ${item.name}`} onClick={() => setOrderModal(item)}><ShoppingCart size={15} /></button> : null}
+                                {low ? <a className="dining-activity-btn" href={orderMailto({ itemName: item.name, supplier: preferred ?? null, propertyName })} title={preferred?.email ? `Scrivi a ${preferred.name}` : 'Scrivi una mail d\u2019ordine (destinatario da inserire)'} aria-label={`Scrivi una mail d\u2019ordine per ${item.name}`}><Mail size={15} /></a> : null}
                                 <button type="button" className="dining-activity-btn" title="Modifica articolo" aria-label={`Modifica ${item.name}`} onClick={() => setItemModal(item)}><Pencil size={15} /></button>
                               </div>
                             ) : <span style={{ color: 'var(--muted)', fontSize: 12 }}>—</span>}

@@ -117,7 +117,7 @@ export function HousekeepingOpsPage() {
         <ManutenzioneTab propertyId={propertyId} canManage={canManage} />
       ) : null}
       {tab === 'fornitori' ? (
-        <OrdiniFornitoriTab propertyId={propertyId} canManage={canManage} subtab={fornitoriSubtab} />
+        <OrdiniFornitoriTab propertyId={propertyId} propertyName={propertyName} canManage={canManage} subtab={fornitoriSubtab} />
       ) : null}
       {tab === 'messaggi' ? (
         isMobile ? <MessaggiTab propertyId={propertyId} /> : <MessagingPage />
