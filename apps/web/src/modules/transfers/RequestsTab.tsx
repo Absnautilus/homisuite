@@ -98,18 +98,19 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
 
   return (
     <>
-      <div className="section-heading split" style={{ marginBottom: 14 }}>
-        <div>
-          <h2>Richieste</h2>
-          <p>Le richieste di transfer inviate dagli ospiti, in attesa di conferma da parte della struttura.</p>
+      <FullscreenableCard label="Richieste">
+        <div className="section-heading split">
+          <div>
+            <h2>Richieste</h2>
+            <p>Le richieste di transfer inviate dagli ospiti, in attesa di conferma da parte della struttura.</p>
+          </div>
+          {canManage && routes.length > 0 ? <button className="primary-action" type="button" onClick={() => setCreating(true)}><Plus size={17} /> Aggiungi richiesta</button> : null}
         </div>
-        {canManage && routes.length > 0 ? <button className="primary-action" type="button" onClick={() => setCreating(true)}><Plus size={17} /> Aggiungi richiesta</button> : null}
-      </div>
-      {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
-      {!loading && routes.length === 0 ? (
-        <p className="muted dining-empty-hint">Crea prima una tratta nella scheda "Tratte".</p>
-      ) : (
-        <FullscreenableCard label="Richieste">
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        {!loading && routes.length === 0 ? (
+          <p className="muted dining-empty-hint">Crea prima una tratta nella scheda "Tratte".</p>
+        ) : (
+          <>
           {rowError ? <div className="shell-alert error" role="alert" style={{ margin: '16px 20px 0' }}>{rowError}</div> : null}
           <div className="dining-grid-wrap">
             <table className="dining-dense">
@@ -148,8 +149,9 @@ export function RequestsTab({ hotelId, hotelName, canManage }: RequestsTabProps)
             </table>
             {!loading && requests.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessuna richiesta ricevuta.</p> : null}
           </div>
-        </FullscreenableCard>
-      )}
+          </>
+        )}
+      </FullscreenableCard>
       <RejectModal
         request={rejecting}
         acting={actingId === rejecting?.id}

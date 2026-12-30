@@ -153,18 +153,19 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
 
   return (
     <>
-      <div className="section-heading split" style={{ marginBottom: 14 }}>
-        <div>
-          <h2>Prenotazioni</h2>
-          <p>Tutte le richieste di prenotazione per le esperienze, comprese quelle inserite manualmente.</p>
+      <FullscreenableCard label="Prenotazioni">
+        <div className="section-heading split">
+          <div>
+            <h2>Prenotazioni</h2>
+            <p>Tutte le richieste di prenotazione per le esperienze, comprese quelle inserite manualmente.</p>
+          </div>
+          {canManage && experiences.length > 0 ? <button className="primary-action" type="button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi prenotazione</button> : null}
         </div>
-        {canManage && experiences.length > 0 ? <button className="primary-action" type="button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi prenotazione</button> : null}
-      </div>
-      {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
-      {!loading && experiences.length === 0 ? (
-        <p className="muted dining-empty-hint">Crea prima un'esperienza nella scheda "Esperienze".</p>
-      ) : (
-        <FullscreenableCard label="Prenotazioni">
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        {!loading && experiences.length === 0 ? (
+          <p className="muted dining-empty-hint">Crea prima un'esperienza nella scheda "Esperienze".</p>
+        ) : (
+          <>
           <div className="dining-grid-toolbar">
             <div className="dining-search-box">
               <Search size={15} />
@@ -250,8 +251,9 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
             </table>
             {visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessuna prenotazione trovata.</p> : null}
           </div>
-        </FullscreenableCard>
-      )}
+          </>
+        )}
+      </FullscreenableCard>
       <CreateReservationModal
         open={createOpen}
         experiences={experiences}

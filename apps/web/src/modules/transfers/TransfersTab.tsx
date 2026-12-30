@@ -115,12 +115,12 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
 
   return (
     <>
-      <div className="section-heading" style={{ marginBottom: 14 }}>
-        <h2>Transfer</h2>
-        <p>Tutti i transfer confermati, dalla conferma del taxi fino al completamento della corsa.</p>
-      </div>
-      {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
       <FullscreenableCard label="Transfer">
+        <div className="section-heading">
+          <h2>Transfer</h2>
+          <p>Tutti i transfer confermati, dalla conferma del taxi fino al completamento della corsa.</p>
+        </div>
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
         <div className="dining-grid-toolbar">
           <div className="dining-search-box">
             <Search size={15} />

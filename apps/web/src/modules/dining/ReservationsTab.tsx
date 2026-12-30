@@ -65,15 +65,17 @@ export function ReservationsTab({ hotelId, staffProfileId, canManage, view, time
   const selectedReservation = reservations.find((r) => r.id === detailId) ?? null
 
   return (
-    <>
-      <div className="section-heading split" style={{ marginBottom: 14 }}>
-        <div>
-          <h2>{view === 'archivio' ? 'Archivio' : 'Prenotazioni'}</h2>
-          <p>{view === 'archivio' ? 'Le prenotazioni di date passate.' : 'Tutte le richieste di prenotazione, comprese quelle inserite manualmente.'}</p>
+    <div className="page-stack">
+      <section className="shell-card">
+        <div className="section-heading split">
+          <div>
+            <h2>{view === 'archivio' ? 'Archivio' : 'Prenotazioni'}</h2>
+            <p>{view === 'archivio' ? 'Le prenotazioni di date passate.' : 'Tutte le richieste di prenotazione, comprese quelle inserite manualmente.'}</p>
+          </div>
+          {canManage && restaurants.length > 0 && view !== 'archivio' ? <button className="primary-action" type="button" data-tour="dining-add" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi prenotazione</button> : null}
         </div>
-        {canManage && restaurants.length > 0 && view !== 'archivio' ? <button className="primary-action" type="button" data-tour="dining-add" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi prenotazione</button> : null}
-      </div>
-      {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+      </section>
       {!loading && restaurants.length === 0 ? (
         <p className="muted dining-empty-hint">Crea prima un ristorante nella scheda "Ristoranti".</p>
       ) : view === 'oggi' ? (
@@ -96,7 +98,7 @@ export function ReservationsTab({ hotelId, staffProfileId, canManage, view, time
         onClose={() => setDetailId(null)}
         onChanged={load}
       />
-    </>
+    </div>
   )
 }
 
