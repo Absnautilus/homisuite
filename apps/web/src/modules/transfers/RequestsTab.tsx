@@ -3,6 +3,7 @@ import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homi
 import { Plus } from 'lucide-react'
 import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
+import { StayLinkField } from '../../components/StayLinkField'
 import { supabase } from '../../core/client'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { acceptRequest, createRequestStaff, listRequests, listRoutes, rejectRequest, subscribeToRequests, type StaffRequestInput } from './api'
@@ -229,6 +230,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
   const [transferDate, setTransferDate] = useState('')
   const [transferTime, setTransferTime] = useState('')
   const [phoneDial, setPhoneDial] = useState('+39')
+  const [stayId, setStayId] = useState<string | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -239,6 +241,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
       setTransferDate('')
       setTransferTime('')
       setPhoneDial('+39')
+      setStayId(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -283,6 +286,7 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
         flight_or_train_number: String(form.get('flight_or_train_number') || '') || null,
         flight_or_train_origin: String(form.get('flight_or_train_origin') || '') || null,
         notes: String(form.get('notes') || '') || null,
+        stay_id: stayId,
       }
       await createRequestStaff(supabase, hotelId, input)
       await onSaved()
@@ -311,6 +315,9 @@ function CreateRequestModal({ open, hotelId, hotelName, routes, onClose, onSaved
         <label className="form-field"><span>Cognome ospite</span><input name="guest_last_name" required minLength={1} maxLength={80} /></label>
         <label className="form-field"><span>Camera</span><input name="room_number" maxLength={20} /></label>
         <label className="form-field"><span>N. prenotazione</span><input name="booking_number" maxLength={40} /></label>
+        <div className="form-field span2">
+          <StayLinkField client={supabase} hotelId={hotelId} stayId={stayId} disabled={saving} onLink={(id) => { setStayId(id); return Promise.resolve() }} />
+        </div>
         <label className="form-field"><span>Email</span><input name="guest_email" type="email" maxLength={200} /></label>
         <div className="form-field">
           <span>Telefono</span>

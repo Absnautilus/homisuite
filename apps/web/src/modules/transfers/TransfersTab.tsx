@@ -3,6 +3,7 @@ import { Button, DatePicker, Modal, TimePicker, useUndo } from '@homisuite/ui'
 import { Check, Pencil, Search } from 'lucide-react'
 import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
+import { StayLinkField } from '../../components/StayLinkField'
 import { supabase } from '../../core/client'
 import {
   assignTaxiCompany, estimateCommission, listActiveTaxiCompaniesForHotel, listGenericTermsByTaxiCompany,
@@ -228,6 +229,7 @@ function EditModal({ transfer, onClose, onSaved }: {
   const [flightNumber, setFlightNumber] = useState('')
   const [flightOrigin, setFlightOrigin] = useState('')
   const [notes, setNotes] = useState('')
+  const [stayId, setStayId] = useState<string | null>(null)
 
   useEffect(() => {
     setSaving(false)
@@ -247,6 +249,7 @@ function EditModal({ transfer, onClose, onSaved }: {
     setFlightNumber(transfer?.flight_or_train_number ?? '')
     setFlightOrigin(transfer?.flight_or_train_origin ?? '')
     setNotes(transfer?.notes ?? '')
+    setStayId(transfer?.stay_id ?? null)
   }, [transfer])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -305,6 +308,15 @@ function EditModal({ transfer, onClose, onSaved }: {
     }
   }
 
+  // Persisted immediately on pick/unpick, same as Smart Inbox's own
+  // StayLinkField usage -- not bundled into the form's Save button, so
+  // picking a stay doesn't require also touching every other field.
+  async function linkStay(id: string | null) {
+    if (!transfer) return
+    await updateTransferFields(supabase, transfer.id, { stay_id: id })
+    setStayId(id)
+  }
+
   return (
     <Modal
       open={Boolean(transfer)}
@@ -338,6 +350,11 @@ function EditModal({ transfer, onClose, onSaved }: {
         </div>
         <label className="form-field"><span>Camera</span><input maxLength={20} value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} /></label>
         <label className="form-field"><span>N. prenotazione</span><input maxLength={40} value={bookingNumber} onChange={(e) => setBookingNumber(e.target.value)} /></label>
+        {transfer ? (
+          <div className="form-field span2">
+            <StayLinkField client={supabase} hotelId={transfer.hotel_id} stayId={stayId} disabled={saving} onLink={linkStay} />
+          </div>
+        ) : null}
         <label className="form-field"><span>Data</span><DatePicker value={date} onChange={setDate} ariaLabel="Data transfer" /></label>
         <label className="form-field"><span>Ora</span><TimePicker value={time} onChange={setTime} ariaLabel="Ora transfer" /></label>
         <label className="form-field"><span>Persone</span><input type="number" min={1} value={pax} onChange={(e) => setPax(e.target.value)} /></label>

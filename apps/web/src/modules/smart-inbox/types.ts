@@ -1,6 +1,11 @@
 // Row shapes of the Smart Inbox tables as the client reads them (see
 // supabase/migrations/20261107180000_smart_inbox_module.sql).
 
+// Shared with Transfer (and, per the Reception audit, eventually Dining/
+// Experiences/Specials) -- re-exported here so this module's own import
+// sites don't need to change.
+export type { LinkedStay } from '../../core/stayLink'
+
 export type MessageStatus =
   | 'pending'
   | 'processing'
@@ -57,18 +62,11 @@ export interface ConversationRef {
   // First day of the stay month (YYYY-MM-01), or null.
   stay_month: string | null
   // The actual stay this conversation is about, once known -- resolved by
-  // the AI pipeline when unambiguous, or linked by hand (see LinkedStay).
+  // the AI pipeline when unambiguous, or linked by hand (see
+  // ../../core/stayLink's LinkedStay, shared with every module that lets
+  // staff link one of its own records to a stay).
   stay_id: string | null
   notes: string
-}
-
-// A stay (Hotel Core), as shown next to a Smart Inbox conversation.
-export interface LinkedStay {
-  id: string
-  room_number: string
-  guest_last_name: string
-  check_in_at: string
-  check_out_at: string
 }
 
 export interface ReplyTemplate {

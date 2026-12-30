@@ -729,3 +729,13 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
   .tour-spotlight { transition: none; }
   .tour-card { animation: none; }
 }
+
+/* Shared StayLinkField (components/StayLinkField.tsx) -- originally Smart
+   Inbox-only styling, now used by any module's manual soggiorno picker. */
+.stay-link-field { display: flex; flex-direction: column; gap: 6px; }
+.stay-link-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 750; color: var(--ink-2); text-transform: uppercase; letter-spacing: .02em; }
+.stay-link-linked { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
+.stay-link-search input { width: 100%; max-width: 320px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: inherit; font: inherit; font-size: 13.5px; }
+.stay-link-results { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; max-width: 320px; }
+.stay-link-results button { width: 100%; text-align: left; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.stay-link-results button:hover { border-color: var(--accent); }

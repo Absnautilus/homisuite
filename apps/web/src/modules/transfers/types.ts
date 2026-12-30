@@ -99,6 +99,11 @@ export interface TransferRequest {
   guest_phone: string | null
   room_number: string | null
   booking_number: string | null
+  // Manual link to Hotel Core's own stay record -- same StayLinkField
+  // picker Smart Inbox already uses, never auto-matched (no PMS to match
+  // against). Null for every guest-submitted (pre-arrival) request, since
+  // no stay exists yet at that point.
+  stay_id: string | null
   pax: number
   bags_personal: number
   bags_cabin: number
@@ -158,6 +163,7 @@ export interface Transfer {
   guest_phone: string | null
   room_number: string | null
   booking_number: string | null
+  stay_id: string | null
   pax: number
   bags_personal: number
   bags_cabin: number

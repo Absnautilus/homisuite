@@ -101,6 +101,7 @@ export interface StaffRequestInput {
   guest_phone: string | null
   room_number: string | null
   booking_number: string | null
+  stay_id: string | null
   pax: number
   bags_personal: number
   bags_cabin: number
@@ -144,6 +145,7 @@ export async function createRequestStaff(client: SupabaseClient, hotelId: string
     p_flight_or_train_number: input.flight_or_train_number,
     p_flight_or_train_origin: input.flight_or_train_origin,
     p_notes: input.notes,
+    p_stay_id: input.stay_id,
   })
   if (error) throw error
   return data as TransferRequest
@@ -200,7 +202,7 @@ export async function rejectRequest(client: SupabaseClient, id: string, reviewed
 // fields go through accept/rejectRequest instead, never through here.
 export type RequestFieldsInput = Partial<Pick<TransferRequest,
   'guest_first_name' | 'guest_last_name' | 'guest_email' | 'guest_phone' |
-  'room_number' | 'booking_number' | 'pax' | 'bags_standard' |
+  'room_number' | 'booking_number' | 'stay_id' | 'pax' | 'bags_standard' |
   'transfer_date' | 'transfer_time' | 'notes' |
   'flight_or_train_number' | 'flight_or_train_origin' | 'assigned_department'
 >>
@@ -329,7 +331,7 @@ export function subscribeToTransfers(client: SupabaseClient, hotelId: string, on
 // it isn't exposed in this UI.
 export type TransferFieldsInput = Partial<Pick<Transfer,
   'guest_first_name' | 'guest_last_name' | 'guest_email' | 'guest_phone' |
-  'room_number' | 'booking_number' | 'pax' | 'bags_standard' |
+  'room_number' | 'booking_number' | 'stay_id' | 'pax' | 'bags_standard' |
   'transfer_date' | 'transfer_time' | 'notes' |
   'flight_or_train_number' | 'flight_or_train_origin'
 >>

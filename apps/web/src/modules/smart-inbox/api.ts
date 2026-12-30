@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Agent, AgentPreferences, InboxDraft, MailProvider, WhatsAppAccount, InboxStats, InboxMessage, InboxSettings, KnowledgeEntry, LinkedStay, Mailbox, MessageStatus, PastedSource, ReplyTemplate, SignAs, SignatureInfo, UsageRow } from './types'
+import type { Agent, AgentPreferences, InboxDraft, MailProvider, WhatsAppAccount, InboxStats, InboxMessage, InboxSettings, KnowledgeEntry, Mailbox, MessageStatus, PastedSource, ReplyTemplate, SignAs, SignatureInfo, UsageRow } from './types'
 import { DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature, topicCounts } from './labels'
+// loadLinkedStay/searchStays/LinkedStay now live in ../../core/stayLink,
+// shared with Transfer (and, per the Reception audit, eventually Dining/
+// Experiences/Specials too) -- re-exported here so InboxTab's existing
+// import site doesn't need to change.
+import { loadLinkedStay as sharedLoadLinkedStay, searchStays as searchStaysByHotelId, type LinkedStay } from '../../core/stayLink'
+export { type LinkedStay }
+export const loadLinkedStay = sharedLoadLinkedStay
 
 // Untyped SupabaseClient, same as Dining: the shared Database type
 // (core-sdk) doesn't know this module's tables. Every table here is
@@ -84,48 +91,24 @@ export async function updateConversation(client: SupabaseClient, threadId: strin
   if (!data || data.length === 0) throw new SmartInboxActionError('forbidden')
 }
 
-// Hotel Core tables (stays/rooms/legacy_property_mapping): same posture as
-// the Housekeeping/Core pages -- untyped client, RLS (core.stays.read)
-// decides visibility. A property without Hotel Core access simply never
-// resolves a hotel id, so the stay link UI degrades to "not available"
-// rather than failing.
+// legacy_property_mapping bridge: same posture as the Housekeeping/Core
+// pages -- untyped client, RLS (core.stays.read) decides visibility. A
+// property without Hotel Core access simply never resolves a hotel id, so
+// the stay link UI degrades to "not available" rather than failing.
 async function resolveHotelId(client: SupabaseClient, propertyId: string): Promise<string | null> {
   const { data, error } = await client.rpc('core_hotel_id_for_property', { p_property_id: propertyId })
   if (error) throw error
   return (data as string | null) ?? null
 }
 
-export async function loadLinkedStay(client: SupabaseClient, stayId: string): Promise<LinkedStay | null> {
-  const { data, error } = await client
-    .from('stays')
-    .select('id, guest_last_name, check_in_at, check_out_at, rooms(room_number)')
-    .eq('id', stayId)
-    .maybeSingle()
-  if (error) throw error
-  if (!data) return null
-  const row = data as unknown as { id: string; guest_last_name: string; check_in_at: string; check_out_at: string; rooms: { room_number: string } | { room_number: string }[] | null }
-  const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms
-  return { id: row.id, guest_last_name: row.guest_last_name, check_in_at: row.check_in_at, check_out_at: row.check_out_at, room_number: room?.room_number ?? '?' }
-}
-
-// For manual linking (Fase 2 step 2): stays of this property's hotel whose
-// surname matches, most recent check-in first.
+// For manual linking (Fase 2 step 2): Smart Inbox only has propertyId on
+// hand, unlike Transfer/Dining/etc. which already resolved their own
+// hotel_id -- so this is the one caller of the shared searchStays that
+// still needs the propertyId->hotelId bridge before it can call it.
 export async function searchStays(client: SupabaseClient, propertyId: string, query: string, limit = 15): Promise<LinkedStay[]> {
   const hotelId = await resolveHotelId(client, propertyId)
-  if (!hotelId || !query.trim()) return []
-  const { data, error } = await client
-    .from('stays')
-    .select('id, guest_last_name, check_in_at, check_out_at, rooms(room_number)')
-    .eq('hotel_id', hotelId)
-    .ilike('guest_last_name', `%${query.trim()}%`)
-    .order('check_in_at', { ascending: false })
-    .limit(limit)
-  if (error) throw error
-  return ((data ?? []) as unknown as { id: string; guest_last_name: string; check_in_at: string; check_out_at: string; rooms: { room_number: string } | { room_number: string }[] | null }[])
-    .map((row) => {
-      const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms
-      return { id: row.id, guest_last_name: row.guest_last_name, check_in_at: row.check_in_at, check_out_at: row.check_out_at, room_number: room?.room_number ?? '?' }
-    })
+  if (!hotelId) return []
+  return searchStaysByHotelId(client, hotelId, query, limit)
 }
 
 // Numbers for the summary bar: guests waiting, of which urgent, and
