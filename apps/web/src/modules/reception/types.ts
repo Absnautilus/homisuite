@@ -1,5 +1,8 @@
 export type ShiftPeriod = 'mattina' | 'pomeriggio' | 'notte'
-export type HandoverDepartment = 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+// 'general' is not a real department -- the UI pins its entries at the top
+// of every section instead of grouping them into one of their own (see the
+// handover_entries_department_check migration's own comment).
+export type HandoverDepartment = 'general' | 'reception' | 'housekeeping' | 'maintenance' | 'porter'
 export type HandoverEntryType = 'info' | 'task' | 'alert'
 export type HandoverPriority = 'bassa' | 'media' | 'alta'
 export type HandoverStatus = 'open' | 'acknowledged' | 'resolved'
@@ -8,6 +11,7 @@ export interface HandoverEntry {
   id: string
   property_id: string
   author_id: string | null
+  author: { full_name: string } | null
   shift_period: ShiftPeriod
   department: HandoverDepartment
   entry_type: HandoverEntryType
@@ -21,6 +25,7 @@ export interface HandoverEntry {
   status: HandoverStatus
   resolved_by: string | null
   resolved_at: string | null
+  sort_order: number
   created_at: string
   updated_at: string
 }

@@ -15,12 +15,17 @@ async function mutateOneOrThrow(client: SupabaseClient, idValue: string, changes
 }
 
 export async function listHandoverEntries(client: SupabaseClient, propertyId: string): Promise<HandoverEntry[]> {
+  // author:profiles!handover_entries_author_id_fkey(full_name) -- who wrote
+  // each note is auto-recorded (author_id) and shown on the row;
+  // profiles_select's own RLS already lets anyone sharing an accessible
+  // property read a co-worker's name. The FK is named explicitly because
+  // handover_entries also references profiles via resolved_by, which
+  // PostgREST's embed can't disambiguate on its own.
   const { data, error } = await client
     .from('handover_entries')
-    .select('*')
+    .select('*, author:profiles!handover_entries_author_id_fkey(full_name)')
     .eq('property_id', propertyId)
-    .order('status', { ascending: true })
-    .order('created_at', { ascending: false })
+    .order('sort_order', { ascending: true })
   if (error) throw error
   return data as HandoverEntry[]
 }
@@ -36,6 +41,33 @@ export async function setHandoverStatus(client: SupabaseClient, id: string, stat
     resolved_by: status === 'resolved' ? resolvedBy : null,
     resolved_at: status === 'resolved' ? new Date().toISOString() : null,
   })
+}
+
+export async function setHandoverPriority(client: SupabaseClient, id: string, priority: HandoverEntry['priority']): Promise<void> {
+  await mutateOneOrThrow(client, id, { priority })
+}
+
+export async function setHandoverEntryType(client: SupabaseClient, id: string, entryType: HandoverEntry['entry_type']): Promise<void> {
+  await mutateOneOrThrow(client, id, { entry_type: entryType })
+}
+
+export async function setHandoverTitle(client: SupabaseClient, id: string, title: string): Promise<void> {
+  await mutateOneOrThrow(client, id, { title })
+}
+
+export async function setHandoverRoomNumber(client: SupabaseClient, id: string, roomNumber: string | null): Promise<void> {
+  await mutateOneOrThrow(client, id, { room_number: roomNumber })
+}
+
+// Drag-reorder within one section (a department, or the "general" pinned
+// group) renumbers that whole section 0..n-1 in one batch rather than
+// computing fractional positions -- a section rarely holds more than a
+// handful of open entries, so the simpler approach costs nothing in
+// practice. orderedIds is that section's open entries in their new order.
+export async function reorderHandoverEntries(client: SupabaseClient, orderedIds: string[]): Promise<void> {
+  const results = await Promise.all(orderedIds.map((id, index) => client.from('handover_entries').update({ sort_order: index }).eq('id', id)))
+  const failed = results.find((result) => result.error)
+  if (failed?.error) throw failed.error
 }
 
 export async function deleteHandoverEntry(client: SupabaseClient, id: string): Promise<void> {
