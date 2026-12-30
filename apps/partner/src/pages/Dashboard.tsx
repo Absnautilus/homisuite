@@ -89,7 +89,11 @@ export function Dashboard() {
       setHotelRequests(hotelRequestList)
       setTerms(termsList)
       const capability = await supabase.rpc('partner_capability', { p_partner: partner.servicePartnerId })
-      setRole(capability.data === 'manager' || capability.data === 'accounts' ? capability.data : 'operator')
+      setRole(
+        capability.data === 'manager' || capability.data === 'accounts' || capability.data === 'driver'
+          ? capability.data
+          : 'operator',
+      )
       if (partner.kind === 'taxi_company') {
         const [transferList, driverList] = await Promise.all([listMyTransfers(), listMyDrivers()])
         setTransfers(transferList)
@@ -203,6 +207,45 @@ export function Dashboard() {
 
   const isTaxiCompany = kind === 'taxi_company'
   const loaded = reservations !== null || (isTaxiCompany && transfers !== null)
+
+  // A driver login sees only their own assigned transfers (RLS enforces
+  // this server-side too -- see the partner_driver_role migration) -- no
+  // sidebar, no other module, nothing dispatcher-level. Short-circuits
+  // before tabItems/ModuleNav below, which a driver never needs.
+  if (role === 'driver') {
+    return (
+      <div className="partner-app">
+        <header className="partner-topbar">
+          <div className="partner-topbar-brand">
+            <img className="mark" src="/icon-192.png" alt="" width={30} height={30} />
+            <div>
+              <strong>Homisuite Partner</strong>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => void supabase.auth.signOut()}>
+            Esci
+          </Button>
+        </header>
+        <main className="partner-main">
+          {error ? (
+            <p className="login-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {!loaded ? (
+            <p className="muted">Caricamento…</p>
+          ) : (
+            <TransfersPanel transfers={transfers ?? []} vehicles={vehicles} drivers={[]} onReload={load} isDriver />
+          )}
+        </main>
+        <footer className="partner-footer">
+          <img className="mark" src="/icon-192.png" alt="" width={18} height={18} />
+          <span>Homisuite Partner</span>
+        </footer>
+      </div>
+    )
+  }
+
   const pendingCount = (reservations ?? []).filter(
     (r) => !TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status),
   ).length
@@ -282,7 +325,7 @@ export function Dashboard() {
         {!loaded ? (
           <p className="muted">Caricamento…</p>
         ) : current === 'team' || current === 'statement' ? (
-          <Administration key={current} team={current === 'team'} servicePartnerId={servicePartnerId} />
+          <Administration key={current} team={current === 'team'} servicePartnerId={servicePartnerId} isTaxiCompany={isTaxiCompany} drivers={drivers} />
         ) : current === 'profile' && servicePartnerId ? (
           <ProfilePanel
             manager={role === 'manager'}

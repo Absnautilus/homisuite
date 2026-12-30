@@ -13,6 +13,11 @@ interface TransfersPanelProps {
   vehicles: Vehicle[]
   drivers: PartnerDriver[]
   single?: boolean
+  // A driver-capability login (see partner_driver_role migration): only
+  // ever sees their own assigned transfers (RLS), and can only start/
+  // complete the trip -- never reassign a driver/vehicle or accept/
+  // decline a booking, which stay dispatcher-only actions.
+  isDriver?: boolean
   onReload: () => Promise<void>
 }
 
@@ -26,7 +31,7 @@ const ARRIVAL_MODE_LABELS: Record<string, string> = {
 
 const HISTORY_STATUSES = new Set(['completed', 'rejected_by_taxi', 'cancelled'])
 
-export function TransfersPanel({ transfers, vehicles, drivers, onReload, single }: TransfersPanelProps) {
+export function TransfersPanel({ transfers, vehicles, drivers, onReload, single, isDriver }: TransfersPanelProps) {
   const [subTab, setSubTab] = useState<SubTab>('active')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [vehicleChoice, choose] = useState<Record<string, string>>({})
@@ -228,7 +233,20 @@ export function TransfersPanel({ transfers, vehicles, drivers, onReload, single 
                   </div>
                 </>
               ) : transfer.status === 'confirmed' || transfer.status === 'assigned' ? (
-                assignableDrivers(transfer).length === 0 ? (
+                isDriver ? (
+                  transfer.status === 'assigned' ? (
+                    <div className="partner-card-actions">
+                      <button
+                        type="button"
+                        className="partner-btn confirm"
+                        disabled={busyId === transfer.id}
+                        onClick={() => void advance(transfer, 'in_progress')}
+                      >
+                        {busyId === transfer.id ? 'Invio…' : 'Avvia corsa'}
+                      </button>
+                    </div>
+                  ) : null
+                ) : assignableDrivers(transfer).length === 0 ? (
                   <p className="partner-card-notes">Aggiungi un autista in Impostazioni per poterlo assegnare.</p>
                 ) : (
                   <div className="partner-card-actions" style={{ justifyContent: 'space-between' }}>

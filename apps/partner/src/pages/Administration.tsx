@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Button, Modal, PageHeader } from '@homisuite/ui'
 import { supabase } from '../lib/supabase'
 import { InviteTeamMemberError, inviteTeamMember } from '../api'
+import type { PartnerDriver } from '../types'
 
 const inviteErrors: Record<string, string> = {
   account_already_exists: 'Esiste già un account con questa email.',
@@ -15,8 +16,8 @@ function readableInviteError(error: unknown): string {
   return (code && inviteErrors[code]) || 'Invito non riuscito. Riprova tra poco.'
 }
 
-const roles = { operator: 'Operatività', accounts: 'Operatività e contabilità', manager: 'Responsabile' }
-type Member = { member: string; display_name: string; capability: keyof typeof roles; active: boolean; me: boolean }
+const roles = { operator: 'Operatività', accounts: 'Operatività e contabilità', manager: 'Responsabile', driver: 'Autista' }
+type Member = { member: string; display_name: string; capability: keyof typeof roles; active: boolean; me: boolean; driver_id: string | null }
 const modules = { dining: 'Ristoranti', experiences: 'Experiences', specials: 'Specials', transfers: 'Transfer' }
 type Entry = {
   booking: string
@@ -28,7 +29,14 @@ type Entry = {
   paid_at: string | null
 }
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
-export function Administration({ team, servicePartnerId }: { team: boolean; servicePartnerId: string | null }) {
+export function Administration({
+  team, servicePartnerId, isTaxiCompany, drivers,
+}: {
+  team: boolean
+  servicePartnerId: string | null
+  isTaxiCompany: boolean
+  drivers: PartnerDriver[]
+}) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [members, setMembers] = useState<Member[]>([])
   const [version, refresh] = useState(0)
@@ -189,16 +197,37 @@ export function Administration({ team, servicePartnerId }: { team: boolean; serv
                   value={m.capability}
                   onChange={(e) => {
                     const role = e.target.value as keyof typeof roles
+                    if (role === 'driver' && !isTaxiCompany) return
                     if (window.confirm('Assegnare il ruolo «' + roles[role] + '» a ' + m.display_name + '?'))
-                      void apply('partner_set_capability', { p_member: m.member, p_capability: role })
+                      void apply('partner_set_capability', { p_member: m.member, p_capability: role, p_driver_id: null })
                   }}
                 >
-                  {Object.entries(roles).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
+                  {Object.entries(roles)
+                    .filter(([v]) => v !== 'driver' || isTaxiCompany)
+                    .map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
                 </select>
+                {m.capability === 'driver' ? (
+                  <select
+                    aria-label={'Autista collegato a ' + m.display_name}
+                    disabled={busy || !m.active}
+                    value={m.driver_id ?? ''}
+                    onChange={(e) => {
+                      const driverId = e.target.value || null
+                      void apply('partner_set_capability', { p_member: m.member, p_capability: 'driver', p_driver_id: driverId })
+                    }}
+                  >
+                    <option value="">— Nessun autista collegato —</option>
+                    {drivers.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
               </div>
             ))}
           </section>
