@@ -258,19 +258,38 @@ export function buildReplyMime(envelope: ReplyEnvelope, text: string): string {
   const subject = envelope.subject?.trim() ?? ''
   const replySubject = /^re:/i.test(subject) ? subject : `Re: ${subject}`.trim()
   const references = [envelope.references, envelope.inReplyTo].filter(Boolean).join(' ').trim()
-  const lines = [
+  return textMime([
     `From: ${envelope.from}`,
     `To: ${envelope.to}`,
     `Subject: ${encodeHeader(replySubject)}`,
     ...(envelope.inReplyTo ? [`In-Reply-To: ${envelope.inReplyTo}`] : []),
     ...(references ? [`References: ${references}`] : []),
+  ], text)
+}
+
+// A new email, not a reply. Line breaks are taken out of every header value
+// so typed text can never add a header (a hidden Bcc, for example).
+export function buildNewMime(envelope: { from: { address: string; name: string | null }; to: string; subject: string }, text: string): string {
+  const oneLine = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
+  const name = envelope.from.name ? oneLine(envelope.from.name).replace(/["\\]/g, '') : ''
+  const encodedName = encodeHeader(name)
+  const displayName = encodedName === name ? `"${name}"` : encodedName
+  return textMime([
+    `From: ${name ? `${displayName} <${oneLine(envelope.from.address)}>` : oneLine(envelope.from.address)}`,
+    `To: ${oneLine(envelope.to)}`,
+    `Subject: ${encodeHeader(oneLine(envelope.subject))}`,
+  ], text)
+}
+
+function textMime(headers: string[], text: string): string {
+  return [
+    ...headers,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
     '',
     wrapBase64(toBase64(new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n')))),
-  ]
-  return lines.join('\r\n')
+  ].join('\r\n')
 }
 
 function rawOf(mime: string): string {
@@ -279,6 +298,10 @@ function rawOf(mime: string): string {
 
 export function sendGmailReply(token: string, threadId: string, mime: string): Promise<{ id: string }> {
   return gmail(token, '/messages/send', { method: 'POST', body: JSON.stringify({ raw: rawOf(mime), threadId }) })
+}
+
+export function sendGmailMessage(token: string, mime: string): Promise<{ id: string }> {
+  return gmail(token, '/messages/send', { method: 'POST', body: JSON.stringify({ raw: rawOf(mime) }) })
 }
 
 export function createGmailDraft(token: string, threadId: string, mime: string): Promise<{ id: string }> {

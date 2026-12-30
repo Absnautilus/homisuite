@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.116.0'
-import { buildReplyMime, createGmailDraft, deleteGmailDraft, getGmailMessage, type ParsedGmailMessage, parseGmailMessage, sendGmailReply } from './gmail.ts'
-import { createReplyDraft, deleteMessage, getMessage, replyWithComment, textToHtml } from './graph.ts'
+import { buildNewMime, buildReplyMime, createGmailDraft, deleteGmailDraft, getGmailMessage, type ParsedGmailMessage, parseGmailMessage, sendGmailMessage, sendGmailReply } from './gmail.ts'
+import { createReplyDraft, deleteMessage, getMessage, replyWithComment, sendNewMail, textToHtml } from './graph.ts'
 import { getAccessToken, loadMailbox, type MailboxRow } from './mailbox.ts'
 import type { SmartInboxConfig } from './runtime.ts'
 
@@ -29,6 +29,8 @@ export interface MailboxClient {
   createReplyDraft(messageId: string, text: string): Promise<string>
   deleteDraft(draftId: string): Promise<void>
   reply(messageId: string, text: string): Promise<void>
+  // A new email from the property's address, not tied to a received one.
+  send(to: string, subject: string, text: string): Promise<void>
 }
 
 export class MailboxUnavailableError extends Error {
@@ -70,6 +72,7 @@ function graphClient(mailbox: MailboxRow, token: string): MailboxClient {
     },
     deleteDraft: (draftId) => deleteMessage(token, draftId),
     reply: (messageId, text) => replyWithComment(token, messageId, textToHtml(text)),
+    send: (to, subject, text) => sendNewMail(token, to, subject, text),
   }
 }
 
@@ -118,6 +121,9 @@ function gmailClient(mailbox: MailboxRow, token: string): MailboxClient {
     async reply(messageId, text) {
       const { threadId, mime: raw } = await mime(messageId, text)
       await sendGmailReply(token, threadId, raw)
+    },
+    async send(to, subject, text) {
+      await sendGmailMessage(token, buildNewMime({ from: { address: mailbox.email_address, name: mailbox.display_name }, to, subject }, text))
     },
   }
 }
