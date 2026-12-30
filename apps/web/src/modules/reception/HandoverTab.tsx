@@ -145,6 +145,7 @@ function Row({ entry, canManage, draggable, handlers }: { entry: HandoverEntry; 
 
 function Section({
   deptKey, label, icon, open, done, showDone, onToggleShowDone, draft, onDraftChange, onAdd, canManage, handlers,
+  addExpanded, addType, addPriority, addRoom, onToggleAddExpand, onCycleAddType, onCycleAddPriority, onAddRoomChange,
 }: {
   deptKey: HandoverDepartment
   label: string
@@ -158,6 +159,14 @@ function Section({
   onAdd: () => void
   canManage: boolean
   handlers: RowHandlers
+  addExpanded: boolean
+  addType: HandoverEntryType
+  addPriority: HandoverPriority
+  addRoom: string
+  onToggleAddExpand: () => void
+  onCycleAddType: () => void
+  onCycleAddPriority: () => void
+  onAddRoomChange: (value: string) => void
 }) {
   const isGeneral = deptKey === 'general'
   return (
@@ -183,9 +192,26 @@ function Section({
         </>
       ) : null}
       {canManage ? (
-        <div className="handover-add-row">
-          <Plus size={13} />
+        <div className={`handover-add-row pri-${addPriority} type-${addType}${addExpanded ? ' expanded' : ''}`}>
+          <button
+            type="button"
+            className="handover-add-toggle"
+            aria-expanded={addExpanded}
+            aria-label={addExpanded ? 'Nascondi tipo, priorità e camera' : 'Imposta tipo, priorità e camera'}
+            onClick={onToggleAddExpand}
+          >
+            <Plus size={13} />
+          </button>
+          {addExpanded ? (
+            <>
+              <button type="button" className="handover-pri-dot" aria-label={`Priorità: ${PRIORITY_LABEL[addPriority]}. Clicca per cambiare.`} onClick={onCycleAddPriority} />
+              <button type="button" className="handover-type-btn" aria-label={`Tipo: ${ENTRY_TYPE_LABEL[addType]}. Clicca per cambiare.`} onClick={onCycleAddType}>
+                {entryIcon(addType)}
+              </button>
+            </>
+          ) : null}
           <input
+            autoFocus={addExpanded}
             value={draft}
             maxLength={160}
             placeholder={isGeneral ? 'Nuova voce per tutti i reparti…' : 'Nuova voce…'}
@@ -193,6 +219,17 @@ function Section({
             onChange={(event) => onDraftChange(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onAdd() } }}
           />
+          {addExpanded ? (
+            <input
+              className="handover-room-edit"
+              maxLength={16}
+              placeholder="Camera (opz.)"
+              aria-label={`Numero camera per la nuova voce in ${label}`}
+              value={addRoom}
+              onChange={(event) => onAddRoomChange(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onAdd() } }}
+            />
+          ) : null}
         </div>
       ) : null}
     </section>
@@ -209,6 +246,10 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
 
   const [drafts, setDrafts] = useState<Record<HandoverDepartment, string>>({ general: '', reception: '', housekeeping: '', maintenance: '', porter: '' })
   const [showDone, setShowDone] = useState<Record<HandoverDepartment, boolean>>({ general: false, reception: false, housekeeping: false, maintenance: false, porter: false })
+  const [addExpanded, setAddExpanded] = useState<Record<HandoverDepartment, boolean>>({ general: false, reception: false, housekeeping: false, maintenance: false, porter: false })
+  const [addType, setAddType] = useState<Record<HandoverDepartment, HandoverEntryType>>({ general: 'info', reception: 'info', housekeeping: 'info', maintenance: 'info', porter: 'info' })
+  const [addPriority, setAddPriority] = useState<Record<HandoverDepartment, HandoverPriority>>({ general: 'media', reception: 'media', housekeeping: 'media', maintenance: 'media', porter: 'media' })
+  const [addRoom, setAddRoom] = useState<Record<HandoverDepartment, string>>({ general: '', reception: '', housekeeping: '', maintenance: '', porter: '' })
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [addingRoomId, setAddingRoomId] = useState<string | null>(null)
@@ -236,22 +277,48 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
   async function addQuick(dept: HandoverDepartment) {
     const text = drafts[dept].trim()
     if (!text) return
+    const entryType = addType[dept]
+    const priority = addPriority[dept]
+    const roomNumber = addRoom[dept].trim() || null
     setDrafts((current) => ({ ...current, [dept]: '' }))
+    setAddExpanded((current) => ({ ...current, [dept]: false }))
+    setAddType((current) => ({ ...current, [dept]: 'info' }))
+    setAddPriority((current) => ({ ...current, [dept]: 'media' }))
+    setAddRoom((current) => ({ ...current, [dept]: '' }))
     try {
       await createHandoverEntry(supabase, propertyId, runtime.profile?.id ?? null, {
         shift_period: currentShiftPeriod(),
         department: dept,
-        entry_type: 'info',
-        priority: 'media',
+        entry_type: entryType,
+        priority,
         title: text,
         body: null,
-        room_number: null,
+        room_number: roomNumber,
         due_at: null,
       })
     } catch (cause) {
       setDrafts((current) => ({ ...current, [dept]: text }))
+      setAddType((current) => ({ ...current, [dept]: entryType }))
+      setAddPriority((current) => ({ ...current, [dept]: priority }))
+      setAddRoom((current) => ({ ...current, [dept]: roomNumber ?? '' }))
       setFormError(cause instanceof Error ? cause.message : String(cause))
     }
+  }
+
+  function toggleAddExpand(dept: HandoverDepartment) {
+    setAddExpanded((current) => ({ ...current, [dept]: !current[dept] }))
+  }
+
+  function cycleAddType(dept: HandoverDepartment) {
+    setAddType((current) => ({ ...current, [dept]: ENTRY_TYPE_ORDER[(ENTRY_TYPE_ORDER.indexOf(current[dept]) + 1) % ENTRY_TYPE_ORDER.length]! }))
+  }
+
+  function cycleAddPriority(dept: HandoverDepartment) {
+    setAddPriority((current) => ({ ...current, [dept]: PRIORITY_ORDER[(PRIORITY_ORDER.indexOf(current[dept]) + 1) % PRIORITY_ORDER.length]! }))
+  }
+
+  function setAddRoomDraft(dept: HandoverDepartment, value: string) {
+    setAddRoom((current) => ({ ...current, [dept]: value }))
   }
 
   async function toggleDone(entry: HandoverEntry) {
@@ -384,6 +451,14 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
         onAdd={() => void addQuick('general')}
         canManage={canManage}
         handlers={handlersFor('general')}
+        addExpanded={addExpanded.general}
+        addType={addType.general}
+        addPriority={addPriority.general}
+        addRoom={addRoom.general}
+        onToggleAddExpand={() => toggleAddExpand('general')}
+        onCycleAddType={() => cycleAddType('general')}
+        onCycleAddPriority={() => cycleAddPriority('general')}
+        onAddRoomChange={(value) => setAddRoomDraft('general', value)}
       />
 
       <div className="handover-board">
@@ -406,6 +481,14 @@ export function HandoverTab({ propertyId, canManage }: HandoverTabProps) {
               onAdd={() => void addQuick(key)}
               canManage={canManage}
               handlers={handlersFor(key)}
+              addExpanded={addExpanded[key]}
+              addType={addType[key]}
+              addPriority={addPriority[key]}
+              addRoom={addRoom[key]}
+              onToggleAddExpand={() => toggleAddExpand(key)}
+              onCycleAddType={() => cycleAddType(key)}
+              onCycleAddPriority={() => cycleAddPriority(key)}
+              onAddRoomChange={(value) => setAddRoomDraft(key, value)}
             />
           )
         })}
