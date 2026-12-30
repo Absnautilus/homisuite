@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHeader, Toggle } from '@homisuite/ui'
-import { CalendarDays, CarFront, Compass, ConciergeBell, Gift, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { BellRing, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Hotel, Mail, Puzzle, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
@@ -24,6 +24,12 @@ type PropertyModuleRow = {
 }
 
 export const MODULE_CATALOG: Record<string, { title: string; description: string; icon: LucideIcon; path: string; settingsPath?: string }> = {
+  reception: {
+    title: 'Reception',
+    description: 'Il cruscotto operativo di front office: oggi, consegne di turno, camere, soggiorni, segnalazioni e oggetti smarriti.',
+    icon: BellRing,
+    path: '/reception',
+  },
   guest_requests: {
     title: 'Room Request',
     description: 'Richieste ospiti, assegnazione operativa e gestione delle attività in camera.',

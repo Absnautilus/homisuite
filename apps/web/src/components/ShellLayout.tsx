@@ -23,6 +23,7 @@ import { AccountMenu } from './AccountMenu'
 import { NotificationsBell } from './NotificationsBell'
 
 const moduleSlugByPath: Record<string, string> = {
+  '/reception': 'reception',
   '/housekeeping': 'guest_requests',
   '/housekeeping-ops': 'housekeeping',
   '/dining': 'dining',

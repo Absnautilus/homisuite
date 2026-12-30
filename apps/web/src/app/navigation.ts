@@ -1,4 +1,4 @@
-import { Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { BellRing, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -16,6 +16,10 @@ export const shellNavigation: ShellNavItem[] = [
   // right after Home instead of inside the generic "Piattaforma" list
   // further down (see ShellLayout.tsx).
   { label: 'Messaggi', path: '/messaggi', icon: MessageCircle, kind: 'platform' },
+  // Front Office Operations Hub -- first among the operational modules
+  // since it's where a shift starts (Today/consegne), aggregating what the
+  // other modules produce rather than duplicating their own entities.
+  { label: 'Reception', path: '/reception', icon: BellRing, kind: 'module' },
   { label: 'Room Request', path: '/housekeeping', icon: ConciergeBell, kind: 'module' },
   { label: 'Housekeeping', path: '/housekeeping-ops', icon: Hotel, kind: 'module' },
   { label: 'Ristorazione', path: '/dining', icon: UtensilsCrossed, kind: 'module' },

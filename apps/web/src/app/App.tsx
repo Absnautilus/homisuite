@@ -20,6 +20,11 @@ import { AuditLogPage } from '../platform/pages/AuditLogPage'
 import { SessionHistoryPage } from '../platform/pages/SessionHistoryPage'
 import { ModulesPage as PlatformModulesPage } from '../platform/pages/ModulesPage'
 
+const ReceptionPage = lazy(async () => {
+  const module = await import('../modules/reception/ReceptionPage')
+  return { default: module.ReceptionPage }
+})
+
 const HousekeepingModuleGate = lazy(async () => {
   const module = await import('../modules/housekeeping/HousekeepingModuleGate')
   return { default: module.HousekeepingModuleGate }
@@ -112,6 +117,7 @@ export function App() {
       <Route element={<ShellLayout />}>
         <Route index element={<HomeOrPlatformRedirect />} />
         <Route path="messaggi" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Messaggi…" />}><MessagingPage /></Suspense>} />
+        <Route path="reception" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Reception…" />}><ReceptionPage /></Suspense>} />
         <Route path="housekeeping/*" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Room Request…" />}><HousekeepingModuleGate /></Suspense>} />
         <Route path="dining" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Ristorazione…" />}><DiningModuleGate /></Suspense>} />
         <Route path="experiences" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Esperienze…" />}><ExperiencesModuleGate /></Suspense>} />
