@@ -83,7 +83,8 @@ test('taxi account can handle linked experiences and transfers together', async 
   await page.setViewportSize({ width: 375, height: 812 })
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(375)
   await page.getByRole('tab', { name: 'Centrale Transfer' }).click()
-  await expect(page.getByText(/Anna Riva/).first()).toBeVisible()
+  // Dispatch controls sit in the row's detail, opened by clicking it.
+  await page.getByRole('row', { name: /Anna Riva/ }).click()
   await page.getByLabel('Autista', { exact: true }).selectOption('d')
   await expect(page.getByRole('option', { name: /Mini/ })).toBeDisabled()
   await page.getByLabel('Mezzo', { exact: true }).selectOption('v')
