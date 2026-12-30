@@ -420,11 +420,6 @@ export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
   altro: 'Altro',
 }
 
-// Promoted to Platform's "Informazioni" section -- re-exported here so this
-// module's own import sites don't need to change (see
-// core/knowledgeBase.ts's own comment).
-export { KNOWLEDGE_CATEGORY_LABELS } from '../../core/knowledgeBase'
-
 export const LANGUAGE_LABELS: Record<string, string> = {
   it: 'Italiano',
   en: 'English',
