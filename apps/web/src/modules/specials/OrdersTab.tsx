@@ -136,18 +136,19 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
 
   return (
     <>
-      <div className="section-heading split" style={{ marginBottom: 14 }}>
-        <div>
-          <h2>Ordini</h2>
-          <p>Tutti gli ordini per la camera, compresi quelli inseriti telefonicamente o di persona.</p>
+      <FullscreenableCard label="Ordini">
+        <div className="section-heading split">
+          <div>
+            <h2>Ordini</h2>
+            <p>Tutti gli ordini per la camera, compresi quelli inseriti telefonicamente o di persona.</p>
+          </div>
+          {canManage && specials.length > 0 ? <button className="primary-action" type="button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi ordine</button> : null}
         </div>
-        {canManage && specials.length > 0 ? <button className="primary-action" type="button" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi ordine</button> : null}
-      </div>
-      {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
-      {!loading && specials.length === 0 ? (
-        <p className="muted dining-empty-hint">Crea prima un prodotto nella scheda "Prodotti".</p>
-      ) : (
-        <FullscreenableCard label="Ordini">
+        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
+        {!loading && specials.length === 0 ? (
+          <p className="muted dining-empty-hint">Crea prima un prodotto nella scheda "Prodotti".</p>
+        ) : (
+          <>
           <div className="dining-grid-toolbar">
             <div className="dining-search-box">
               <Search size={15} />
@@ -228,8 +229,9 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
             </table>
             {visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessun ordine trovato.</p> : null}
           </div>
-        </FullscreenableCard>
-      )}
+          </>
+        )}
+      </FullscreenableCard>
       <CreateOrderModal
         open={createOpen}
         specials={specials}
