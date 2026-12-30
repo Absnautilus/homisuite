@@ -750,3 +750,19 @@ tr.home-svc-detail-row td { padding: 4px 16px 16px 40px; border-bottom: 1px soli
   .reception-summary { grid-template-columns: repeat(2, 1fr); }
   .reception-summary-tile { border-right: none; border-bottom: 1px solid var(--line); }
 }
+
+/* Reception's Consegne di turno (modules/reception/HandoverTab.tsx). */
+.handover-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.handover-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); border-left: 3px solid var(--line-strong); }
+.handover-item.priority-alta { border-left-color: var(--red-ink); }
+.handover-item.priority-media { border-left-color: var(--accent); }
+.handover-item.status-resolved { opacity: 0.6; }
+.handover-item-icon { color: var(--muted); margin-top: 2px; }
+.handover-item.priority-alta .handover-item-icon { color: var(--red-ink); }
+.handover-item-body { flex: 1; min-width: 0; }
+.handover-item-title { margin: 0; font-weight: 700; font-size: 13.5px; }
+.handover-item-detail { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.handover-item-meta { margin: 4px 0 0; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; }
+.handover-item-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.handover-item-open { display: flex; align-items: center; color: var(--muted); }
+.handover-item-open:hover { color: var(--accent); }

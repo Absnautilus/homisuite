@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react'
 import { ModuleNav, useRememberedTab } from '@homisuite/ui'
 import { CalendarClock, ClipboardList, DoorOpen, PackageSearch, Siren, Users } from 'lucide-react'
 import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { PageState } from '../../components/PageState'
 import { TodayTab } from './TodayTab'
+import { HandoverTab } from './HandoverTab'
 
 // Property_id-native, same shape as HousekeepingOpsPage/ShiftPlannerPage: no
 // ModuleGate/access hook, since Reception reads across already
@@ -24,6 +26,14 @@ export function ReceptionPage() {
   const entitled = runtime.entitlements.some((item) => item.enabled && item.slug === 'reception')
 
   const [tab, setTab] = useRememberedTab('reception.tab', 'oggi', null)
+
+  const [canManage, setCanManage] = useState(false)
+  useEffect(() => {
+    if (!propertyId) return
+    let cancelled = false
+    void runtime.hasPermission('reception.manage').then((allowed) => { if (!cancelled) setCanManage(allowed) })
+    return () => { cancelled = true }
+  }, [propertyId, runtime])
 
   if (!propertyId) {
     return <PageState kind="loading" title="Caricamento Reception…" />
@@ -47,7 +57,7 @@ export function ReceptionPage() {
         <TodayTab propertyId={propertyId} />
       ) : null}
       {tab === 'consegne' ? (
-        <PageState kind="empty" title="Consegne di turno" description="Il registro delle consegne tra turni arriva in un prossimo aggiornamento." />
+        <HandoverTab propertyId={propertyId} canManage={canManage} />
       ) : null}
       {tab === 'camere' ? (
         <PageState kind="empty" title="Camere" description="La vista operativa delle camere (stato, eccezioni, cambio camera) arriva in un prossimo aggiornamento." />
