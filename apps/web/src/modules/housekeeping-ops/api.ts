@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Attachment, AttachmentEntityType, ChecklistItem, ChecklistTemplate, Department, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, StorageLocation, Supplier, SupplierOrder } from './types'
+import type { Attachment, AttachmentEntityType, CalendarActivity, ChecklistItem, ChecklistTemplate, Department, HousekeepingDepartment, HousekeepingMessage, InventoryItem, ItemCategory, MaintenanceOriginCandidate, MaintenanceTicket, MaintenanceTicketPriority, MaintenanceTicketStatus, RoomChecklistOverride, RoomTask, RoomTaskPriority, RoomTaskStatus, RoomTaskStayType, StaffRosterRow, StorageLocation, Supplier, SupplierOrder } from './types'
 
 const ATTACHMENTS_BUCKET = 'housekeeping-attachments'
 
@@ -909,6 +909,68 @@ export async function markHousekeepingMessagesRead(client: SupabaseClient, prope
   const { error } = await client
     .from('housekeeping_message_reads')
     .upsert({ profile_id: profileId, property_id: propertyId, last_read_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+// ---------------------------------------------------------------------------
+// Calendario
+// ---------------------------------------------------------------------------
+export type CalendarActivityInput = Pick<CalendarActivity, 'kind' | 'title' | 'room_number' | 'area' | 'scheduled_date' | 'start_time' | 'recurrence' | 'recurrence_until' | 'assigned_staff_id' | 'note'>
+
+export async function listCalendarActivities(client: SupabaseClient, propertyId: string): Promise<CalendarActivity[]> {
+  const { data, error } = await client
+    .from('housekeeping_calendar_activities')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('scheduled_date')
+  if (error) throw error
+  return data as CalendarActivity[]
+}
+
+export function subscribeToCalendarActivities(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const table = { schema: 'public', table: 'housekeeping_calendar_activities' }
+  const filter = `property_id=eq.${propertyId}`
+  const channel = client
+    .channel(`housekeeping-calendar-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { ...table, event: 'INSERT', filter }, onChange)
+    .on('postgres_changes', { ...table, event: 'UPDATE', filter }, onChange)
+    // Realtime can't filter deletes by property (the payload is only the id).
+    .on('postgres_changes', { ...table, event: 'DELETE' }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function createCalendarActivity(client: SupabaseClient, propertyId: string, input: CalendarActivityInput): Promise<CalendarActivity> {
+  const { data, error } = await client
+    .from('housekeeping_calendar_activities')
+    .insert({ ...input, property_id: propertyId })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as CalendarActivity
+}
+
+// Undoes a delete: same id, same completed dates.
+export async function restoreCalendarActivity(client: SupabaseClient, activity: CalendarActivity): Promise<void> {
+  const { id, property_id, kind, title, room_number, area, scheduled_date, start_time, recurrence, recurrence_until, completed_dates, assigned_staff_id, note } = activity
+  const { error } = await client
+    .from('housekeeping_calendar_activities')
+    .insert({ id, property_id, kind, title, room_number, area, scheduled_date, start_time, recurrence, recurrence_until, completed_dates, assigned_staff_id, note })
+  if (error) throw error
+}
+
+export async function updateCalendarActivity(client: SupabaseClient, id: string, changes: Partial<CalendarActivityInput & Pick<CalendarActivity, 'completed_dates'>>): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_calendar_activities', 'id', id, 'update', changes)
+}
+
+export async function deleteCalendarActivity(client: SupabaseClient, id: string): Promise<void> {
+  await mutateOneOrThrow(client, 'housekeeping_calendar_activities', 'id', id, 'delete')
+}
+
+export async function setCalendarActivityDone(client: SupabaseClient, id: string, date: string, done: boolean): Promise<void> {
+  const { error } = await client.rpc('housekeeping_calendar_set_done', { p_activity_id: id, p_date: date, p_done: done })
   if (error) throw error
 }
 

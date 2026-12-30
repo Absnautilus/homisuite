@@ -8,6 +8,9 @@ import { PuliziaCameraChecklistTab } from './PuliziaCameraChecklistTab'
 import { ManutenzioneTab } from './ManutenzioneTab'
 import { OrdiniFornitoriTab } from './OrdiniFornitoriTab'
 import { MessaggiTab } from './MessaggiTab'
+import { CalendarioTab } from './CalendarioTab'
+import { MessagingPage } from '../messaging/MessagingPage'
+import { useIsMobile } from '../../lib/useIsMobile'
 
 // Property_id-native, same shape as ShiftPlannerPage: no ModuleGate/access
 // hook, since there's no legacy_hotel_id bridge on the manager side (see
@@ -44,6 +47,7 @@ export function HousekeepingOpsPage() {
   const entitled = runtime.entitlements.some((item) => item.enabled && item.slug === 'housekeeping')
   const [access, setAccess] = useState<AccessState>('loading')
   const [canManage, setCanManage] = useState(false)
+  const isMobile = useIsMobile()
 
   const [tab, setTab] = useRememberedTab('housekeeping-ops.tab', 'pulizia', null)
   const [puliziaSubtab, setPuliziaSubtab] = useRememberedTab('housekeeping-ops.pulizia.subtab', 'oggi', null)
@@ -116,10 +120,10 @@ export function HousekeepingOpsPage() {
         <OrdiniFornitoriTab propertyId={propertyId} canManage={canManage} subtab={fornitoriSubtab} />
       ) : null}
       {tab === 'messaggi' ? (
-        <MessaggiTab propertyId={propertyId} />
+        isMobile ? <MessaggiTab propertyId={propertyId} /> : <MessagingPage />
       ) : null}
       {tab === 'calendario' ? (
-        <PageState kind="unavailable" title="Calendario" description="La pianificazione di manutenzioni, pulizie profonde e check struttura arriva in un prossimo aggiornamento." />
+        <CalendarioTab propertyId={propertyId} canManage={canManage} />
       ) : null}
     </div>
   )
