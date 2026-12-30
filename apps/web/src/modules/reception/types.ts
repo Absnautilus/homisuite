@@ -46,6 +46,17 @@ export interface RoomBoardRow {
   hk_do_not_disturb: boolean | null
 }
 
+export type StayTimelineModule = 'guest_requests' | 'dining' | 'experiences' | 'specials' | 'transfers'
+
+export interface StayTimelineItem {
+  module: StayTimelineModule
+  item_id: string
+  occurred_at: string
+  title: string
+  status: string
+  detail: string | null
+}
+
 export interface RoomException {
   id: string
   property_id: string

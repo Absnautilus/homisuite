@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CreateHandoverEntryInput, HandoverEntry, HandoverStatus, RoomBoardRow, RoomException, RoomExceptionType } from './types'
+import type { CreateHandoverEntryInput, HandoverEntry, HandoverStatus, RoomBoardRow, RoomException, RoomExceptionType, StayTimelineItem } from './types'
 
 // Untyped SupabaseClient, same escape hatch every module's own api.ts uses
 // (see specials/api.ts's own comment) -- the shared Database type doesn't
@@ -91,4 +91,26 @@ export function subscribeToRoomExceptions(client: SupabaseClient, propertyId: st
   return () => {
     client.removeChannel(channel)
   }
+}
+
+// Same generic property->legacy hotel bridge every module's own
+// getXLegacyHotelId wraps (see packages/core-sdk/src/dining.ts's own
+// comment) -- called with 'reception' as the module slug, so it only
+// resolves once Reception itself is entitled for this property.
+export async function loadReceptionHotelId(client: SupabaseClient, propertyId: string): Promise<string | null> {
+  const { data, error } = await client.rpc(
+    'legacy_hotel_for_property' as never,
+    { p_property_id: propertyId, p_module_slug: 'reception' } as never,
+  ) as { data: string | null; error: Error | null }
+  if (error) throw error
+  return data ?? null
+}
+
+export async function loadStayTimeline(client: SupabaseClient, propertyId: string, stayId: string): Promise<StayTimelineItem[]> {
+  const { data, error } = await client.rpc(
+    'reception_stay_timeline' as never,
+    { p_property_id: propertyId, p_stay_id: stayId } as never,
+  ) as { data: StayTimelineItem[] | null; error: Error | null }
+  if (error) throw error
+  return data ?? []
 }
