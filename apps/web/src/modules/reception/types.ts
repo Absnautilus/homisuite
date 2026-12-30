@@ -3,6 +3,9 @@ export type ShiftPeriod = 'mattina' | 'pomeriggio' | 'notte'
 // of every section instead of grouping them into one of their own (see the
 // handover_entries_department_check migration's own comment).
 export type HandoverDepartment = 'general' | 'reception' | 'housekeeping' | 'maintenance' | 'porter'
+// Incidents are always assigned to one real department -- 'general' has no meaning there
+// (the incidents_department_check constraint doesn't allow it either).
+export type RealHandoverDepartment = Exclude<HandoverDepartment, 'general'>
 export type HandoverEntryType = 'info' | 'task' | 'alert'
 export type HandoverPriority = 'bassa' | 'media' | 'alta'
 export type HandoverStatus = 'open' | 'acknowledged' | 'resolved'
@@ -54,7 +57,7 @@ export interface Incident {
   description: string | null
   category: IncidentCategory
   severity: IncidentSeverity
-  department: HandoverDepartment
+  department: RealHandoverDepartment
   room_number: string | null
   stay_id: string | null
   status: IncidentStatus
@@ -70,7 +73,7 @@ export interface CreateIncidentInput {
   description: string | null
   category: IncidentCategory
   severity: IncidentSeverity
-  department: HandoverDepartment
+  department: RealHandoverDepartment
   room_number: string | null
 }
 

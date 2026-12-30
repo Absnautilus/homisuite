@@ -7,11 +7,11 @@ import { Select } from '../../components/Select'
 import { PageState } from '../../components/PageState'
 import { createIncident, listIncidents, setIncidentStatus, subscribeToIncidents } from './api'
 import { INCIDENT_STATUS_ORDER } from './types'
-import type { HandoverDepartment, Incident, IncidentCategory, IncidentSeverity } from './types'
+import type { Incident, IncidentCategory, IncidentSeverity, RealHandoverDepartment } from './types'
 
 const CATEGORY_LABEL: Record<IncidentCategory, string> = { camera: 'Camera', servizio: 'Servizio', struttura: 'Struttura', ospite: 'Ospite', altro: 'Altro' }
 const SEVERITY_LABEL: Record<IncidentSeverity, string> = { bassa: 'Bassa', media: 'Media', alta: 'Alta', critica: 'Critica' }
-const DEPARTMENT_LABEL: Record<HandoverDepartment, string> = { reception: 'Reception', housekeeping: 'Housekeeping', maintenance: 'Manutenzione', porter: 'Portineria' }
+const DEPARTMENT_LABEL: Record<RealHandoverDepartment, string> = { reception: 'Reception', housekeeping: 'Housekeeping', maintenance: 'Manutenzione', porter: 'Portineria' }
 const STATUS_LABEL: Record<string, string> = {
   registrato: 'Registrato', classificato: 'Classificato', assegnato: 'Assegnato', in_carico: 'In carico',
   risolto: 'Risolto', verificato: 'Verificato', chiuso: 'Chiuso',
@@ -33,7 +33,7 @@ export function IncidentsTab({ propertyId, canManage }: { propertyId: string; ca
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState<IncidentCategory>('altro')
   const [severity, setSeverity] = useState<IncidentSeverity>('media')
-  const [department, setDepartment] = useState<HandoverDepartment>('reception')
+  const [department, setDepartment] = useState<RealHandoverDepartment>('reception')
   const [roomNumber, setRoomNumber] = useState('')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -109,7 +109,7 @@ export function IncidentsTab({ propertyId, canManage }: { propertyId: string; ca
               </Select>
             </label>
             <label className="form-field"><span>Reparto competente</span>
-              <Select id="incident-department" name="department" value={department} onChange={(value) => setDepartment(value as HandoverDepartment)}>
+              <Select id="incident-department" name="department" value={department} onChange={(value) => setDepartment(value as RealHandoverDepartment)}>
                 {Object.entries(DEPARTMENT_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </Select>
             </label>
