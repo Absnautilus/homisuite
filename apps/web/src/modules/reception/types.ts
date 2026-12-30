@@ -36,6 +36,39 @@ export interface CreateHandoverEntryInput {
   due_at: string | null
 }
 
+export type IncidentCategory = 'camera' | 'servizio' | 'struttura' | 'ospite' | 'altro'
+export type IncidentSeverity = 'bassa' | 'media' | 'alta' | 'critica'
+export type IncidentStatus = 'registrato' | 'classificato' | 'assegnato' | 'in_carico' | 'risolto' | 'verificato' | 'chiuso'
+
+export const INCIDENT_STATUS_ORDER: IncidentStatus[] = ['registrato', 'classificato', 'assegnato', 'in_carico', 'risolto', 'verificato', 'chiuso']
+
+export interface Incident {
+  id: string
+  property_id: string
+  title: string
+  description: string | null
+  category: IncidentCategory
+  severity: IncidentSeverity
+  department: HandoverDepartment
+  room_number: string | null
+  stay_id: string | null
+  status: IncidentStatus
+  reported_by: string | null
+  resolution_note: string | null
+  closed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateIncidentInput {
+  title: string
+  description: string | null
+  category: IncidentCategory
+  severity: IncidentSeverity
+  department: HandoverDepartment
+  room_number: string | null
+}
+
 export type RoomExceptionType = 'early_check_in' | 'late_check_out' | 'vip' | 'room_change' | 'out_of_service'
 
 export interface RoomBoardRow {

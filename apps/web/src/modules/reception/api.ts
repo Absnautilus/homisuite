@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CreateHandoverEntryInput, HandoverEntry, HandoverStatus, RoomBoardRow, RoomException, RoomExceptionType, StayTimelineItem } from './types'
+import type {
+  CreateHandoverEntryInput, CreateIncidentInput, HandoverEntry, HandoverStatus, Incident, IncidentStatus,
+  RoomBoardRow, RoomException, RoomExceptionType, StayTimelineItem,
+} from './types'
 
 // Untyped SupabaseClient, same escape hatch every module's own api.ts uses
 // (see specials/api.ts's own comment) -- the shared Database type doesn't
@@ -113,4 +116,39 @@ export async function loadStayTimeline(client: SupabaseClient, propertyId: strin
   ) as { data: StayTimelineItem[] | null; error: Error | null }
   if (error) throw error
   return data ?? []
+}
+
+export async function listIncidents(client: SupabaseClient, propertyId: string): Promise<Incident[]> {
+  const { data, error } = await client
+    .from('incidents')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('status', { ascending: true })
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data as Incident[]
+}
+
+export async function createIncident(client: SupabaseClient, propertyId: string, reportedBy: string | null, input: CreateIncidentInput): Promise<void> {
+  const { error } = await client.from('incidents').insert({ property_id: propertyId, reported_by: reportedBy, ...input })
+  if (error) throw error
+}
+
+export async function setIncidentStatus(client: SupabaseClient, id: string, status: IncidentStatus, resolutionNote?: string | null): Promise<void> {
+  const changes: Record<string, unknown> = { status }
+  if (status === 'risolto' && resolutionNote) changes.resolution_note = resolutionNote
+  if (status === 'chiuso') changes.closed_at = new Date().toISOString()
+  const { data, error } = await client.from('incidents').update(changes).eq('id', id).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('update on incidents affected no rows -- not found, or not permitted')
+}
+
+export function subscribeToIncidents(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`reception-incidents-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'incidents', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
 }
