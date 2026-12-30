@@ -5,6 +5,7 @@ import { PageState } from '../components/PageState'
 import { HomePage } from '../pages/HomePage'
 import { HomeOrPlatformRedirect } from './HomeOrPlatformRedirect'
 import { ModulesPage } from '../pages/ModulesPage'
+import { InformationPage } from '../pages/InformationPage'
 import { TeamPage } from '../pages/TeamPage'
 import { PartnerPage } from '../pages/PartnerPage'
 import { SettingsPage } from '../pages/SettingsPage'
@@ -127,6 +128,7 @@ export function App() {
         <Route path="smart-inbox" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Smart Inbox…" />}><SmartInboxPage /></Suspense>} />
         <Route path="transfer" element={<Suspense fallback={<PageState kind="loading" title="Caricamento Transfer…" />}><TransfersModuleGate /></Suspense>} />
         <Route path="modules" element={<ModulesPage />} />
+        <Route path="informazioni" element={<InformationPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="partner" element={<PartnerPage />} />
         <Route path="settings" element={<SettingsPage />} />

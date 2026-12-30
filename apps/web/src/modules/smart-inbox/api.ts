@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Agent, AgentPreferences, InboxDraft, MailProvider, WhatsAppAccount, InboxStats, InboxMessage, InboxSettings, KnowledgeEntry, Mailbox, MessageStatus, PastedSource, ReplyTemplate, SignAs, SignatureInfo, UsageRow } from './types'
+import type { Agent, AgentPreferences, InboxDraft, MailProvider, WhatsAppAccount, InboxStats, InboxMessage, InboxSettings, Mailbox, MessageStatus, PastedSource, ReplyTemplate, SignAs, SignatureInfo, UsageRow } from './types'
 import { DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature, topicCounts } from './labels'
 // loadLinkedStay/searchStays/LinkedStay now live in ../../core/stayLink,
 // shared with Transfer (and, per the Reception audit, eventually Dining/
@@ -8,6 +8,13 @@ import { DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature, t
 import { loadLinkedStay as sharedLoadLinkedStay, searchStays as searchStaysByHotelId, type LinkedStay } from '../../core/stayLink'
 export { type LinkedStay }
 export const loadLinkedStay = sharedLoadLinkedStay
+
+// Same reasoning: listKnowledge/createKnowledge/updateKnowledge/
+// deleteKnowledge now live in ../../core/knowledgeBase, promoted to
+// Platform's own "Informazioni" section -- re-exported here so this
+// module's own import sites (KnowledgeTab's thin wrapper included) don't
+// need to change.
+export { listKnowledge, createKnowledge, updateKnowledge, deleteKnowledge } from '../../core/knowledgeBase'
 
 // Untyped SupabaseClient, same as Dining: the shared Database type
 // (core-sdk) doesn't know this module's tables. Every table here is
@@ -269,33 +276,8 @@ export async function createManualDraft(client: SupabaseClient, messageId: strin
   if (error) throw error
 }
 
-export async function listKnowledge(client: SupabaseClient, propertyId: string): Promise<KnowledgeEntry[]> {
-  const { data, error } = await client
-    .from('smart_inbox_knowledge_entries')
-    .select('id, title, content, active, sort_order, category, assistant_note, updated_at')
-    .eq('property_id', propertyId)
-    .order('sort_order')
-    .order('created_at')
-  if (error) throw error
-  return (data ?? []) as KnowledgeEntry[]
-}
-
-export async function createKnowledge(client: SupabaseClient, propertyId: string, entry: Pick<KnowledgeEntry, 'title' | 'content' | 'category' | 'assistant_note'> & { sort_order: number }): Promise<void> {
-  const { error } = await client.from('smart_inbox_knowledge_entries').insert({ property_id: propertyId, ...entry })
-  if (error) throw error
-}
-
-export async function updateKnowledge(client: SupabaseClient, id: string, changes: Partial<Pick<KnowledgeEntry, 'title' | 'content' | 'active' | 'sort_order' | 'category' | 'assistant_note'>>): Promise<void> {
-  const { data, error } = await client.from('smart_inbox_knowledge_entries').update(changes).eq('id', id).select('id')
-  if (error) throw error
-  if (!data || data.length === 0) throw new SmartInboxActionError('forbidden')
-}
-
-export async function deleteKnowledge(client: SupabaseClient, id: string): Promise<void> {
-  const { data, error } = await client.from('smart_inbox_knowledge_entries').delete().eq('id', id).select('id')
-  if (error) throw error
-  if (!data || data.length === 0) throw new SmartInboxActionError('forbidden')
-}
+// listKnowledge/createKnowledge/updateKnowledge/deleteKnowledge moved to
+// ../../core/knowledgeBase (re-exported near the top of this file).
 
 export const DEFAULT_SETTINGS: InboxSettings = {
   reply_signature: DEFAULT_PROPERTY_SIGNATURE,

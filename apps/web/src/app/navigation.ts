@@ -1,4 +1,4 @@
-import { BellRing, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { BellRing, BookOpenText, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -29,6 +29,11 @@ export const shellNavigation: ShellNavItem[] = [
   { label: 'Transfer', path: '/transfer', icon: CarFront, kind: 'module' },
   { label: 'Smart Inbox', path: '/smart-inbox', icon: Mail, kind: 'module' },
   { label: 'Moduli', path: '/modules', icon: Boxes, kind: 'platform' },
+  // Platform-level "Informazioni": the same hotel-facts content Smart
+  // Inbox's own AI pipeline already reads, now reachable on its own gated
+  // on platform.knowledge.view/manage -- not a module, every authorized
+  // staff member can read/edit it regardless of which modules are active.
+  { label: 'Informazioni', path: '/informazioni', icon: BookOpenText, kind: 'platform' },
   // Team/Camere/Soggiorni are reached through this one sidebar entry and
   // its own tab bar (see HotelCorePages' useStructureNav) -- not three
   // separate sidebar entries.

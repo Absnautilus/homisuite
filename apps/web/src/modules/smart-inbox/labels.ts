@@ -1,4 +1,4 @@
-import type { GuestDetails, Tone, KnowledgeCategory, MessageCategory, MessageSource, MessageStatus, MessageUrgency, PastedSource, SuggestedAction, TemplateCategory, UsageRow } from './types'
+import type { GuestDetails, Tone, MessageCategory, MessageSource, MessageStatus, MessageUrgency, PastedSource, SuggestedAction, TemplateCategory, UsageRow } from './types'
 
 // Pure presentation helpers, kept free of React/Supabase so they can be
 // unit-tested with node --test (see labels.test.mjs).
@@ -420,12 +420,10 @@ export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
   altro: 'Altro',
 }
 
-export const KNOWLEDGE_CATEGORY_LABELS: Record<KnowledgeCategory, string> = {
-  arrivo_partenza: 'Arrivo e partenza',
-  servizi: 'Servizi',
-  regole_prezzi: 'Regole e prezzi',
-  altro: 'Altro',
-}
+// Promoted to Platform's "Informazioni" section -- re-exported here so this
+// module's own import sites don't need to change (see
+// core/knowledgeBase.ts's own comment).
+export { KNOWLEDGE_CATEGORY_LABELS } from '../../core/knowledgeBase'
 
 export const LANGUAGE_LABELS: Record<string, string> = {
   it: 'Italiano',

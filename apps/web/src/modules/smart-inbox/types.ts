@@ -6,6 +6,10 @@
 // sites don't need to change.
 export type { LinkedStay } from '../../core/stayLink'
 
+// Promoted to Platform's "Informazioni" section -- re-exported here for the
+// same reason (see core/knowledgeBase.ts's own comment).
+export type { KnowledgeCategory, KnowledgeEntry } from '../../core/knowledgeBase'
+
 export type MessageStatus =
   | 'pending'
   | 'processing'
@@ -26,7 +30,6 @@ export type MessageSource = 'outlook' | 'gmail' | 'booking' | 'expedia' | 'airbn
 export type PastedSource = Exclude<MessageSource, 'outlook' | 'gmail'>
 export type SignAs = 'agent' | 'property'
 export type TemplateCategory = 'prima_arrivo' | 'prenotazioni' | 'soggiorno' | 'dopo' | 'altro'
-export type KnowledgeCategory = 'arrivo_partenza' | 'servizi' | 'regole_prezzi' | 'altro'
 
 export interface SuggestedAction {
   type: 'transfer' | 'restaurant_booking' | 'guest_request' | 'room_booking' | 'other'
@@ -121,16 +124,6 @@ export interface InboxMessage {
   draft: InboxDraft | null
 }
 
-export interface KnowledgeEntry {
-  id: string
-  title: string
-  content: string
-  active: boolean
-  sort_order: number
-  category: KnowledgeCategory
-  assistant_note: string
-  updated_at: string
-}
 
 export interface InboxSettings {
   // Signature when replying on behalf of the property (no name).
