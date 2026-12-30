@@ -111,6 +111,8 @@ Deno.serve(async (request: Request) => {
       photos,
       googleRating: details.rating ?? null,
       googleRatingCount: details.userRatingCount ?? null,
+      latitude: details.location?.latitude ?? null,
+      longitude: details.location?.longitude ?? null,
     }, 200)
   } catch (error) {
     console.error('maps-place-lookup failed', error)

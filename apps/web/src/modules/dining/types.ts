@@ -28,6 +28,8 @@ export interface Restaurant {
   cuisine: string | null
   price_tier: 1 | 2 | 3 | 4 | null
   walk_minutes: number | null
+  latitude: number | null
+  longitude: number | null
   short_description: string | null
   guest_tags: string[]
   is_recommended: boolean

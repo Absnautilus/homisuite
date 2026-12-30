@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Modal, useUndo } from '@homisuite/ui'
-import { ArrowUpDown, Clock, Download, Images, Link2, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { ArrowUpDown, Clock, Download, Images, Link2, List, MapPin, Plus, Search, Settings2, Trash2 } from 'lucide-react'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -10,6 +10,7 @@ import type { DiningCategory, Restaurant, RestaurantHour } from './types'
 import { DAY_LABELS } from './types'
 import { readableDiningError } from './readableDiningError'
 import { RestaurantManagementSlideOver } from './RestaurantManagementSlideOver'
+import { RestaurantsMap } from './RestaurantsMap'
 import { isOpenNow } from './isOpenNow'
 
 interface RestaurantsTabProps {
@@ -31,6 +32,7 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: R
   const [galleryFor, setGalleryFor] = useState<Restaurant | null>(null)
   const [filter, setFilter] = useState<'tutti' | 'consigliati' | 'visibili' | 'aperti'>('tutti')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [view, setView] = useState<'lista' | 'mappa'>('lista')
   const [search, setSearch] = useState('')
   const [sortByPriority, setSortByPriority] = useState(false)
   const [confirmDialog, confirm] = useConfirm()
@@ -203,8 +205,15 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: R
           <Button variant="chip" pressed={sortByPriority} onClick={() => setSortByPriority((v) => !v)}>
             <ArrowUpDown size={13} /> Priorità
           </Button>
+          <div className="hk-view-switch" role="tablist" aria-label="Vista">
+            <button type="button" className={view === 'lista' ? 'active' : ''} onClick={() => setView('lista')}><List size={14} /> Lista</button>
+            <button type="button" className={view === 'mappa' ? 'active' : ''} onClick={() => setView('mappa')}><MapPin size={14} /> Mappa</button>
+          </div>
         </div>
       ) : null}
+      {view === 'mappa' ? (
+        <RestaurantsMap restaurants={visible} hoursByRestaurant={hoursByRestaurant} timezone={timezone} onSelect={setManaging} />
+      ) : (
       <div>
         {groups.length > 0 ? (
           <div className="dining-rest-row dining-rest-head">
@@ -269,6 +278,7 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: R
         ))}
         {!loading && visible.length === 0 && categories.length > 0 ? <p className="muted dining-empty-hint">Nessun ristorante trovato.</p> : null}
       </div>
+      )}
       <CreateRestaurantModal
         open={creating}
         categories={categories}
@@ -314,11 +324,13 @@ interface CreateRestaurantFormState {
   photos: MapsImportedPhoto[]
   googleRating: number | null
   googleRatingCount: number | null
+  latitude: number | null
+  longitude: number | null
 }
 
 const EMPTY_CREATE_FORM: CreateRestaurantFormState = {
   name: '', cuisine: '', description: '', mapsUrl: '', websiteUrl: '', phone: '', address: '', priceTier: null, walkMinutes: null,
-  photos: [], googleRating: null, googleRatingCount: null,
+  photos: [], googleRating: null, googleRatingCount: null, latitude: null, longitude: null,
 }
 
 function CreateRestaurantModal({ open, categories, hotelId, hotelAddress, onClose, onSaved }: {
@@ -403,6 +415,8 @@ function CreateRestaurantModal({ open, categories, hotelId, hotelAddress, onClos
         photos: place.photos.length > 0 ? place.photos : current.photos,
         googleRating: place.googleRating ?? current.googleRating,
         googleRatingCount: place.googleRatingCount ?? current.googleRatingCount,
+        latitude: place.latitude ?? current.latitude,
+        longitude: place.longitude ?? current.longitude,
       }))
       setImportedHours(place.hours)
       const infoParts = [
@@ -443,6 +457,8 @@ function CreateRestaurantModal({ open, categories, hotelId, hotelAddress, onClos
         cover_image_attribution: form.photos[0]?.attribution ?? null,
         google_rating: form.googleRating,
         google_rating_count: form.googleRatingCount,
+        latitude: form.latitude,
+        longitude: form.longitude,
         short_description: null,
         guest_tags: [],
         is_recommended: false,
@@ -673,6 +689,8 @@ function GalleryModal({ restaurant, hotelAddress, onClose, onSaved }: {
         cover_image_attribution: place.photos[0]?.attribution ?? null,
         google_rating: place.googleRating,
         google_rating_count: place.googleRatingCount,
+        latitude: place.latitude ?? restaurant.latitude,
+        longitude: place.longitude ?? restaurant.longitude,
       })
       await load()
       await onSaved()

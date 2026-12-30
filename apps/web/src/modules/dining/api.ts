@@ -303,6 +303,10 @@ export interface MapsPlaceLookupResult {
   photos: MapsImportedPhoto[]
   googleRating: number | null
   googleRatingCount: number | null
+  // null when the link couldn't be geocoded at all -- a restaurant with no
+  // coordinates just doesn't get a pin on the "Mappa" view.
+  latitude: number | null
+  longitude: number | null
 }
 
 // Same error-unwrapping shape as Smart Inbox's own `invoke` helper --
