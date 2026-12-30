@@ -12,15 +12,15 @@ import {
   setSupplierOrderProgress,
   updateStorageLocation,
 } from './api'
-import { orderPosition, SUPPLIER_ORDER_STATUS_PILL } from './orderFlow'
+import { positionLabel, SUPPLIER_ORDER_STATUS_PILL } from './orderFlow'
 import { SUPPLIER_ORDER_STATUS_LABELS, type InventoryItem, type ItemCategory, type StorageLocation, type SupplierOrder } from './types'
 
-const NEW = 'new'
+export const NEW = 'new'
 
-function readableError(cause: unknown, fallback: string): string {
+export function readableError(cause: unknown, fallback: string): string {
   const code = (cause as { code?: string } | null)?.code
   if (code === '23505') return 'Esiste già una posizione con questo nome.'
-  if (code === '23503') return 'La posizione contiene ancora merce: sposta prima gli ordini immagazzinati lì.'
+  if (code === '23503') return 'La posizione contiene ancora merce: sposta prima gli ordini e gli articoli che si trovano lì.'
   return cause instanceof Error ? cause.message : fallback
 }
 
@@ -126,12 +126,12 @@ export function MagazzinoPanel({ propertyId, canManage, orders, items, locations
         ) : (
           <div className="dining-grid-wrap">
             <table className="dining-dense">
-              <thead><tr><th>Articolo</th><th>Posizione</th><th>Quantità arrivata</th><th>Fornitore</th><th></th></tr></thead>
+              <thead><tr><th>Articolo</th><th>Dove si trova</th><th>Quantità arrivata</th><th>Fornitore</th><th></th></tr></thead>
               <tbody>
                 {visible.map((order) => (
                   <tr key={order.id}>
                     <td>{itemName(order)}</td>
-                    <td><strong>{orderPosition(order, locations) ?? '—'}</strong></td>
+                    <td><strong>{positionLabel(order, locations) ?? '—'}</strong></td>
                     <td>{order.quantity}</td>
                     <td>{supplierName(order.supplier_id)}</td>
                     <td>

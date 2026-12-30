@@ -656,6 +656,8 @@ export interface CreateInventoryItemInput {
   stock_quantity: number
   reorder_threshold: number
   preferred_supplier_id: string | null
+  storage_location_id?: string | null
+  storage_detail?: string
 }
 
 export async function createInventoryItem(client: SupabaseClient, propertyId: string, input: CreateInventoryItemInput): Promise<InventoryItem> {

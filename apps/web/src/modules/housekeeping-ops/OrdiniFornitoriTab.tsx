@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Modal, useUndo } from '@homisuite/ui'
-import { ArrowDown, ArrowUp, Mail, Pencil, Phone, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Mail, PackageCheck, Pencil, Phone, Plus, RotateCcw, Send, ShoppingCart, Tag, Trash2, Warehouse, type LucideIcon } from 'lucide-react'
 import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
 import { AttachmentsSection } from './AttachmentsSection'
-import { CatalogOrderModal, MagazzinoPanel, StoreOrderModal } from './MagazzinoPanel'
-import { nextOrderStatus, orderPosition, previousOrderProgress, SUPPLIER_ORDER_STATUS_PILL } from './orderFlow'
+import { CatalogOrderModal, MagazzinoPanel, NEW, readableError, StoreOrderModal } from './MagazzinoPanel'
+import { itemPosition, lastOrderPosition, nextOrderStatus, positionLabel, previousOrderProgress, SUPPLIER_ORDER_STATUS_PILL } from './orderFlow'
 import {
   createInventoryItem,
   createItemCategory,
+  createStorageLocation,
   createSupplier,
   createSupplierOrder,
+  deleteInventoryItem,
   deleteItemCategory,
+  deleteStorageLocation,
   deleteSupplierOrder,
   listInventoryItems,
   listItemCategories,
@@ -50,6 +53,14 @@ const NEXT_STEP_LABELS: Record<SupplierOrder['status'], string> = {
   consegnato: 'Segna consegnato',
   catalogato: 'Cataloga',
   immagazzinato: 'Immagazzina',
+}
+
+const NEXT_STEP_ICONS: Record<SupplierOrder['status'], LucideIcon> = {
+  richiesto: Send,
+  ordinato: Send,
+  consegnato: PackageCheck,
+  catalogato: Tag,
+  immagazzinato: Warehouse,
 }
 
 interface OrdiniFornitoriTabProps {
@@ -108,11 +119,6 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
   const supplierOf = (id: string) => suppliers.find((s) => s.id === id)
   const supplierName = (id: string) => supplierOf(id)?.name ?? '—'
   const categoryName = (id: string | null) => (id ? categories.find((c) => c.id === id)?.name ?? '—' : '—')
-  // Orders come newest first.
-  const lastPosition = (itemId: string) => {
-    const stored = orders.find((o) => o.item_id === itemId && o.status === 'immagazzinato')
-    return stored ? orderPosition(stored, locations) : null
-  }
   const lowStockCount = useMemo(() => items.filter((i) => i.stock_quantity <= i.reorder_threshold).length, [items])
 
   async function withRowError(id: string, action: () => Promise<void>) {
@@ -194,7 +200,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
             ) : (
               <div className="dining-grid-wrap">
                 <table className="dining-dense">
-                  <thead><tr><th>Articolo</th><th>Categoria</th><th>Scorta</th><th>Ultima posizione</th><th>Soglia riordino</th><th>Fornitore preferito</th><th>Stato</th><th></th></tr></thead>
+                  <thead><tr><th>Articolo</th><th>Categoria</th><th>Scorta</th><th>Dove si trova</th><th>Soglia riordino</th><th>Fornitore preferito</th><th>Stato</th><th></th></tr></thead>
                   <tbody>
                     {items.map((item) => {
                       const low = item.stock_quantity <= item.reorder_threshold
@@ -203,14 +209,14 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                           <td>{item.name}</td>
                           <td>{categoryName(item.category_id)}</td>
                           <td>{item.stock_quantity}</td>
-                          <td>{lastPosition(item.id) ?? '—'}</td>
+                          <td>{itemPosition(item, orders, locations) ?? '—'}</td>
                           <td>{item.reorder_threshold}</td>
                           <td>{item.preferred_supplier_id ? supplierName(item.preferred_supplier_id) : '—'}</td>
                           <td><span className={`hk-pill ${low ? 'priority-urgente' : 'status-cleaned'}`}>{low ? 'Sotto scorta' : 'OK'}</span></td>
                           <td>
                             {canManage ? (
                               <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                                {low ? <Button variant="secondary" onClick={() => setOrderModal(item)}>Crea ordine</Button> : null}
+                                {low ? <button type="button" className="dining-activity-btn" title="Crea ordine" aria-label={`Crea ordine per ${item.name}`} onClick={() => setOrderModal(item)}><ShoppingCart size={15} /></button> : null}
                                 <button type="button" className="dining-activity-btn" title="Modifica articolo" aria-label={`Modifica ${item.name}`} onClick={() => setItemModal(item)}><Pencil size={15} /></button>
                               </div>
                             ) : <span style={{ color: 'var(--muted)', fontSize: 12 }}>—</span>}
@@ -237,19 +243,20 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
           ) : (
             <div className="dining-grid-wrap">
               <table className="dining-dense">
-                <thead><tr><th>Fornitore</th><th>Articoli</th><th>Stato</th><th>Posizione</th><th>Data</th><th>Totale</th><th></th></tr></thead>
+                <thead><tr><th>Fornitore</th><th>Articoli</th><th>Stato</th><th>Dove si trova</th><th>Data</th><th>Totale</th><th></th></tr></thead>
                 <tbody>
                   {orders.map((order) => {
                     const disabled = savingId === order.id
                     const supplier = supplierOf(order.supplier_id)
                     const next = nextOrderStatus(order.status)
+                    const NextIcon = next ? NEXT_STEP_ICONS[next] : null
                     const previous = previousOrderProgress(order)
                     return (
                       <tr key={order.id}>
                         <td>{supplierName(order.supplier_id)}</td>
                         <td>{order.item_description} ×{order.quantity}</td>
                         <td><span className={`hk-pill ${SUPPLIER_ORDER_STATUS_PILL[order.status]}`}>{SUPPLIER_ORDER_STATUS_LABELS[order.status]}</span></td>
-                        <td>{orderPosition(order, locations) ?? '—'}</td>
+                        <td>{positionLabel(order, locations) ?? '—'}</td>
                         <td>{formatDate(order.order_date)}</td>
                         <td>{formatEuro(order.total_amount)}</td>
                         <td>
@@ -272,10 +279,8 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                                     onClick={() => void changeProgress(order, previous)}
                                   ><RotateCcw size={15} /></button>
                                 ) : null}
-                                {next ? (
-                                  <Button variant="secondary" disabled={disabled} onClick={() => advance(order)}>
-                                    {NEXT_STEP_LABELS[next]}
-                                  </Button>
+                                {next && NextIcon ? (
+                                  <button type="button" className="dining-activity-btn" title={NEXT_STEP_LABELS[next]} aria-label={NEXT_STEP_LABELS[next]} disabled={disabled} onClick={() => advance(order)}><NextIcon size={15} /></button>
                                 ) : null}
                                 <button type="button" className="dining-activity-btn" title="Modifica ordine" aria-label="Modifica ordine" onClick={() => setOrderModal(order)}><Pencil size={15} /></button>
                                 <button type="button" className="dining-activity-btn" title="Elimina ordine" aria-label="Elimina ordine" onClick={() => void onDeleteOrder(order)}><Trash2 size={15} /></button>
@@ -364,6 +369,9 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
           propertyId={propertyId}
           suppliers={suppliers}
           categories={categories}
+          locations={locations}
+          fallbackPosition={itemModal === 'new' ? null : lastOrderPosition(itemModal.id, orders, locations)}
+          reload={load}
           item={itemModal === 'new' ? null : itemModal}
           onClose={() => setItemModal(null)}
           onSaved={() => { setItemModal(null); void load() }}
@@ -467,10 +475,14 @@ function SupplierModal({ propertyId, supplier, onClose, onSaved }: {
   )
 }
 
-function InventoryItemModal({ propertyId, suppliers, categories, item, onClose, onSaved }: {
+function InventoryItemModal({ propertyId, suppliers, categories, locations, fallbackPosition, reload, item, onClose, onSaved }: {
   propertyId: string
   suppliers: Supplier[]
   categories: ItemCategory[]
+  locations: StorageLocation[]
+  // Where the latest stored order put it, shown when none is set here.
+  fallbackPosition: string | null
+  reload: () => Promise<void>
   item: InventoryItem | null
   onClose: () => void
   onSaved: () => void
@@ -480,30 +492,59 @@ function InventoryItemModal({ propertyId, suppliers, categories, item, onClose, 
   const [stock, setStock] = useState(String(item?.stock_quantity ?? 0))
   const [threshold, setThreshold] = useState(String(item?.reorder_threshold ?? 0))
   const [supplierId, setSupplierId] = useState(item?.preferred_supplier_id ?? '')
+  const [locationId, setLocationId] = useState(item?.storage_location_id ?? '')
+  const [newLocationName, setNewLocationName] = useState('')
+  const [storageDetail, setStorageDetail] = useState(item?.storage_detail ?? '')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pushUndo = useUndo()
+  const ready = Boolean(name.trim()) && (locationId !== NEW || Boolean(newLocationName.trim()))
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!name.trim()) return
+    if (!ready) return
     setSubmitting(true)
     setError(null)
-    const input = {
-      name: name.trim(),
-      category_id: categoryId || null,
-      stock_quantity: Number(stock) || 0,
-      reorder_threshold: Number(threshold) || 0,
-      preferred_supplier_id: supplierId || null,
-    }
+    let createdLocationId: string | null = null
     try {
+      if (locationId === NEW) createdLocationId = (await createStorageLocation(supabase, propertyId, newLocationName.trim())).id
+      const newLocationId = createdLocationId
+      const input = {
+        name: name.trim(),
+        category_id: categoryId || null,
+        stock_quantity: Number(stock) || 0,
+        reorder_threshold: Number(threshold) || 0,
+        preferred_supplier_id: supplierId || null,
+        storage_location_id: newLocationId ?? (locationId || null),
+        storage_detail: locationId ? storageDetail.trim() : '',
+      }
       if (item) {
         await updateInventoryItem(supabase, item.id, input)
+        pushUndo({
+          message: 'Articolo modificato.',
+          undo: async () => {
+            const { name, category_id, stock_quantity, reorder_threshold, preferred_supplier_id, storage_location_id, storage_detail } = item
+            await updateInventoryItem(supabase, item.id, { name, category_id, stock_quantity, reorder_threshold, preferred_supplier_id, storage_location_id, storage_detail })
+            if (newLocationId) await deleteStorageLocation(supabase, newLocationId)
+            await reload()
+          },
+        })
       } else {
-        await createInventoryItem(supabase, propertyId, input)
+        const created = await createInventoryItem(supabase, propertyId, input)
+        pushUndo({
+          message: 'Articolo creato.',
+          undo: async () => {
+            await deleteInventoryItem(supabase, created.id)
+            if (newLocationId) await deleteStorageLocation(supabase, newLocationId)
+            await reload()
+          },
+        })
       }
       onSaved()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossibile salvare l\u2019articolo.')
+      // Don't leave a location behind for the retry to duplicate.
+      if (createdLocationId) await deleteStorageLocation(supabase, createdLocationId).catch(() => undefined)
+      setError(readableError(cause, 'Impossibile salvare l\u2019articolo.'))
     } finally {
       setSubmitting(false)
     }
@@ -513,7 +554,7 @@ function InventoryItemModal({ propertyId, suppliers, categories, item, onClose, 
     <Modal open title={item ? 'Modifica articolo' : 'Nuovo articolo'} onClose={onClose} footer={(
       <>
         <Button variant="secondary" onClick={onClose}>Annulla</Button>
-        <Button variant="primary" type="submit" form="hk-item-form" disabled={submitting || !name.trim()}>{item ? 'Salva' : 'Crea articolo'}</Button>
+        <Button variant="primary" type="submit" form="hk-item-form" disabled={submitting || !ready}>{item ? 'Salva' : 'Crea articolo'}</Button>
       </>
     )}>
       <form className="modal-form" id="hk-item-form" onSubmit={submit}>
@@ -529,6 +570,19 @@ function InventoryItemModal({ propertyId, suppliers, categories, item, onClose, 
           <label className="form-field"><span>Scorta attuale</span><input type="number" min={0} value={stock} onChange={(e) => setStock(e.target.value)} /></label>
           <label className="form-field"><span>Soglia riordino</span><input type="number" min={0} value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
         </div>
+        <label className="form-field"><span>Dove si trova</span>
+          <Select id="hk-item-location" name="location" value={locationId} onChange={setLocationId}>
+            <option value="">{fallbackPosition ? `Come l’ultimo ordine (${fallbackPosition})` : '— Non indicato —'}</option>
+            <option value={NEW}>Crea nuova posizione</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </Select>
+        </label>
+        {locationId === NEW ? (
+          <label className="form-field"><span>Nome posizione</span><input required maxLength={120} value={newLocationName} onChange={(e) => setNewLocationName(e.target.value)} placeholder="es. Magazzino piano -1" /></label>
+        ) : null}
+        {locationId ? (
+          <label className="form-field"><span>Dettaglio (opzionale)</span><input maxLength={200} value={storageDetail} onChange={(e) => setStorageDetail(e.target.value)} placeholder="es. Scaffale B, ripiano 2" /></label>
+        ) : null}
         <label className="form-field"><span>Fornitore preferito</span>
           <Select id="hk-item-supplier" name="supplier" value={supplierId} onChange={setSupplierId}>
             <option value="">— Nessuno —</option>
@@ -657,7 +711,7 @@ function OrderModal({ propertyId, suppliers, items, locations, reload, order, fr
         </div>
         {stored ? (
           <div className="dining-field-grid">
-            <label className="form-field"><span>Posizione</span>
+            <label className="form-field"><span>Dove si trova</span>
               <Select id="hk-order-location" name="location" value={locationId} onChange={setLocationId}>
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </Select>

@@ -234,6 +234,8 @@ export interface InventoryItem {
   stock_quantity: number
   reorder_threshold: number
   preferred_supplier_id: string | null
+  storage_location_id: string | null
+  storage_detail: string
   created_at: string
   updated_at: string
 }

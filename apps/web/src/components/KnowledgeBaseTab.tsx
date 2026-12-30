@@ -10,6 +10,8 @@ import {
   createKnowledge, deleteKnowledge, KNOWLEDGE_CATEGORY_LABELS, listKnowledge, updateKnowledge,
   type KnowledgeCategory, type KnowledgeEntry,
 } from '../core/knowledgeBase'
+// Its classes live here; without this the page is unstyled until Smart Inbox is opened.
+import '../modules/smart-inbox/smart-inbox.css'
 
 const CATEGORIES = Object.keys(KNOWLEDGE_CATEGORY_LABELS) as KnowledgeCategory[]
 type EntryValues = Pick<KnowledgeEntry, 'title' | 'content' | 'category' | 'assistant_note'>
