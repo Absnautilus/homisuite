@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Button, Modal, useUndo } from '@homisuite/ui'
+import { Button, Modal, Toast, useUndo } from '@homisuite/ui'
 import { ArrowDown, ArrowUp, Mail, PackageCheck, Pencil, Phone, Plus, RotateCcw, Send, ShoppingCart, Tag, Trash2, Warehouse, type LucideIcon } from 'lucide-react'
 import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
@@ -8,6 +8,10 @@ import { supabase } from '../../core/client'
 import { AttachmentsSection } from './AttachmentsSection'
 import { CatalogOrderModal, MagazzinoPanel, NEW, readableError, StoreOrderModal } from './MagazzinoPanel'
 import { itemPosition, lastOrderPosition, nextOrderStatus, positionLabel, previousOrderProgress, SUPPLIER_ORDER_STATUS_PILL } from './orderFlow'
+import { loadMailbox } from '../smart-inbox/api'
+import type { Mailbox } from '../smart-inbox/types'
+import { SupplierMailModal } from './SupplierMailModal'
+import { supplierMail, supplierMailto } from './supplierMail'
 import {
   createInventoryItem,
   createItemCategory,
@@ -65,11 +69,12 @@ const NEXT_STEP_ICONS: Record<SupplierOrder['status'], LucideIcon> = {
 
 interface OrdiniFornitoriTabProps {
   propertyId: string
+  propertyName: string
   canManage: boolean
   subtab: string
 }
 
-export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniFornitoriTabProps) {
+export function OrdiniFornitoriTab({ propertyId, propertyName, canManage, subtab }: OrdiniFornitoriTabProps) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [items, setItems] = useState<InventoryItem[]>([])
   const [orders, setOrders] = useState<SupplierOrder[]>([])
@@ -84,6 +89,9 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
   const [orderModal, setOrderModal] = useState<SupplierOrder | InventoryItem | 'new' | null>(null)
   const [catalogOrder, setCatalogOrder] = useState<SupplierOrder | null>(null)
   const [storeOrder, setStoreOrder] = useState<SupplierOrder | null>(null)
+  const [mailbox, setMailbox] = useState<Mailbox | null>(null)
+  const [mail, setMail] = useState<{ supplierId: string | null; itemName: string | null } | null>(null)
+  const [sent, setSent] = useState({ open: false, to: '' })
   const [confirmDialog, confirm] = useConfirm()
   const pushUndo = useUndo()
 
@@ -109,7 +117,19 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
     }
   }, [propertyId])
 
+  // Null without a connected mailbox or without access to Smart Inbox: the
+  // mail icons then open the user's own mail program instead.
+  const refreshMailbox = useCallback(async () => {
+    setMailbox(await loadMailbox(supabase, propertyId).catch(() => null))
+  }, [propertyId])
+
   useEffect(() => { void load() }, [load])
+  useEffect(() => { void refreshMailbox() }, [refreshMailbox])
+  useEffect(() => {
+    if (!sent.open) return
+    const timer = setTimeout(() => setSent({ ...sent, open: false }), 5000)
+    return () => clearTimeout(timer)
+  }, [sent])
   useEffect(() => subscribeToSuppliers(supabase, propertyId, () => void load()), [propertyId, load])
   useEffect(() => subscribeToInventoryItems(supabase, propertyId, () => void load()), [propertyId, load])
   useEffect(() => subscribeToSupplierOrders(supabase, propertyId, () => void load()), [propertyId, load])
@@ -120,6 +140,18 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
   const supplierName = (id: string) => supplierOf(id)?.name ?? '—'
   const categoryName = (id: string | null) => (id ? categories.find((c) => c.id === id)?.name ?? '—' : '—')
   const lowStockCount = useMemo(() => items.filter((i) => i.stock_quantity <= i.reorder_threshold).length, [items])
+
+  const reachableSuppliers = suppliers.filter((s) => s.email?.trim())
+  const canSendMail = canManage && mailbox?.status === 'connected' && reachableSuppliers.length > 0
+
+  function mailButton(supplier: Supplier | null, itemName: string | null, label: string) {
+    const to = supplier?.email?.trim() ? supplier : null
+    const title = to ? `Scrivi a ${to.name}` : 'Scrivi una mail d\u2019ordine (destinatario da inserire)'
+    if (canSendMail) {
+      return <button type="button" className="dining-activity-btn" title={title} aria-label={label} onClick={() => setMail({ supplierId: to?.id ?? null, itemName })}><Mail size={15} /></button>
+    }
+    return <a className="dining-activity-btn" href={supplierMailto(supplier, supplierMail({ itemName }, supplier, propertyName))} title={title} aria-label={label}><Mail size={15} /></a>
+  }
 
   async function withRowError(id: string, action: () => Promise<void>) {
     setRowError(null)
@@ -204,6 +236,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                   <tbody>
                     {items.map((item) => {
                       const low = item.stock_quantity <= item.reorder_threshold
+                      const preferred = suppliers.find((s) => s.id === item.preferred_supplier_id)
                       return (
                         <tr key={item.id}>
                           <td>{item.name}</td>
@@ -217,6 +250,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                             {canManage ? (
                               <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                                 {low ? <button type="button" className="dining-activity-btn" title="Crea ordine" aria-label={`Crea ordine per ${item.name}`} onClick={() => setOrderModal(item)}><ShoppingCart size={15} /></button> : null}
+                                {low ? mailButton(preferred ?? null, item.name, `Scrivi una mail d\u2019ordine per ${item.name}`) : null}
                                 <button type="button" className="dining-activity-btn" title="Modifica articolo" aria-label={`Modifica ${item.name}`} onClick={() => setItemModal(item)}><Pencil size={15} /></button>
                               </div>
                             ) : <span style={{ color: 'var(--muted)', fontSize: 12 }}>—</span>}
@@ -264,9 +298,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                             {supplier?.phone ? (
                               <a className="dining-activity-btn" href={`tel:${supplier.phone}`} title={`Chiama ${supplier.name}`} aria-label={`Chiama ${supplier.name}`}><Phone size={15} /></a>
                             ) : null}
-                            {supplier?.email ? (
-                              <a className="dining-activity-btn" href={`mailto:${supplier.email}`} title={`Scrivi a ${supplier.name}`} aria-label={`Scrivi a ${supplier.name}`}><Mail size={15} /></a>
-                            ) : null}
+                            {supplier?.email ? mailButton(supplier, null, `Scrivi a ${supplier.name}`) : null}
                             {canManage ? (
                               <>
                                 {previous ? (
@@ -338,7 +370,7 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
                         {canManage ? (
                           <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                             {supplier.phone ? <a className="dining-activity-btn" href={`tel:${supplier.phone}`} title={`Chiama ${supplier.name}`} aria-label={`Chiama ${supplier.name}`}><Phone size={15} /></a> : null}
-                            {supplier.email ? <a className="dining-activity-btn" href={`mailto:${supplier.email}`} title={`Scrivi a ${supplier.name}`} aria-label={`Scrivi a ${supplier.name}`}><Mail size={15} /></a> : null}
+                            {supplier.email ? mailButton(supplier, null, `Scrivi a ${supplier.name}`) : null}
                             <button type="button" className="dining-activity-btn" title="Modifica fornitore" aria-label={`Modifica ${supplier.name}`} onClick={() => setSupplierModal(supplier)}><Pencil size={15} /></button>
                           </div>
                         ) : null}
@@ -409,6 +441,19 @@ export function OrdiniFornitoriTab({ propertyId, canManage, subtab }: OrdiniForn
           reload={load}
         />
       ) : null}
+      {mail && mailbox ? (
+        <SupplierMailModal
+          from={mailbox.email_address}
+          propertyName={propertyName}
+          suppliers={reachableSuppliers}
+          supplierId={mail.supplierId}
+          topic={{ itemName: mail.itemName }}
+          onClose={() => setMail(null)}
+          onSent={(supplier) => { setMail(null); setSent({ open: true, to: supplier.name }) }}
+          onFailed={() => void refreshMailbox()}
+        />
+      ) : null}
+      <Toast open={sent.open}>Mail inviata a {sent.to}.</Toast>
       {confirmDialog}
     </div>
   )

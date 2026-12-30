@@ -2,11 +2,11 @@ import { assert, assertEquals, assertNotEquals, assertRejects, assertStringInclu
 import type Anthropic from 'npm:@anthropic-ai/sdk@1.3.0'
 import { decryptSecret, encryptSecret, sha256Hex, signState, toBase64, verifyState } from './crypto.ts'
 import { ignoreReason, relaySource } from './filters.ts'
-import { buildReplyMime, googleAuthorizeUrl, parseGmailMessage, stripQuotedReply } from './gmail.ts'
+import { buildNewMime, buildReplyMime, googleAuthorizeUrl, parseGmailMessage, stripQuotedReply } from './gmail.ts'
 import { isWindowClosed, parseWebhook, signBody, verifySignature, WhatsAppError, whatsappGuestKey } from './whatsapp.ts'
-import { textToHtml } from './graph.ts'
+import { sendNewMail, textToHtml } from './graph.ts'
 import { AiRefusalError, buildEmailMessage, buildKnowledgeBlock, buildSystemPrompt, draftReply, HISTORY_ENTRY_CHARS, parseResult, supportsServerFallback, type DraftRequest } from './ai.ts'
-import { AiNotConfiguredError, anthropicClient, anthropicClientOrNull, readConfig } from './runtime.ts'
+import { AiNotConfiguredError, anthropicClient, anthropicClientOrNull, readConfig, readEmailAddress } from './runtime.ts'
 import { appendSignature, DEFAULT_AGENT_SIGNATURE, DEFAULT_PROPERTY_SIGNATURE, renderSignature } from './signature.ts'
 import { pastedGuestKey } from './pipeline.ts'
 import { estimateCostUsd } from './pricing.ts'
@@ -457,6 +457,47 @@ Deno.test('a Gmail reply is threaded, answers Reply-To and encodes non-ASCII tex
   const text = new TextDecoder().decode(Uint8Array.from(atob(body.replace(/\r\n/g, '')), (c) => c.charCodeAt(0)))
   assertEquals(text, 'Lieber Lukas,\r\nkein Problem.\r\nMit freundlichen Grüßen,')
   assert(!buildReplyMime({ from: 'a@b.c', to: 'd@e.f', subject: 'Re: hi', inReplyTo: null, references: null }, 'x').includes('Re: Re:'))
+})
+
+Deno.test('a new Gmail email is not a reply and typed text cannot add headers', () => {
+  const mime = buildNewMime(
+    { from: { address: 'info@hotel.it', name: 'Hotel "Laguna"' }, to: 'ordini@fornitore.it', subject: 'Ordine\r\nBcc: altri@example.com' },
+    'Buongiorno,\nquantità: 10',
+  )
+  const [head, body] = mime.split('\r\n\r\n')
+  assertEquals(head.split('\r\n').slice(0, 3), ['From: "Hotel Laguna" <info@hotel.it>', 'To: ordini@fornitore.it', 'Subject: Ordine Bcc: altri@example.com'])
+  assert(!/^(Bcc|In-Reply-To|References):/m.test(head))
+  const text = new TextDecoder().decode(Uint8Array.from(atob(body.replace(/\r\n/g, '')), (c) => c.charCodeAt(0)))
+  assertEquals(text, 'Buongiorno,\r\nquantità: 10')
+  assertStringIncludes(buildNewMime({ from: { address: 'a@b.it', name: 'Caffè' }, to: 'c@d.it', subject: 'x' }, 'x'), 'From: =?UTF-8?B?')
+})
+
+Deno.test('a new Outlook email goes to one recipient and is kept in Sent Items', async () => {
+  const realFetch = globalThis.fetch
+  let url = ''
+  let sent: Record<string, unknown> = {}
+  globalThis.fetch = (input, init) => {
+    url = String(input)
+    sent = JSON.parse(String(init?.body))
+    return Promise.resolve(new Response(null, { status: 202 }))
+  }
+  try {
+    await sendNewMail('token', 'ordini@fornitore.it', 'Ordine', 'Buongiorno')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  assert(url.endsWith('/me/sendMail'))
+  assertEquals(sent, {
+    message: { subject: 'Ordine', body: { contentType: 'Text', content: 'Buongiorno' }, toRecipients: [{ emailAddress: { address: 'ordini@fornitore.it' } }] },
+    saveToSentItems: true,
+  })
+})
+
+Deno.test('a supplier address must be a single plain email address', () => {
+  assertEquals(readEmailAddress(' ordini@fornitore.it '), 'ordini@fornitore.it')
+  for (const bad of ['', null, 'fornitore', 'a@b', 'a@b.it, c@d.it', 'a@b.it;c@d.it', 'A <a@b.it>', 'a@b.it\r\nBcc: c@d.it']) {
+    assertEquals(readEmailAddress(bad), null)
+  }
 })
 
 // ---------------------------------------------------------------------------

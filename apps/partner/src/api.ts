@@ -26,6 +26,7 @@ interface RawReservationRow {
 }
 
 export class NoPartnerAccountError extends Error {}
+export class SignedOutError extends Error {}
 
 // A signed-in user with no active service_partner_users row shouldn't
 // normally reach the dashboard (an invited account always gets one in the
@@ -33,12 +34,16 @@ export class NoPartnerAccountError extends Error {}
 // account hits this too -- surfaced as its own error so the dashboard can
 // show a clear "access revoked" message instead of an empty list.
 export async function getMyPartner(): Promise<{ servicePartnerId: string; businessName: string; kind: PartnerKind; capacity: PartnerCapacity; directoryAccess: boolean }> {
-  const { data: auth } = await supabase.auth.getUser()
+  // Read locally: RLS does the actual enforcing, and once signed out there is
+  // no id to query with (an empty one is a 400).
+  const { data: auth, error: authError } = await supabase.auth.getSession()
+  if (authError) throw authError
+  if (!auth.session) throw new SignedOutError('signed_out')
   const { data, error } = await supabase
     .from('service_partner_users')
     .select('service_partner_id, service_partners(name, kind, seats_indoor, seats_outdoor, availability_notes, directory_access)')
     .eq('active', true)
-    .eq('auth_user_id', auth.user?.id ?? '')
+    .eq('auth_user_id', auth.session.user.id)
     .maybeSingle()
   if (error) throw error
   const partner = data?.service_partners as unknown as { name: string; kind: PartnerKind; seats_indoor: number | null; seats_outdoor: number | null; availability_notes: string | null; directory_access: boolean } | null

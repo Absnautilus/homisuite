@@ -164,6 +164,15 @@ ritenta quelli `pending`/`failed` (massimo 3 tentativi).
   formulazioni approvate.
 - Dopo l'invio l'interfaccia passa da sola all'ospite successivo.
 
+### Mail ai fornitori (Housekeeping)
+
+Con una casella collegata, l'icona mail in Housekeeping › Ordini e fornitori apre
+un riquadro per scrivere e inviare la mail dalla casella della struttura
+(`smart-inbox-actions`, azione `send_supplier_email`). Servono
+`housekeeping.manage` e `smart_inbox.view`. Il destinatario è sempre l'indirizzo
+salvato sul fornitore, letto dal server. Senza casella, o senza accesso a Smart
+Inbox, l'icona apre il programma di posta di chi la usa.
+
 ### Permessi
 
 | Capability | Ruoli | Cosa permette |
