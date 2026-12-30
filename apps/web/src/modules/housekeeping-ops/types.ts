@@ -267,6 +267,47 @@ export const SUPPLIER_ORDER_STATUS_LABELS: Record<SupplierOrderStatus, string> =
 }
 
 // ---------------------------------------------------------------------------
+// Calendario
+// ---------------------------------------------------------------------------
+export type CalendarActivityKind = 'manutenzione' | 'pulizia_profonda' | 'check_struttura'
+export type CalendarRecurrence = 'none' | 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly'
+
+export interface CalendarActivity {
+  id: string
+  property_id: string
+  kind: CalendarActivityKind
+  title: string
+  // Both null: the whole property.
+  room_number: string | null
+  area: string | null
+  // First occurrence; the others follow from recurrence.
+  scheduled_date: string
+  start_time: string | null
+  recurrence: CalendarRecurrence
+  recurrence_until: string | null
+  completed_dates: string[]
+  assigned_staff_id: string | null
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export const CALENDAR_KIND_LABELS: Record<CalendarActivityKind, string> = {
+  manutenzione: 'Manutenzione',
+  pulizia_profonda: 'Pulizia profonda',
+  check_struttura: 'Check struttura',
+}
+
+export const CALENDAR_RECURRENCE_LABELS: Record<CalendarRecurrence, string> = {
+  none: 'Non si ripete',
+  weekly: 'Ogni settimana',
+  monthly: 'Ogni mese',
+  quarterly: 'Ogni 3 mesi',
+  semiannual: 'Ogni 6 mesi',
+  yearly: 'Ogni anno',
+}
+
+// ---------------------------------------------------------------------------
 // Messaggi (cross-app con staff.homisuite.com -- vedi housekeeping_messages)
 // ---------------------------------------------------------------------------
 export type HousekeepingMessageKind = 'free' | 'canned' | 'system'
