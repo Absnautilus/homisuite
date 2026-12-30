@@ -7,7 +7,7 @@
 -- itself, not a cached/hardcoded assumption).
 begin;
 create extension if not exists pgtap;
-select plan(17);
+select plan(18);
 
 insert into hotels (id, name, timezone, active) values
   ('00000022-0000-0000-0000-00000000ff01', 'Hotel Uno', 'Europe/Rome', true),
@@ -104,9 +104,9 @@ set local request.jwt.claim.sub = '00000022-0000-0000-0000-000000000a01';
 select throws_ok(
   $$ insert into guest_requests (hotel_id, room_number, request_type_id, quantity, assigned_department, status)
      values ('00000022-0000-0000-0000-00000000ff02', '201', '00000022-0000-0000-0000-0000000fee02', 1, 'housekeeping', 'requested') $$,
-  '23514',
-  'guest_request_room_hotel_mismatch',
-  'staff @ H1: INSERT of a row explicitly targeting H2 is rejected by relational tenant integrity before RLS'
+  '42501',
+  null,
+  'staff @ H1: INSERT of a consistent row explicitly targeting H2 is rejected by RLS'
 );
 
 select is(
@@ -122,8 +122,13 @@ set local request.jwt.claim.sub = '00000022-0000-0000-0000-000000000a03';
 select is(current_staff_hotel(), null, 'active staff_profiles row but no core membership at all -> current_staff_hotel() is null');
 select is(
   (select count(*)::int from guest_requests where hotel_id = '00000022-0000-0000-0000-00000000ff01'),
+  1,
+  'PIN-only staff (no membership) see their own hotel queue'
+);
+select is(
+  (select count(*)::int from guest_requests where hotel_id = '00000022-0000-0000-0000-00000000ff02'),
   0,
-  'authenticated with no membership sees 0 guest_requests rows, even at their own nominal hotel'
+  'PIN-only staff see nothing of another hotel'
 );
 reset role;
 
@@ -133,8 +138,8 @@ set local request.jwt.claim.sub = '00000022-0000-0000-0000-000000000a04';
 select is(current_staff_hotel(), null, 'a membership on an unrelated organization does not resolve this caller''s own hotel');
 select is(
   (select count(*)::int from guest_requests where hotel_id = '00000022-0000-0000-0000-00000000ff01'),
-  0,
-  'authenticated with a membership on a different organization sees 0 guest_requests rows at H1'
+  1,
+  'a membership on an unrelated organization does not change PIN-only access to their own hotel queue'
 );
 select is(
   (select count(*)::int from staff_profiles where hotel_id = '00000022-0000-0000-0000-00000000ff01'),

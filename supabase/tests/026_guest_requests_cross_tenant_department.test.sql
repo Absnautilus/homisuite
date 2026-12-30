@@ -11,7 +11,7 @@
 -- all fails closed.
 begin;
 create extension if not exists pgtap;
-select plan(11);
+select plan(17);
 
 insert into hotels (id, name, timezone, active) values
   ('00000026-0000-0000-0000-00000000ff01', 'Hotel Uno', 'Europe/Rome', true);
@@ -188,6 +188,49 @@ select is(
   (select count(*)::int from guest_requests),
   0,
   'an operatore with no job title assigned sees 0 requests -- fails closed, not open'
+);
+reset role;
+
+-- ### deleting is for queue managers, not for whoever sees the request ###
+set local role authenticated;
+set local request.jwt.claim.sub = '00000026-0000-0000-0000-000000000a01';
+delete from guest_requests where id = '00000026-0000-0000-0000-00000000ba01';
+select is(
+  (select count(*)::int from guest_requests where id = '00000026-0000-0000-0000-00000000ba01'),
+  1,
+  'Governante cannot delete their own-mansione request'
+);
+reset role;
+
+-- ### a suspended member does not fall back to PIN-only access ###
+update memberships set status = 'suspended' where profile_id = '00000026-0000-0000-0000-000000000a05';
+set local role authenticated;
+set local request.jwt.claim.sub = '00000026-0000-0000-0000-000000000a05';
+select is((select count(*)::int from guest_requests), 0, 'a suspended member sees 0 requests');
+reset role;
+
+-- ### PIN-only operatori: no Core membership ###
+delete from memberships where profile_id in ('00000026-0000-0000-0000-000000000a02', '00000026-0000-0000-0000-000000000a05');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000026-0000-0000-0000-000000000a02';
+select is(
+  (select array_agg(id) from guest_requests),
+  array['00000026-0000-0000-0000-00000000ba02']::uuid[],
+  'PIN-only Tecnico sees only the Manutenzione request'
+);
+update guest_requests set status = 'in_progress' where id = '00000026-0000-0000-0000-00000000ba03';
+reset role;
+select is(
+  (select status::text from guest_requests where id = '00000026-0000-0000-0000-00000000ba03'),
+  'requested',
+  'PIN-only Tecnico cannot update a request outside their mansione'
+);
+set local role authenticated;
+set local request.jwt.claim.sub = '00000026-0000-0000-0000-000000000a05';
+select is((select count(*)::int from guest_requests), 3, 'PIN-only operatore without a mansione sees the whole hotel queue');
+select lives_ok(
+  $$ update guest_requests set status = 'in_progress' where id = '00000026-0000-0000-0000-00000000ba03' $$,
+  'PIN-only operatore without a mansione can act on a request'
 );
 reset role;
 
