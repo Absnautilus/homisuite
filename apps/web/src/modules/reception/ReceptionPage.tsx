@@ -8,6 +8,7 @@ import { HandoverTab } from './HandoverTab'
 import { RoomsTab } from './RoomsTab'
 import { GuestStayTab } from './GuestStayTab'
 import { IncidentsTab } from './IncidentsTab'
+import { LostFoundTab } from './LostFoundTab'
 
 // Property_id-native, same shape as HousekeepingOpsPage/ShiftPlannerPage: no
 // ModuleGate/access hook, since Reception reads across already
@@ -72,7 +73,7 @@ export function ReceptionPage() {
         <IncidentsTab propertyId={propertyId} canManage={canManage} />
       ) : null}
       {tab === 'oggetti-smarriti' ? (
-        <PageState kind="empty" title="Oggetti smarriti" description="Il registro condiviso degli oggetti smarriti e ritrovati arriva in un prossimo aggiornamento." />
+        <LostFoundTab propertyId={propertyId} canManage={canManage} />
       ) : null}
     </div>
   )

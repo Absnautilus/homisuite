@@ -69,6 +69,34 @@ export interface CreateIncidentInput {
   room_number: string | null
 }
 
+export type LostFoundStatus = 'in_custodia' | 'contattato' | 'restituito' | 'smaltito'
+
+export interface LostFoundItem {
+  id: string
+  property_id: string
+  description: string
+  room_number: string | null
+  found_location: string | null
+  found_by: string | null
+  found_at: string
+  storage_location: string | null
+  stay_id: string | null
+  guest_contact_note: string | null
+  status: LostFoundStatus
+  returned_to: string | null
+  returned_at: string | null
+  returned_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateLostFoundItemInput {
+  description: string
+  room_number: string | null
+  found_location: string | null
+  storage_location: string | null
+}
+
 export type RoomExceptionType = 'early_check_in' | 'late_check_out' | 'vip' | 'room_change' | 'out_of_service'
 
 export interface RoomBoardRow {

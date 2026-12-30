@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
-  CreateHandoverEntryInput, CreateIncidentInput, HandoverEntry, HandoverStatus, Incident, IncidentStatus,
-  RoomBoardRow, RoomException, RoomExceptionType, StayTimelineItem,
+  CreateHandoverEntryInput, CreateIncidentInput, CreateLostFoundItemInput, HandoverEntry, HandoverStatus, Incident, IncidentStatus,
+  LostFoundItem, LostFoundStatus, RoomBoardRow, RoomException, RoomExceptionType, StayTimelineItem,
 } from './types'
 
 // Untyped SupabaseClient, same escape hatch every module's own api.ts uses
@@ -147,6 +147,44 @@ export function subscribeToIncidents(client: SupabaseClient, propertyId: string,
   const channel = client
     .channel(`reception-incidents-${propertyId}-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'incidents', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function listLostFoundItems(client: SupabaseClient, propertyId: string): Promise<LostFoundItem[]> {
+  const { data, error } = await client
+    .from('lost_found_items')
+    .select('*')
+    .eq('property_id', propertyId)
+    .order('status', { ascending: true })
+    .order('found_at', { ascending: false })
+  if (error) throw error
+  return data as LostFoundItem[]
+}
+
+export async function createLostFoundItem(client: SupabaseClient, propertyId: string, foundBy: string | null, input: CreateLostFoundItemInput): Promise<void> {
+  const { error } = await client.from('lost_found_items').insert({ property_id: propertyId, found_by: foundBy, ...input })
+  if (error) throw error
+}
+
+export async function setLostFoundStatus(client: SupabaseClient, id: string, status: LostFoundStatus, returnedTo?: string | null, returnedBy?: string | null): Promise<void> {
+  const changes: Record<string, unknown> = { status }
+  if (status === 'restituito') {
+    changes.returned_to = returnedTo ?? null
+    changes.returned_at = new Date().toISOString()
+    changes.returned_by = returnedBy ?? null
+  }
+  const { data, error } = await client.from('lost_found_items').update(changes).eq('id', id).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('update on lost_found_items affected no rows -- not found, or not permitted')
+}
+
+export function subscribeToLostFoundItems(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`reception-lost-found-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'lost_found_items', filter: `property_id=eq.${propertyId}` }, onChange)
     .subscribe()
   return () => {
     client.removeChannel(channel)
