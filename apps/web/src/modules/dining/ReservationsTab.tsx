@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, DatePicker, Modal, TimePicker, useRememberedState } from '@homisuite/ui'
 import { Plus } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { supabase } from '../../core/client'
 import { createReservation, listGuestTags, listReservations, listRestaurants, subscribeToReservations, type CreateReservationInput } from './api'
 import type { GuestTag, ReservationRequest, Restaurant } from './types'
@@ -65,24 +66,24 @@ export function ReservationsTab({ hotelId, staffProfileId, canManage, view, time
   const selectedReservation = reservations.find((r) => r.id === detailId) ?? null
 
   return (
-    <div className="page-stack">
-      <section className="shell-card">
-        <div className="section-heading split">
+    <>
+      <FullscreenableCard label={view === 'archivio' ? 'Archivio' : 'Prenotazioni'}>
+        <div className="section-heading split" style={{ padding: '16px 20px 0' }}>
           <div>
             <h2>{view === 'archivio' ? 'Archivio' : 'Prenotazioni'}</h2>
             <p>{view === 'archivio' ? 'Le prenotazioni di date passate.' : 'Tutte le richieste di prenotazione, comprese quelle inserite manualmente.'}</p>
           </div>
           {canManage && restaurants.length > 0 && view !== 'archivio' ? <button className="primary-action" type="button" data-tour="dining-add" onClick={() => setCreateOpen(true)}><Plus size={17} /> Aggiungi prenotazione</button> : null}
         </div>
-        {error ? <div className="shell-alert error" role="alert">{error}</div> : null}
-      </section>
-      {!loading && restaurants.length === 0 ? (
-        <p className="muted dining-empty-hint">Crea prima un ristorante nella scheda "Ristoranti".</p>
-      ) : view === 'oggi' ? (
-        <OggiPanel reservations={reservations} restaurants={restaurants} timezone={timezone} canManage={canManage} onOpenDetail={setDetailId} onChanged={load} />
-      ) : (
-        <TuttePanel key={view} reservations={reservations} restaurants={restaurants} onOpenDetail={setDetailId} timezone={timezone} canManage={canManage} onChanged={load} mode={view === 'archivio' ? 'archive' : 'upcoming'} />
-      )}
+        {error ? <div className="shell-alert error" role="alert" style={{ margin: '0 20px' }}>{error}</div> : null}
+        {!loading && restaurants.length === 0 ? (
+          <p className="muted dining-empty-hint">Crea prima un ristorante nella scheda "Ristoranti".</p>
+        ) : view === 'oggi' ? (
+          <OggiPanel reservations={reservations} restaurants={restaurants} timezone={timezone} canManage={canManage} onOpenDetail={setDetailId} onChanged={load} />
+        ) : (
+          <TuttePanel key={view} reservations={reservations} restaurants={restaurants} onOpenDetail={setDetailId} timezone={timezone} canManage={canManage} onChanged={load} mode={view === 'archivio' ? 'archive' : 'upcoming'} />
+        )}
+      </FullscreenableCard>
       <CreateReservationModal
         open={createOpen}
         restaurants={restaurants}
@@ -98,7 +99,7 @@ export function ReservationsTab({ hotelId, staffProfileId, canManage, view, time
         onClose={() => setDetailId(null)}
         onChanged={load}
       />
-    </div>
+    </>
   )
 }
 

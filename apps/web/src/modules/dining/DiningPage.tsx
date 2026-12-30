@@ -62,7 +62,7 @@ export function DiningPage({ hotelId, hotelName, hotelAddress, canManage, staffP
           prenotazione" modal closing and losing its draft when they
           switched to another tab to check something. */}
       <div hidden={tab !== 'prenotazioni'}><ReservationsTab hotelId={hotelId} staffProfileId={staffProfileId} canManage={canManage} view={reservationsView as 'oggi' | 'tutte' | 'archivio'} timezone={timezone} /></div>
-      <div hidden={tab !== 'ristoranti'}><RestaurantsTab hotelId={hotelId} hotelAddress={hotelAddress} canManage={canManage} /></div>
+      <div hidden={tab !== 'ristoranti'}><RestaurantsTab hotelId={hotelId} hotelAddress={hotelAddress} canManage={canManage} timezone={timezone} /></div>
       <div hidden={tab !== 'categorie'}><CategoriesTab hotelId={hotelId} canManage={canManage} /></div>
       <div hidden={tab !== 'impostazioni'}><SettingsTab hotelId={hotelId} canManage={canManage} /></div>
     </div>

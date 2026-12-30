@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { History, Search } from 'lucide-react'
 import { Button, DatePicker, useUndo } from '@homisuite/ui'
-import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { EDITABLE_STATUSES } from './BookingDetailSlideOver'
@@ -115,7 +114,7 @@ export function TuttePanel({ reservations, restaurants, onOpenDetail, timezone, 
   }
 
   return (
-    <FullscreenableCard label="Tutte le prenotazioni">
+    <>
       <div className="dining-grid-toolbar" data-tour="dining-filters">
         <div className="dining-search-box">
           <Search size={15} />
@@ -245,7 +244,7 @@ export function TuttePanel({ reservations, restaurants, onOpenDetail, timezone, 
           </div>
         ) : null}
       </div>
-    </FullscreenableCard>
+    </>
   )
 }
 

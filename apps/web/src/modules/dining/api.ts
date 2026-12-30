@@ -333,6 +333,19 @@ export async function listHours(client: SupabaseClient, restaurantId: string): P
   return data as RestaurantHour[]
 }
 
+// One batched fetch for every restaurant in the list (vs. one listHours
+// call each) -- used by the "aperto/chiuso oggi" badge in the catalog,
+// which needs every restaurant's hours at once to render the whole list.
+export async function listHoursForRestaurants(client: SupabaseClient, restaurantIds: string[]): Promise<RestaurantHour[]> {
+  if (restaurantIds.length === 0) return []
+  const { data, error } = await client
+    .from('restaurant_hours')
+    .select('*')
+    .in('restaurant_id', restaurantIds)
+  if (error) throw error
+  return data as RestaurantHour[]
+}
+
 export async function addHour(client: SupabaseClient, restaurantId: string, dayOfWeek: number, opensAt: string, closesAt: string): Promise<void> {
   const { error } = await client
     .from('restaurant_hours')

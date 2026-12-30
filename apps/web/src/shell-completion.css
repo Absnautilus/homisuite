@@ -644,11 +644,7 @@ tr.hk-dnd-row td { opacity: .75; }
 .dining-feedback-star { color: var(--line-strong); }
 .dining-feedback-star.is-filled { color: var(--amber-ink); fill: var(--amber-ink); }
 
-/* ---------- Oggi: ops summary + "Da gestire" queue ---------- */
-.dining-ops-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--ink-2); font-weight: 600; }
-.dining-ops-summary strong { color: var(--ink); font-weight: 800; }
-.dining-ops-summary .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--line-strong); }
-.dining-ops-summary .accent { color: var(--accent-text); }
+/* ---------- Oggi: "Da gestire" queue ---------- */
 .dining-queue-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .dining-queue-head h2 { font-size: 15px; font-weight: 800; margin: 0; }
 .dining-queue-head .count { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--accent-text); font-weight: 700; background: var(--accent-soft); padding: 1px 8px; border-radius: 999px; }
@@ -713,16 +709,27 @@ table.dining-dense th.sortable.is-sorted .arrow { opacity: 1; color: var(--accen
 /* ---------- restaurant catalog: curated toggles ---------- */
 .dining-category-heading { padding: 10px 16px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); border-top: 1px solid var(--line); }
 .dining-category-heading .muted { font-weight: 700; text-transform: none; letter-spacing: 0; }
-.dining-rest-row { display: grid; grid-template-columns: auto 1fr auto auto auto auto; align-items: center; gap: 14px; padding: 13px 16px; border-top: 1px solid var(--line); cursor: pointer; }
+/* Fixed-width columns 3-6 (not auto) so this row's grid tracks line up with
+   the separate .dining-rest-head grid instance above it -- each
+   <div class="dining-rest-row"> is its own grid, so "auto" columns size to
+   that one row's own content and never line up across rows/header on their own. */
+.dining-rest-row { display: grid; grid-template-columns: 36px 1fr 96px 86px 86px 130px; align-items: center; gap: 14px; padding: 13px 16px; border-top: 1px solid var(--line); cursor: pointer; }
 .dining-rest-row:first-child { border-top: 0; }
 .dining-rest-row:hover { background: var(--surface-2); }
 .dining-rest-head { cursor: default; padding: 8px 16px; min-height: 0; background: var(--surface-2); color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .dining-rest-head:hover { background: var(--surface-2); }
+.dining-rest-head span { text-align: center; }
+.dining-rest-head span:first-child, .dining-rest-head span:nth-child(2) { text-align: left; }
 .dining-rest-thumb { width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; font-weight: 800; font-size: 13px; flex-shrink: 0; object-fit: cover; }
 .dining-rest-main strong { display: block; font-size: 14px; font-weight: 800; }
 .dining-rest-main .meta { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 2px; }
 .dining-rest-main strong svg { margin-left: 6px; vertical-align: -1px; color: var(--muted); }
-.dining-switch-cell { display: flex; align-items: center; }
+.dining-open-badge { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 999px; margin-right: 6px; color: var(--muted); background: var(--surface-2); }
+.dining-open-badge.is-open { color: var(--green-ink); background: var(--green-bg); }
+.dining-rest-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.dining-tag-pill { font-size: 10.5px; font-weight: 700; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); padding: 1px 7px; border-radius: 999px; }
+.dining-switch-cell { display: flex; align-items: center; justify-content: center; }
+.dining-rest-row .dining-priority-input { justify-self: center; }
 @media (max-width: 640px) {
   .dining-rest-row { grid-template-columns: auto 1fr; }
   .dining-rest-head { display: none; }

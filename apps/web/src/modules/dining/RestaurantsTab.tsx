@@ -5,28 +5,32 @@ import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { supabase } from '../../core/client'
-import { addHour, createRestaurant, deleteHour, deleteRestaurant, listCategories, listHours, listRestaurantPhotos, listRestaurants, lookupMapsPlace, MapsLookupError, replaceRestaurantPhotos, restoreHour, restoreRestaurant, subscribeToCategories, subscribeToRestaurants, updateRestaurant, type MapsImportedHour, type MapsImportedPhoto, type RestaurantInput, type RestaurantPhoto } from './api'
+import { addHour, createRestaurant, deleteHour, deleteRestaurant, listCategories, listHours, listHoursForRestaurants, listRestaurantPhotos, listRestaurants, lookupMapsPlace, MapsLookupError, replaceRestaurantPhotos, restoreHour, restoreRestaurant, subscribeToCategories, subscribeToRestaurants, updateRestaurant, type MapsImportedHour, type MapsImportedPhoto, type RestaurantInput, type RestaurantPhoto } from './api'
 import type { DiningCategory, Restaurant, RestaurantHour } from './types'
 import { DAY_LABELS } from './types'
 import { readableDiningError } from './readableDiningError'
 import { RestaurantManagementSlideOver } from './RestaurantManagementSlideOver'
+import { isOpenNow } from './isOpenNow'
 
 interface RestaurantsTabProps {
   hotelId: string
   hotelAddress: string | null
   canManage: boolean
+  timezone: string
 }
 
-export function RestaurantsTab({ hotelId, hotelAddress, canManage }: RestaurantsTabProps) {
+export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: RestaurantsTabProps) {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
   const [categories, setCategories] = useState<DiningCategory[]>([])
+  const [hoursByRestaurant, setHoursByRestaurant] = useState<Map<string, RestaurantHour[]>>(new Map())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [managing, setManaging] = useState<Restaurant | null>(null)
   const [hoursFor, setHoursFor] = useState<Restaurant | null>(null)
   const [galleryFor, setGalleryFor] = useState<Restaurant | null>(null)
-  const [filter, setFilter] = useState<'tutti' | 'consigliati' | 'visibili'>('tutti')
+  const [filter, setFilter] = useState<'tutti' | 'consigliati' | 'visibili' | 'aperti'>('tutti')
+  const [categoryFilter, setCategoryFilter] = useState('')
   const [search, setSearch] = useState('')
   const [sortByPriority, setSortByPriority] = useState(false)
   const [confirmDialog, confirm] = useConfirm()
@@ -41,6 +45,14 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage }: Restaurants
       ])
       setRestaurants(nextRestaurants)
       setCategories(nextCategories)
+      const hours = await listHoursForRestaurants(supabase, nextRestaurants.map((r) => r.id))
+      const byRestaurant = new Map<string, RestaurantHour[]>()
+      for (const hour of hours) {
+        const list = byRestaurant.get(hour.restaurant_id) ?? []
+        list.push(hour)
+        byRestaurant.set(hour.restaurant_id, list)
+      }
+      setHoursByRestaurant(byRestaurant)
     } catch (cause) {
       setError(readableDiningError(cause))
     } finally {
@@ -149,9 +161,12 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage }: Restaurants
   // priorità" switches this catalog's own order to match sort_order, so
   // editing Priorità has a visible effect without leaving this tab.
   const searchQuery = search.trim().toLowerCase()
+  // A keyword matches the restaurant's name, cuisine or any of its tags --
+  // "vista canale" or "vegano" finds a match without needing the exact name.
   const visible = restaurants
-    .filter((r) => filter === 'tutti' || (filter === 'consigliati' && r.is_recommended) || (filter === 'visibili' && r.active))
-    .filter((r) => !searchQuery || r.name.toLowerCase().includes(searchQuery))
+    .filter((r) => filter === 'tutti' || (filter === 'consigliati' && r.is_recommended) || (filter === 'visibili' && r.active) || (filter === 'aperti' && isOpenNow(hoursByRestaurant.get(r.id) ?? [], timezone)))
+    .filter((r) => !categoryFilter || r.category_id === categoryFilter)
+    .filter((r) => !searchQuery || [r.name, r.cuisine ?? '', ...r.guest_tags].some((field) => field.toLowerCase().includes(searchQuery)))
     .slice()
     .sort((a, b) => sortByPriority ? (a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'it')) : a.name.localeCompare(b.name, 'it'))
 
@@ -175,11 +190,16 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage }: Restaurants
         <div className="dining-grid-toolbar">
           <div className="dining-search-box">
             <Search size={15} />
-            <input type="search" placeholder="Cerca ristorante…" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <input type="search" placeholder="Cerca per nome, cucina o tag (vista canale, vegano…)" value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
           <Button variant="chip" pressed={filter === 'tutti'} onClick={() => setFilter('tutti')}>Tutti</Button>
           <Button variant="chip" pressed={filter === 'consigliati'} onClick={() => setFilter('consigliati')}>Consigliati</Button>
           <Button variant="chip" pressed={filter === 'visibili'} onClick={() => setFilter('visibili')}>Visibili</Button>
+          <Button variant="chip" pressed={filter === 'aperti'} onClick={() => setFilter('aperti')}>Aperti ora</Button>
+          <Select id="restaurant-category-filter" name="category-filter" value={categoryFilter} onChange={setCategoryFilter}>
+            <option value="">Tutte le categorie</option>
+            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </Select>
           <Button variant="chip" pressed={sortByPriority} onClick={() => setSortByPriority((v) => !v)}>
             <ArrowUpDown size={13} /> Priorità
           </Button>
@@ -205,11 +225,19 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage }: Restaurants
                     {restaurant.partner_id ? <Link2 size={12} role="img" aria-label="Partner condiviso con altri hotel" /> : null}
                   </strong>
                   <div className="meta">
+                    <span className={`dining-open-badge${isOpenNow(hoursByRestaurant.get(restaurant.id) ?? [], timezone) ? ' is-open' : ''}`}>
+                      {isOpenNow(hoursByRestaurant.get(restaurant.id) ?? [], timezone) ? 'Aperto ora' : 'Chiuso ora'}
+                    </span>
                     {restaurant.cuisine ?? ''}
                     {restaurant.price_tier ? ` · ${'€'.repeat(restaurant.price_tier)}` : ''}
                     {restaurant.google_rating != null ? ` · ★ ${restaurant.google_rating.toFixed(1)}${restaurant.google_rating_count != null ? ` (${restaurant.google_rating_count})` : ''}` : ''}
                     {!restaurant.active ? ' · Disattivato' : ''}
                   </div>
+                  {restaurant.guest_tags.length > 0 ? (
+                    <div className="dining-rest-tags">
+                      {restaurant.guest_tags.map((tag) => <span key={tag} className="dining-tag-pill">{tag}</span>)}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="dining-switch-cell" onClick={canManage ? (event) => event.stopPropagation() : undefined}>
                   <Switch checked={restaurant.is_recommended} onChange={() => void toggleRecommended(restaurant)} aria-label={`Consigliato — ${restaurant.name}`} disabled={!canManage} />

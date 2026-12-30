@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Clock3, History, Inbox } from 'lucide-react'
 import { Button, useUndo } from '@homisuite/ui'
-import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { supabase } from '../../core/client'
 import { updateReservation } from './api'
 import type { ConfirmationStatus, ReservationRequest, Restaurant } from './types'
@@ -88,24 +87,13 @@ export function OggiPanel({ reservations, restaurants, timezone, canManage, onOp
       .sort((a, b) => a.reservation_time.localeCompare(b.reservation_time)),
     [reservations, today, statusFilter],
   )
-  const coperti = reservations.filter((r) => r.reservation_date === today).reduce((sum, r) => sum + r.party_size, 0)
-
   return (
-    <div className="page-stack">
-      <div className="dining-ops-summary">
-        <strong>{reservations.filter((r) => r.reservation_date === today).length}</strong> prenotazioni oggi
-        <span className="dot" />
-        <strong className="accent">{queueTotal}</strong> da gestire
-        <span className="dot" />
-        <strong>{coperti}</strong> coperti
+    <>
+      <div className="dining-queue-head" style={{ padding: '16px 20px 0' }} data-tour="dining-queue">
+        <h2>Da gestire</h2>
+        <span className="count">{queueTotal}</span>
       </div>
-
-      <section className="shell-card" data-tour="dining-queue">
-        <div className="dining-queue-head" style={{ padding: '16px 20px 0' }}>
-          <h2>Da gestire</h2>
-          <span className="count">{queueTotal}</span>
-        </div>
-        <div style={{ padding: '10px 20px 20px', display: 'grid', gap: 4 }}>
+      <div style={{ padding: '10px 20px 20px', display: 'grid', gap: 4 }}>
           {queueTotal === 0 ? (
             <p className="dining-queue-empty">Nessuna richiesta in sospeso. Tutto sotto controllo.</p>
           ) : queueGroups.map((group) => group.items.length === 0 ? null : (
@@ -156,12 +144,10 @@ export function OggiPanel({ reservations, restaurants, timezone, canManage, onOp
             </div>
           ))}
         </div>
-      </section>
 
-      <FullscreenableCard label="Programma di oggi" data-tour="dining-today">
-        <div className="section-heading split" style={{ padding: '16px 20px 0' }}>
-          <div><h2>Programma di oggi</h2></div>
-        </div>
+      <div className="section-heading split" style={{ padding: '16px 20px 0', borderTop: '1px solid var(--line)', marginTop: 4 }} data-tour="dining-today">
+        <div><h2>Programma di oggi</h2></div>
+      </div>
         <div className="dining-grid-toolbar">
           <Button variant="chip" pressed={statusFilter === 'tutte'} onClick={() => setStatusFilter('tutte')}>Tutte</Button>
           {(['confirmed', 'in_progress', 'new', 'unavailable', 'cancelled'] as ConfirmationStatus[]).map((status) => (
@@ -203,7 +189,6 @@ export function OggiPanel({ reservations, restaurants, timezone, canManage, onOp
           </table>
           {todayReservations.length === 0 ? <p className="muted" style={{ padding: '20px' }}>Nessuna prenotazione per oggi.</p> : null}
         </div>
-      </FullscreenableCard>
-    </div>
+    </>
   )
 }
