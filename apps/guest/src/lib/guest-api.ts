@@ -127,6 +127,16 @@ export async function fetchDiningHours(restaurantId: string): Promise<DiningHour
   return (data ?? []) as DiningHour[]
 }
 
+// One query for every restaurant's hours instead of fetchDiningHours in a
+// loop -- lets Discover/CategoryList show an "open now" badge on every row
+// up front, not just on the one restaurant a guest has tapped into.
+export async function fetchDiningHoursForRestaurants(restaurantIds: string[]): Promise<DiningHour[]> {
+  if (restaurantIds.length === 0) return []
+  const { data, error } = await supabase.from('restaurant_hours').select('*').in('restaurant_id', restaurantIds)
+  if (error) throw error
+  return (data ?? []) as DiningHour[]
+}
+
 // Same public-read trust model as fetchDiningHours above -- restaurant_photos'
 // own RLS (restaurant_photos_public_read) already gates this to active,
 // guest-facing restaurants.
@@ -412,6 +422,11 @@ export interface StayInfo {
   // no task row exists yet) -- see setRoomDoNotDisturb below, the one
   // thing a guest can flip themselves on that row.
   do_not_disturb: boolean
+  // IANA zone (properties.timezone, "UTC" if the property has no Core
+  // mapping) -- Dining's "open now" badge/map compare against this, not the
+  // guest's own device time zone, same reasoning apps/web's RestaurantsTab
+  // already uses.
+  hotel_timezone: string
 }
 
 export async function getStayInfo(token: string): Promise<StayInfo | null> {

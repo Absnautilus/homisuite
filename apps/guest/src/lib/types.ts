@@ -67,6 +67,11 @@ export interface DiningRestaurant {
   // reason as the fields above.
   cover_image_url?: string | null
   cover_image_attribution?: string | null
+  // Populated the same way (Google Maps import/refresh) -- optional for the
+  // same before-migration reason as the fields above; null on a restaurant
+  // that was never imported/refreshed from a geocodable Maps link.
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export interface DiningHour {

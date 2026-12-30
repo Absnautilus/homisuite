@@ -273,7 +273,7 @@ export function GuestApp() {
                 </TabButton>
               </div>
               {diningTab === 'discover' ? (
-                <DiningFlow token={token} onSessionExpired={onSessionExpired} />
+                <DiningFlow token={token} timezone={stay?.hotel_timezone ?? 'UTC'} onSessionExpired={onSessionExpired} />
               ) : (
                 <DiningMyReservations token={token} onSessionExpired={onSessionExpired} />
               )}

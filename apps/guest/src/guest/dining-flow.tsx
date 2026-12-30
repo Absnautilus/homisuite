@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button'
 import { FieldError, FieldGroup, Input, Label, Textarea } from '@/components/ui/field'
 import { Badge } from '@/components/ui/badge'
 import { CategoryIcon } from '@/components/category-icon'
-import { cancelDiningReservation, createDiningReservationRequest, fetchDiningCatalog, fetchDiningHours, fetchDiningPhotos, isInvalidSessionError } from '@/lib/guest-api'
+import { cancelDiningReservation, createDiningReservationRequest, fetchDiningCatalog, fetchDiningHours, fetchDiningHoursForRestaurants, fetchDiningPhotos, isInvalidSessionError } from '@/lib/guest-api'
 import { useLocale } from '@/lib/i18n/locale-context'
 import { useBackableStep } from '@/lib/use-backable-step'
+import { isOpenNow } from '@/lib/isOpenNow'
+import { DiningMap } from '@/guest/dining-map'
 import type { DiningCategory, DiningHour, DiningPhoto, DiningRestaurant } from '@/lib/types'
 
 const PRICE_TIER = ['€', '€€', '€€€', '€€€€']
@@ -24,19 +26,41 @@ function weekdayLabel(locale: string, dayOfWeek: number): string {
 type Step =
   | { name: 'discover' }
   | { name: 'category'; category: DiningCategory }
+  | { name: 'map' }
   | { name: 'detail'; restaurant: DiningRestaurant }
   | { name: 'request'; restaurant: DiningRestaurant }
   | { name: 'confirmed'; restaurant: DiningRestaurant }
 
-export function DiningFlow({ token, onSessionExpired }: { token: string; onSessionExpired: () => void }) {
+export function DiningFlow({ token, timezone, onSessionExpired }: { token: string; timezone: string; onSessionExpired: () => void }) {
   const { t } = useLocale()
   const [catalog, setCatalog] = useState<{ categories: DiningCategory[]; restaurants: DiningRestaurant[] } | null>(null)
   const [catalogError, setCatalogError] = useState<string | null>(null)
+  // Bulk-fetched once the catalog is in, so every row across Discover/
+  // CategoryList/the map can show an "open now" badge up front instead of
+  // only the one restaurant a guest has tapped into (which still fetches
+  // its own hours separately, for the full weekly schedule -- see
+  // RestaurantDetail below).
+  const [hoursByRestaurant, setHoursByRestaurant] = useState<Map<string, DiningHour[]>>(new Map())
+  const [hoursLoaded, setHoursLoaded] = useState(false)
   const [step, setStep] = useBackableStep<Step>({ name: 'discover' })
 
   useEffect(() => {
     fetchDiningCatalog()
-      .then(setCatalog)
+      .then((data) => {
+        setCatalog(data)
+        fetchDiningHoursForRestaurants(data.restaurants.map((r) => r.id))
+          .then((hours) => {
+            const map = new Map<string, DiningHour[]>()
+            for (const hour of hours) {
+              const list = map.get(hour.restaurant_id) ?? []
+              list.push(hour)
+              map.set(hour.restaurant_id, list)
+            }
+            setHoursByRestaurant(map)
+          })
+          .catch(() => {})
+          .finally(() => setHoursLoaded(true))
+      })
       .catch(() => setCatalogError(t('dining.loadError')))
   }, [t])
 
@@ -48,8 +72,11 @@ export function DiningFlow({ token, onSessionExpired }: { token: string; onSessi
       <Discover
         categories={catalog.categories}
         restaurants={catalog.restaurants}
+        hoursByRestaurant={hoursLoaded ? hoursByRestaurant : null}
+        timezone={timezone}
         onSelectCategory={(category) => setStep({ name: 'category', category })}
         onSelect={(restaurant) => setStep({ name: 'detail', restaurant })}
+        onShowMap={() => setStep({ name: 'map' })}
       />
     )
   }
@@ -59,9 +86,27 @@ export function DiningFlow({ token, onSessionExpired }: { token: string; onSessi
       <CategoryList
         category={step.category}
         restaurants={catalog.restaurants.filter((r) => r.category_id === step.category.id)}
+        hoursByRestaurant={hoursLoaded ? hoursByRestaurant : null}
+        timezone={timezone}
         onBack={() => setStep({ name: 'discover' })}
         onSelect={(restaurant) => setStep({ name: 'detail', restaurant })}
       />
+    )
+  }
+
+  if (step.name === 'map') {
+    return (
+      <div className="space-y-3">
+        <button type="button" onClick={() => setStep({ name: 'discover' })} className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-muted hover:text-foreground">
+          <ArrowLeft size={14} /> {t('flow.back')}
+        </button>
+        <DiningMap
+          restaurants={catalog.restaurants}
+          hoursByRestaurant={hoursByRestaurant}
+          timezone={timezone}
+          onSelect={(restaurant) => setStep({ name: 'detail', restaurant })}
+        />
+      </div>
     )
   }
 
@@ -70,6 +115,7 @@ export function DiningFlow({ token, onSessionExpired }: { token: string; onSessi
       <RestaurantDetail
         restaurant={step.restaurant}
         category={catalog.categories.find((c) => c.id === step.restaurant.category_id) ?? null}
+        timezone={timezone}
         onBack={() => setStep({ name: 'discover' })}
         onRequest={() => setStep({ name: 'request', restaurant: step.restaurant })}
       />
@@ -91,11 +137,14 @@ export function DiningFlow({ token, onSessionExpired }: { token: string; onSessi
   return <ConfirmPanel restaurant={step.restaurant} onNewRequest={() => setStep({ name: 'discover' })} />
 }
 
-function Discover({ categories, restaurants, onSelectCategory, onSelect }: {
+function Discover({ categories, restaurants, hoursByRestaurant, timezone, onSelectCategory, onSelect, onShowMap }: {
   categories: DiningCategory[]
   restaurants: DiningRestaurant[]
+  hoursByRestaurant: Map<string, DiningHour[]> | null
+  timezone: string
   onSelectCategory: (category: DiningCategory) => void
   onSelect: (restaurant: DiningRestaurant) => void
+  onShowMap: () => void
 }) {
   const { t } = useLocale()
   const [recommendedExpanded, setRecommendedExpanded] = useState(false)
@@ -111,14 +160,28 @@ function Discover({ categories, restaurants, onSelectCategory, onSelect }: {
   const groups = categories
     .map((category) => ({ category, restaurants: restaurants.filter((r) => r.category_id === category.id) }))
     .filter((group) => group.restaurants.length > 0)
+  const hasLocations = restaurants.some((r) => r.latitude != null && r.longitude != null)
 
   return (
     <div className="space-y-5">
+      {hasLocations && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onShowMap}
+            className="flex cursor-pointer items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-accent-soft-line"
+          >
+            <MapIcon size={14} /> {t('dining.map')}
+          </button>
+        </div>
+      )}
       {recommended.length > 0 && (
         <section>
           <h3 className="mb-2 text-sm font-semibold text-foreground">{t('dining.recommended')}</h3>
           <div className="space-y-2">
-            {visibleRecommended.map((restaurant) => <RestaurantRow key={restaurant.id} restaurant={restaurant} categoryName={categoryName(restaurant.category_id)} onSelect={onSelect} />)}
+            {visibleRecommended.map((restaurant) => (
+              <RestaurantRow key={restaurant.id} restaurant={restaurant} categoryName={categoryName(restaurant.category_id)} hours={hoursByRestaurant?.get(restaurant.id) ?? null} timezone={timezone} onSelect={onSelect} />
+            ))}
           </div>
           {recommended.length > RECOMMENDED_COLLAPSED_COUNT && (
             <button
@@ -183,9 +246,11 @@ function CategoryCard({ category, restaurants, onSelect }: { category: DiningCat
   )
 }
 
-function CategoryList({ category, restaurants, onBack, onSelect }: {
+function CategoryList({ category, restaurants, hoursByRestaurant, timezone, onBack, onSelect }: {
   category: DiningCategory
   restaurants: DiningRestaurant[]
+  hoursByRestaurant: Map<string, DiningHour[]> | null
+  timezone: string
   onBack: () => void
   onSelect: (restaurant: DiningRestaurant) => void
 }) {
@@ -225,14 +290,22 @@ function CategoryList({ category, restaurants, onBack, onSelect }: {
         </div>
       )}
       <div className="space-y-2">
-        {filtered.map((restaurant) => <RestaurantRow key={restaurant.id} restaurant={restaurant} categoryName="" onSelect={onSelect} />)}
+        {filtered.map((restaurant) => (
+          <RestaurantRow key={restaurant.id} restaurant={restaurant} categoryName="" hours={hoursByRestaurant?.get(restaurant.id) ?? null} timezone={timezone} onSelect={onSelect} />
+        ))}
         {filtered.length === 0 && <p className="py-4 text-center text-sm text-muted">{t('dining.noFilterMatches')}</p>}
       </div>
     </div>
   )
 }
 
-function RestaurantRow({ restaurant, categoryName, onSelect }: { restaurant: DiningRestaurant; categoryName: string; onSelect: (r: DiningRestaurant) => void }) {
+function RestaurantRow({ restaurant, categoryName, hours, timezone, onSelect }: {
+  restaurant: DiningRestaurant
+  categoryName: string
+  hours: DiningHour[] | null
+  timezone: string
+  onSelect: (r: DiningRestaurant) => void
+}) {
   const { t } = useLocale()
   const meta = [categoryName, restaurant.cuisine, restaurant.price_tier ? PRICE_TIER[restaurant.price_tier - 1] : null, restaurant.walk_minutes ? t('dining.walkMinutes', { minutes: restaurant.walk_minutes }) : null]
     .filter(Boolean)
@@ -252,6 +325,11 @@ function RestaurantRow({ restaurant, categoryName, onSelect }: { restaurant: Din
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-foreground">{restaurant.name}</span>
           {restaurant.is_recommended && <Sparkles size={13} className="shrink-0 text-accent" />}
+          {hours && (
+            <Badge className={isOpenNow(hours, timezone) ? 'bg-ok-bg text-ok-ink' : 'bg-surface-2 text-muted'}>
+              {isOpenNow(hours, timezone) ? t('dining.openNow') : t('dining.closedNow')}
+            </Badge>
+          )}
         </span>
         {meta && <span className="block text-xs text-muted">{meta}</span>}
       </span>
@@ -259,9 +337,10 @@ function RestaurantRow({ restaurant, categoryName, onSelect }: { restaurant: Din
   )
 }
 
-function RestaurantDetail({ restaurant, category, onBack, onRequest }: {
+function RestaurantDetail({ restaurant, category, timezone, onBack, onRequest }: {
   restaurant: DiningRestaurant
   category: DiningCategory | null
+  timezone: string
   onBack: () => void
   onRequest: () => void
 }) {
@@ -314,9 +393,14 @@ function RestaurantDetail({ restaurant, category, onBack, onRequest }: {
       )}
 
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-bold text-foreground">{restaurant.name}</h2>
           {restaurant.is_recommended && <Badge className="bg-accent-soft text-accent"><Sparkles size={11} className="mr-1" />{t('dining.recommendedBadge')}</Badge>}
+          {hours && (
+            <Badge className={isOpenNow(hours, timezone) ? 'bg-ok-bg text-ok-ink' : 'bg-surface-2 text-muted'}>
+              {isOpenNow(hours, timezone) ? t('dining.openNow') : t('dining.closedNow')}
+            </Badge>
+          )}
         </div>
         <p className="text-xs text-muted">
           {[category?.name, restaurant.cuisine, restaurant.price_tier ? PRICE_TIER[restaurant.price_tier - 1] : null].filter(Boolean).join(' · ')}
