@@ -2,7 +2,7 @@ import { Users, ReceiptText } from 'lucide-react'
 import { Administration } from './Administration'
 import { FleetPanel, type Vehicle } from './FleetPanel'
 import { Truck } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Hub } from './Hub'
 import { ProfilePanel } from './ProfilePanel'
 import { LayoutDashboard, Car, CalendarDays, Utensils, Compass, Gift, Hotel, Store, Settings } from 'lucide-react'
@@ -17,6 +17,7 @@ import {
   listMyTerms,
   listMyTransfers,
   NoPartnerAccountError,
+  SignedOutError,
   selfRegisterServicePartner,
   subscribeToReservations,
   subscribeToTransfers,
@@ -75,10 +76,22 @@ export function Dashboard() {
     void supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null))
   }, [])
 
+  // Signing out unmounts this. A load still running then must not go on to
+  // send its remaining requests without a user.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const load = useCallback(async () => {
+    if (!mounted.current) return
     setError(null)
     try {
       const partner = await getMyPartner()
+      if (!mounted.current) return
       // Confirms a pending self-registration (if any) truly finished --
       // only cleared once an account demonstrably exists, never pre-
       // emptively in the catch block below, so a genuinely failed attempt
@@ -90,9 +103,11 @@ export function Dashboard() {
       setCapacity(partner.capacity)
       setDirectoryAccess(partner.directoryAccess)
       const [hotelRequestList, termsList] = await Promise.all([listMyHotelRequests(), listMyTerms()])
+      if (!mounted.current) return
       setHotelRequests(hotelRequestList)
       setTerms(termsList)
       const capability = await supabase.rpc('partner_capability', { p_partner: partner.servicePartnerId })
+      if (!mounted.current) return
       setRole(
         capability.data === 'manager' || capability.data === 'accounts' || capability.data === 'driver'
           ? capability.data
@@ -103,8 +118,10 @@ export function Dashboard() {
         setMyDriverId(driverId)
         setCanViewAllTransfers(broadAccess)
       }
+      if (!mounted.current) return
       if (partner.kind === 'taxi_company') {
         const [transferList, driverList] = await Promise.all([listMyTransfers(), listMyDrivers()])
+        if (!mounted.current) return
         setTransfers(transferList)
         setDrivers(driverList)
         const fleet = await supabase.from('partner_vehicles').select('id,label,seats,active').order('label')
@@ -113,11 +130,13 @@ export function Dashboard() {
           setError('Flotta non disponibile. Riprova più tardi.')
         setVehicles(fleet.data ?? [])
       }
+      if (!mounted.current) return
       {
         const [services, bookings] = await Promise.all([
           supabase.rpc('partner_catalog'),
           supabase.rpc('partner_requests'),
         ])
+        if (!mounted.current) return
         if (services.error || bookings.error) throw services.error ?? bookings.error
         const items = (services.data ?? []) as Service[]
         setCatalog(items)
@@ -125,6 +144,7 @@ export function Dashboard() {
         setReservations(items.some((c) => c.module === 'dining') ? await listMyReservations() : [])
       }
     } catch (cause) {
+      if (!mounted.current || cause instanceof SignedOutError) return
       if (cause instanceof NoPartnerAccountError) {
         // A pending self-registration (see SignupScreen) means the person
         // signed up but their project requires confirming their email
