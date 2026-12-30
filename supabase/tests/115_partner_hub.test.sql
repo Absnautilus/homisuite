@@ -49,9 +49,12 @@ select partner_publish('11500000-0000-0000-0000-000000000004',null);
 select is((select count(*) from partner_directory where partner_id='11500000-0000-0000-0000-000000000004'),0::bigint,'withdraw snapshot');
 reset role;
 update service_partner_terms set commission_rate=20 where service_partner_id='11500000-0000-0000-0000-000000000004';
+-- Partners can't suspend accounts, so don't leave a partner as the audit actor.
+set local request.jwt.claim.sub='';
 update service_partner_users set active=false where id='11500000-0000-0000-0000-000000000011';
 select is((select count(*) from partner_capabilities where member_id='11500000-0000-0000-0000-000000000011'),0::bigint,'suspension removes capability');
 set local role authenticated;
+set local request.jwt.claim.sub='11500000-0000-0000-0000-000000000002';
 select is((select amount from partner_statement()),15::numeric,'recorded amount survives rate changes');
 reset role;
 insert into partner_capabilities select id,service_partner_id,auth_user_id,'manager'

@@ -14,7 +14,7 @@
 -- baggage/commission columns round-tripping.
 begin;
 create extension if not exists pgtap;
-select plan(10);
+select plan(11);
 
 insert into hotels (id, name, timezone, active) values
   ('00000112-0000-0000-0000-00000000ff01', 'Hotel Step4c QA', 'Europe/Rome', true);
@@ -121,6 +121,13 @@ select is(
   (select guest_email is null and guest_phone is null from transfer_requests where source = 'staff' and guest_first_name = 'Luigi'),
   true,
   'a staff-created request with no guest contact info is allowed'
+);
+
+select results_eq(
+  $$ select has_function_privilege('authenticated', oid, 'execute'), has_function_privilege('anon', oid, 'execute')
+     from pg_proc where proname = 'create_transfer_request_staff' $$,
+  $$ values (true, false) $$,
+  'only one create_transfer_request_staff exists, open to staff and closed to anon'
 );
 
 select * from finish();
