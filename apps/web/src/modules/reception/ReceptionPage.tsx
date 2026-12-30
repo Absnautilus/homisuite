@@ -5,6 +5,7 @@ import { useModuleRuntime } from '../../core/ModuleRuntimeContext'
 import { PageState } from '../../components/PageState'
 import { TodayTab } from './TodayTab'
 import { HandoverTab } from './HandoverTab'
+import { RoomsTab } from './RoomsTab'
 
 // Property_id-native, same shape as HousekeepingOpsPage/ShiftPlannerPage: no
 // ModuleGate/access hook, since Reception reads across already
@@ -60,7 +61,7 @@ export function ReceptionPage() {
         <HandoverTab propertyId={propertyId} canManage={canManage} />
       ) : null}
       {tab === 'camere' ? (
-        <PageState kind="empty" title="Camere" description="La vista operativa delle camere (stato, eccezioni, cambio camera) arriva in un prossimo aggiornamento." />
+        <RoomsTab propertyId={propertyId} canManage={canManage} />
       ) : null}
       {tab === 'soggiorni' ? (
         <PageState kind="empty" title="Ospiti e soggiorni" description="La vista aggregata per soggiorno (richieste, prenotazioni, note) arriva in un prossimo aggiornamento." />

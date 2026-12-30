@@ -35,3 +35,28 @@ export interface CreateHandoverEntryInput {
   room_number: string | null
   due_at: string | null
 }
+
+export type RoomExceptionType = 'early_check_in' | 'late_check_out' | 'vip' | 'room_change' | 'out_of_service'
+
+export interface RoomBoardRow {
+  room_number: string
+  zone: string | null
+  hk_status: string | null
+  hk_priority: string | null
+  hk_do_not_disturb: boolean | null
+}
+
+export interface RoomException {
+  id: string
+  property_id: string
+  room_number: string
+  exception_date: string
+  exception_type: RoomExceptionType
+  note: string | null
+  status: 'open' | 'resolved'
+  created_by: string | null
+  resolved_by: string | null
+  resolved_at: string | null
+  created_at: string
+  updated_at: string
+}

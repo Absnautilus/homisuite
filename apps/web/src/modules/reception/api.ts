@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CreateHandoverEntryInput, HandoverEntry, HandoverStatus } from './types'
+import type { CreateHandoverEntryInput, HandoverEntry, HandoverStatus, RoomBoardRow, RoomException, RoomExceptionType } from './types'
 
 // Untyped SupabaseClient, same escape hatch every module's own api.ts uses
 // (see specials/api.ts's own comment) -- the shared Database type doesn't
@@ -44,6 +44,49 @@ export function subscribeToHandoverEntries(client: SupabaseClient, propertyId: s
   const channel = client
     .channel(`reception-handover-${propertyId}-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'handover_entries', filter: `property_id=eq.${propertyId}` }, onChange)
+    .subscribe()
+  return () => {
+    client.removeChannel(channel)
+  }
+}
+
+export async function loadRoomBoard(client: SupabaseClient, propertyId: string): Promise<RoomBoardRow[]> {
+  const { data, error } = await client.rpc('reception_room_board' as never, { p_property_id: propertyId } as never) as { data: RoomBoardRow[] | null; error: Error | null }
+  if (error) throw error
+  return data ?? []
+}
+
+export async function listRoomExceptions(client: SupabaseClient, propertyId: string): Promise<RoomException[]> {
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const { data, error } = await client
+    .from('room_exceptions')
+    .select('*')
+    .eq('property_id', propertyId)
+    .eq('exception_date', todayIso)
+    .eq('status', 'open')
+  if (error) throw error
+  return data as RoomException[]
+}
+
+export async function createRoomException(client: SupabaseClient, propertyId: string, authorId: string | null, roomNumber: string, exceptionType: RoomExceptionType, note: string | null): Promise<void> {
+  const { error } = await client.from('room_exceptions').insert({
+    property_id: propertyId, room_number: roomNumber, exception_type: exceptionType, note, created_by: authorId,
+  })
+  if (error) throw error
+}
+
+export async function resolveRoomException(client: SupabaseClient, id: string, resolvedBy: string | null): Promise<void> {
+  const { data, error } = await client.from('room_exceptions').update({
+    status: 'resolved', resolved_by: resolvedBy, resolved_at: new Date().toISOString(),
+  }).eq('id', id).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('update on room_exceptions affected no rows -- not found, or not permitted')
+}
+
+export function subscribeToRoomExceptions(client: SupabaseClient, propertyId: string, onChange: () => void): () => void {
+  const channel = client
+    .channel(`reception-room-exceptions-${propertyId}-${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_exceptions', filter: `property_id=eq.${propertyId}` }, onChange)
     .subscribe()
   return () => {
     client.removeChannel(channel)
