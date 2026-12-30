@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, DatePicker, Modal, ModuleNav, TimePicker, useRememberedState, useUndo } from '@homisuite/ui'
-import { BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Copy, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, QrCode, Star, Trash2, Upload, Users, X } from 'lucide-react'
+import { BookOpenText, BedDouble, CalendarCheck, ChevronDown, ChevronsRight, Copy, Eye, EyeOff, LogIn, LogOut, Mail, Pencil, Phone, Plug, Plus, Power, QrCode, Star, Trash2, Upload, Users, X } from 'lucide-react'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -126,6 +126,7 @@ export function useStructureNav() {
   const navigate = useNavigate()
   const items = [
     { value: '/team', label: 'Team', icon: <Users /> },
+    { value: '/informazioni', label: 'Informazioni', icon: <BookOpenText /> },
     { value: '/settings/rooms', label: 'Camere', icon: <BedDouble /> },
     { value: '/settings/stays', label: 'Soggiorni', icon: <Power /> },
     { value: '/settings/reservations', label: 'Prenotazioni', icon: <CalendarCheck /> },

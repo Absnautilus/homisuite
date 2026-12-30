@@ -1,4 +1,4 @@
-import type { StorageLocation, SupplierOrder, SupplierOrderStatus } from './types'
+import type { InventoryItem, StorageLocation, SupplierOrder, SupplierOrderStatus } from './types'
 
 export const SUPPLIER_ORDER_FLOW: SupplierOrderStatus[] = ['richiesto', 'ordinato', 'consegnato', 'catalogato', 'immagazzinato']
 
@@ -21,8 +21,21 @@ export function previousOrderProgress(order: SupplierOrder): Pick<SupplierOrder,
   return status ? { status, item_id: order.item_id, storage_location_id: null, storage_detail: '' } : null
 }
 
-export function orderPosition(order: SupplierOrder, locations: StorageLocation[]): string | null {
-  const location = locations.find((l) => l.id === order.storage_location_id)
+// Works for orders and items alike: both store a location plus a detail.
+export function positionLabel(stored: Pick<SupplierOrder, 'storage_location_id' | 'storage_detail'>, locations: StorageLocation[]): string | null {
+  const location = locations.find((l) => l.id === stored.storage_location_id)
   if (!location) return null
-  return order.storage_detail ? `${location.name} · ${order.storage_detail}` : location.name
+  return stored.storage_detail ? `${location.name} · ${stored.storage_detail}` : location.name
+}
+
+// Expects orders newest first, as listSupplierOrders returns them.
+export function lastOrderPosition(itemId: string, orders: SupplierOrder[], locations: StorageLocation[]): string | null {
+  const stored = orders.find((o) => o.item_id === itemId && o.status === 'immagazzinato')
+  return stored ? positionLabel(stored, locations) : null
+}
+
+// Where an item is kept: what was set on the item, else where its latest
+// stored order went.
+export function itemPosition(item: Pick<InventoryItem, 'id' | 'storage_location_id' | 'storage_detail'>, orders: SupplierOrder[], locations: StorageLocation[]): string | null {
+  return positionLabel(item, locations) ?? lastOrderPosition(item.id, orders, locations)
 }

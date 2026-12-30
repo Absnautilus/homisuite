@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { PageHeader } from '@homisuite/ui'
+import { ModuleNav } from '@homisuite/ui'
 import { supabase } from '../core/client'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { PageState } from '../components/PageState'
 import { KnowledgeBaseTab } from '../components/KnowledgeBaseTab'
+import { useStructureNav } from './HotelCorePages'
 
-// Platform-level "Informazioni": the same smart_inbox_knowledge_entries
+// "Informazioni", a tab of Struttura e Team: the same smart_inbox_knowledge_entries
 // content Smart Inbox's own AI pipeline reads, now reachable by any
 // authorized staff member regardless of which modules are entitled (see
 // its own migration's comment). Gated on platform.knowledge.view/manage --
@@ -13,6 +14,7 @@ import { KnowledgeBaseTab } from '../components/KnowledgeBaseTab'
 // entitlement check the way a module page does.
 export function InformationPage() {
   const runtime = useModuleRuntime()
+  const nav = useStructureNav()
   const propertyId = runtime.property?.id ?? null
   const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading')
   const [canManage, setCanManage] = useState(false)
@@ -32,17 +34,16 @@ export function InformationPage() {
     return () => { cancelled = true }
   }, [propertyId, runtime])
 
-  if (!propertyId || access === 'loading') {
-    return <PageState kind="loading" title="Caricamento Informazioni…" />
-  }
-  if (access === 'denied') {
-    return <PageState kind="unavailable" title="Non hai accesso a questa sezione." />
-  }
-
   return (
     <div className="page-stack">
-      <PageHeader eyebrow={runtime.property?.name} title="Informazioni" description="Le informazioni della struttura, condivise tra tutti i moduli." />
-      <KnowledgeBaseTab client={supabase} propertyId={propertyId} canManage={canManage} />
+      <ModuleNav propertyName={runtime.property?.name ?? 'Struttura'} moduleName="Struttura e Team" items={nav.items} value={nav.value} onValueChange={nav.onValueChange} ariaLabel="Struttura e Team" />
+      {!propertyId || access === 'loading' ? (
+        <PageState kind="loading" title="Caricamento Informazioni…" />
+      ) : access === 'denied' ? (
+        <PageState kind="unavailable" title="Non hai accesso a questa sezione." />
+      ) : (
+        <KnowledgeBaseTab client={supabase} propertyId={propertyId} canManage={canManage} />
+      )}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { ArrowLeft, Boxes, Menu, X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useDropdownTransition } from '@homisuite/ui'
 import { isSimpleModeEnabled, SIMPLE_MODE_CHANGE_EVENT } from '@homisuite/housekeeping-module'
-import { shellNavigation, type ShellNavItem } from '../app/navigation'
+import { isStructurePath, shellNavigation, type ShellNavItem } from '../app/navigation'
 import { GENERAL_HELP_KEY } from '../content/helpContent'
 import { HelpButton } from './HelpButton'
 import { SimplifiedSettingsButton } from './SimplifiedSettingsButton'
@@ -150,7 +150,7 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
   // explicitly, same as the sidebar's own structureActive check above.
   const activePlatform = platform.find((item) => {
     if (item.path === '/team') {
-      return effectivePathname === '/team' || effectivePathname.startsWith('/settings/rooms') || effectivePathname.startsWith('/settings/stays')
+      return isStructurePath(effectivePathname)
     }
     return effectivePathname === item.path || effectivePathname.startsWith(`${item.path}/`)
   })
@@ -301,10 +301,10 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
   const displayName = runtime.profile?.fullName ?? 'Staff'
 
   const renderPlatformItem = (item: ShellNavItem) => {
-    // "Struttura e Team" (/team) also covers Camere and Soggiorni
-    // (/settings/rooms, /settings/stays) -- NavLink's own path-prefix
+    // "Struttura e Team" (/team) also covers Informazioni, Camere and
+    // Soggiorni (/informazioni, /settings/rooms, /settings/stays) -- NavLink's own path-prefix
     // match can't see that, since neither starts with /team.
-    const structureActive = item.path === '/team' && (location.pathname === '/team' || location.pathname.startsWith('/settings/rooms') || location.pathname.startsWith('/settings/stays'))
+    const structureActive = item.path === '/team' && isStructurePath(location.pathname)
     return (
       <NavLink className={({ isActive }) => `nav-item${isActive || structureActive ? ' active' : ''}`} key={item.path} to={navPath(item.path)} onClick={() => setDrawerOpen(false)}>
         <item.icon size={18} /><span>{item.label}</span>

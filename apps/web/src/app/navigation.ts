@@ -1,4 +1,4 @@
-import { BellRing, BookOpenText, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Plug, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { BellRing, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Plug, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -29,19 +29,14 @@ export const shellNavigation: ShellNavItem[] = [
   { label: 'Transfer', path: '/transfer', icon: CarFront, kind: 'module' },
   { label: 'Smart Inbox', path: '/smart-inbox', icon: Mail, kind: 'module' },
   { label: 'Moduli', path: '/modules', icon: Boxes, kind: 'platform' },
-  // Platform-level "Informazioni": the same hotel-facts content Smart
-  // Inbox's own AI pipeline already reads, now reachable on its own gated
-  // on platform.knowledge.view/manage -- not a module, every authorized
-  // staff member can read/edit it regardless of which modules are active.
-  { label: 'Informazioni', path: '/informazioni', icon: BookOpenText, kind: 'platform' },
   // Platform-level "Integrazioni": the Core-native PMS settings page
   // (docs/architecture/hotel-core-pms-ownership.md) gated on
-  // core.property.manage, same bucket as Informazioni -- not a module.
+  // core.property.manage, not a module.
   // Struttura e Team's own "Integrazione PMS" tab now just links here
   // (see CorePmsPage.tsx) instead of hosting the form itself.
   { label: 'Integrazioni', path: '/integrazioni', icon: Plug, kind: 'platform' },
-  // Team/Camere/Soggiorni are reached through this one sidebar entry and
-  // its own tab bar (see HotelCorePages' useStructureNav) -- not three
+  // Team/Informazioni/Camere/Soggiorni are reached through this one sidebar entry and
+  // its own tab bar (see HotelCorePages' useStructureNav) -- not
   // separate sidebar entries.
   { label: 'Struttura e Team', path: '/team', icon: Users, kind: 'platform' },
   // Same reasoning: one sidebar entry for partner management across every
@@ -51,3 +46,8 @@ export const shellNavigation: ShellNavItem[] = [
   { label: 'Partner', path: '/partner', icon: Handshake, kind: 'platform' },
   { label: 'Impostazioni', path: '/settings', icon: Settings, kind: 'platform' },
 ]
+
+// Pages that belong to "Struttura e Team" without sharing its /team path.
+export function isStructurePath(pathname: string): boolean {
+  return ['/team', '/informazioni', '/settings/rooms', '/settings/stays'].some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
