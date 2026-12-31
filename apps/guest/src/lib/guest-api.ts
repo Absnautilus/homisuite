@@ -490,6 +490,32 @@ export class TransferPaymentError extends Error {
   }
 }
 
+export class ItemPaymentError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'payment_session_failed')
+  }
+}
+
+// Experiences/Specials counterpart to createTransferPaymentSession, called
+// from the guest's own authenticated "le mie prenotazioni"/"i miei ordini"
+// views rather than a public tracking link -- same create-item-payment-session
+// edge function, module-dispatched, returns the URL to redirect to either way.
+export async function createItemPaymentSession(itemModule: 'experiences' | 'specials', id: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('create-item-payment-session', {
+    body: { module: itemModule, id },
+  })
+  if (error) {
+    let code: string | null = null
+    const context = (error as { context?: unknown }).context
+    if (context instanceof Response) {
+      const payload = (await context.json().catch(() => null)) as { error?: unknown } | null
+      code = typeof payload?.error === 'string' ? payload.error : null
+    }
+    throw new ItemPaymentError(code)
+  }
+  return (data as { url: string }).url
+}
+
 // Called from the "Paga ora" button on the public tracking page. Returns
 // the URL to redirect the guest to -- a Stripe Checkout Session
 // (stripe_connect) or the taxi company's own link (external_link); the

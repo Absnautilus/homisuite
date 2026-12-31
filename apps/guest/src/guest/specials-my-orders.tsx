@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { CreditCard } from 'lucide-react'
 import { Card, CardBody } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
-import { cancelSpecialOrder, fetchSpecialsCatalog, isInvalidSessionError, listMySpecialOrders } from '@/lib/guest-api'
+import { cancelSpecialOrder, createItemPaymentSession, fetchSpecialsCatalog, isInvalidSessionError, listMySpecialOrders } from '@/lib/guest-api'
+import { cn } from '@/lib/cn'
 import { useLocale } from '@/lib/i18n/locale-context'
-import type { Special, SpecialOrder } from '@/lib/types'
+import type { Special, SpecialOrder, SpecialOrderStatus } from '@/lib/types'
 
 const POLL_INTERVAL_MS = 12_000
 
@@ -82,6 +84,18 @@ export function SpecialsMyOrders({ token, onSessionExpired }: { token: string; o
   )
 }
 
+// Mirrors create-item-payment-session's own gross-price formula
+// (loadSpecial in supabase/functions/create-item-payment-session) so the
+// guest sees the same amount the Checkout Session will actually charge.
+function specialTotal(order: SpecialOrder): number | null {
+  if (order.unit_price == null) return null
+  return order.unit_price * (order.quantity ?? 1) - order.discount_amount + order.surcharge_amount
+}
+
+// Once staff has accepted the order there's a real order to collect on;
+// 'requested' might still be declined, 'cancelled' is terminal.
+const PAYABLE_STATUSES = new Set<SpecialOrderStatus>(['in_progress', 'completed'])
+
 function OrderCard({ order, specialName, token, onSessionExpired, onCancelled }: {
   order: SpecialOrder
   specialName: string
@@ -89,10 +103,12 @@ function OrderCard({ order, specialName, token, onSessionExpired, onCancelled }:
   onSessionExpired: () => void
   onCancelled: (updated: SpecialOrder) => void
 }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [cancelling, setCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [payState, setPayState] = useState<'idle' | 'opening' | 'error'>('idle')
   const cancellable = isCancellable(order)
+  const total = specialTotal(order)
 
   async function handleCancel() {
     setCancelling(true)
@@ -108,6 +124,16 @@ function OrderCard({ order, specialName, token, onSessionExpired, onCancelled }:
       setCancelError(t('specials.cancelError'))
     } finally {
       setCancelling(false)
+    }
+  }
+
+  async function payNow() {
+    setPayState('opening')
+    try {
+      const url = await createItemPaymentSession('specials', order.id)
+      window.location.href = url
+    } catch {
+      setPayState('error')
     }
   }
 
@@ -129,6 +155,44 @@ function OrderCard({ order, specialName, token, onSessionExpired, onCancelled }:
           </div>
         </div>
         {cancelError && <p className="mt-1.5 text-xs text-bad-ink">{cancelError}</p>}
+
+        {total != null && total > 0 && PAYABLE_STATUSES.has(order.status) ? (
+          <div className="mt-3 space-y-2 rounded-md bg-surface-2 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-2 font-medium text-foreground">
+                <CreditCard size={15} className="shrink-0 text-muted" /> {t('payment.title')}
+              </p>
+              <span className={cn(
+                'rounded-sm px-2 py-0.5 text-[0.65625rem] font-bold uppercase tracking-wide',
+                order.payment_status === 'paid' ? 'bg-ok-bg text-ok-ink' : 'bg-wait-bg text-wait-ink',
+              )}>
+                {order.payment_status === 'paid' ? t('payment.paid') : t('payment.unpaid')}
+              </span>
+            </div>
+            <p className="pl-[23px] text-base font-semibold text-foreground">
+              {total.toLocaleString(locale, { style: 'currency', currency: 'EUR' })}
+            </p>
+            {order.payment_status === 'paid' ? (
+              <p className="pl-[23px] text-xs text-muted">
+                {order.payment_method
+                  ? t('payment.paidWith', { method: t(`payment.method${order.payment_method === 'card_pos' ? 'Pos' : order.payment_method === 'online' ? 'Online' : 'Cash'}`) })
+                  : t('payment.paid')}
+              </p>
+            ) : (
+              <div className="pl-[23px] space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => void payNow()}
+                  disabled={payState === 'opening'}
+                  className="rounded-sm bg-accent px-3 py-2 text-xs font-semibold text-accent-ink disabled:opacity-60"
+                >
+                  {payState === 'opening' ? t('payment.opening') : t('payment.payNow')}
+                </button>
+                {payState === 'error' && <p className="text-xs text-bad-ink">{t('payment.error')}</p>}
+              </div>
+            )}
+          </div>
+        ) : null}
       </CardBody>
     </Card>
   )

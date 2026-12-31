@@ -166,6 +166,12 @@ export interface ExperienceReservation {
   confirmation_status: ExperienceReservationStatus
   special_requests: string | null
   created_at: string
+  unit_price: number | null
+  discount_amount: number
+  surcharge_amount: number
+  payment_status: 'unpaid' | 'paid'
+  payment_method: 'cash' | 'card_pos' | 'online' | null
+  payment_link_url: string | null
 }
 
 // Specials' catalog -- a step narrower still than Experiences (see
@@ -210,6 +216,12 @@ export interface SpecialOrder {
   note: string | null
   status: SpecialOrderStatus
   created_at: string
+  unit_price: number | null
+  discount_amount: number
+  surcharge_amount: number
+  payment_status: 'unpaid' | 'paid'
+  payment_method: 'cash' | 'card_pos' | 'online' | null
+  payment_link_url: string | null
 }
 
 export type TransferTrackingStatus =
