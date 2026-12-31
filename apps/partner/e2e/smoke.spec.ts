@@ -39,16 +39,22 @@ test('partner logs in, confirms a pending reservation, and logs out', async ({ p
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Accedi' }).click()
 
-  await expect(page.getByText('E2E Partner Restaurant')).toBeVisible()
-  await expect(page.getByRole('tab', { name: /Prenotazioni \(1\)/ })).toBeVisible()
+  await expect(page.getByRole('main').getByText('E2E Partner Restaurant')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Sezioni area partner' }).getByRole('button', { name: /Prenotazioni \(1\)/ })).toBeVisible()
 
-  await page.getByRole('tab', { name: /Prenotazioni/ }).click()
+  await page.getByRole('navigation', { name: 'Sezioni area partner' }).getByRole('button', { name: /Prenotazioni/ }).click()
+  await page.getByRole('button', { name: 'Invia segnalazione' }).click()
+  const report = page.getByRole('dialog', { name: 'Invia segnalazione' })
+  await expect(report.getByRole('checkbox', { name: 'Ricontatto' })).not.toBeChecked()
+  await report.getByRole('button', { name: 'Chiudi', exact: true }).last().click()
+  await expect(report).toBeHidden()
+
   const card = page.locator('.partner-card').filter({ hasText: 'E2E Partner Guest' })
   await expect(card).toBeVisible()
   await expect(card.getByText('Da confermare')).toBeVisible()
 
   await card.getByRole('button', { name: 'Conferma' }).click()
-  await expect(page.getByRole('tab', { name: 'Prenotazioni', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Sezioni area partner' }).getByRole('button', { name: 'Prenotazioni', exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Storico/ }).click()
   await expect(page.locator('.partner-card').filter({ hasText: 'E2E Partner Guest' }).getByText('Confermata')).toBeVisible()
 
