@@ -2,7 +2,7 @@ import { supabase } from './lib/supabase'
 import type {
   CommercialAgreement, CommissionBasis, CommissionType, HotelDirectoryResult, HotelRequestInitiator, HotelRequestStatus,
   NegotiationStatus, PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerHours, PartnerKind,
-  PartnerReservation, PartnerTerms, PartnerTransfer, SelfRegisterableKind,
+  PartnerPaymentMode, PartnerPaymentSettings, PartnerReservation, PartnerTerms, PartnerTransfer, SelfRegisterableKind,
 } from './types'
 
 // Untyped SupabaseClient (see lib/supabase.ts) -- same escape hatch the
@@ -33,7 +33,14 @@ export class SignedOutError extends Error {}
 // same transaction, see invite-service-partner-user), but a deactivated
 // account hits this too -- surfaced as its own error so the dashboard can
 // show a clear "access revoked" message instead of an empty list.
-export async function getMyPartner(): Promise<{ servicePartnerId: string; businessName: string; kind: PartnerKind; capacity: PartnerCapacity; directoryAccess: boolean }> {
+export async function getMyPartner(): Promise<{
+  servicePartnerId: string
+  businessName: string
+  kind: PartnerKind
+  capacity: PartnerCapacity
+  directoryAccess: boolean
+  paymentSettings: PartnerPaymentSettings
+}> {
   // Read locally: RLS does the actual enforcing, and once signed out there is
   // no id to query with (an empty one is a 400).
   const { data: auth, error: authError } = await supabase.auth.getSession()
@@ -46,15 +53,94 @@ export async function getMyPartner(): Promise<{ servicePartnerId: string; busine
     .eq('auth_user_id', auth.session.user.id)
     .maybeSingle()
   if (error) throw error
-  const partner = data?.service_partners as unknown as { name: string; kind: PartnerKind; seats_indoor: number | null; seats_outdoor: number | null; availability_notes: string | null; directory_access: boolean } | null
+  const partner = data?.service_partners as unknown as {
+    name: string
+    kind: PartnerKind
+    seats_indoor: number | null
+    seats_outdoor: number | null
+    availability_notes: string | null
+    directory_access: boolean
+  } | null
   if (!data || !partner) throw new NoPartnerAccountError('no_active_partner_account')
+  const servicePartnerId = data.service_partner_id as string
+
+  // Kept as a separate, short select -- a single service_partner_users(...)
+  // select nesting this many service_partners columns at once trips
+  // supabase-js's own select-string type parser (it falls back to
+  // GenericStringError past a certain field count), not an RLS or runtime
+  // issue.
+  const paymentSettings = await getPaymentSettings(servicePartnerId)
+
   return {
-    servicePartnerId: data.service_partner_id as string,
+    servicePartnerId,
     businessName: partner.name,
     kind: partner.kind,
     capacity: { seatsIndoor: partner.seats_indoor, seatsOutdoor: partner.seats_outdoor, availabilityNotes: partner.availability_notes },
     directoryAccess: partner.directory_access,
+    paymentSettings,
   }
+}
+
+export async function getPaymentSettings(servicePartnerId: string): Promise<PartnerPaymentSettings> {
+  const { data, error } = await supabase
+    .from('service_partners')
+    .select('payment_mode, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled, stripe_connect_details_submitted, external_payment_link_url')
+    .eq('id', servicePartnerId)
+    .single()
+  if (error) throw error
+  const row = data as unknown as {
+    payment_mode: PartnerPaymentMode
+    stripe_connect_account_id: string | null
+    stripe_connect_charges_enabled: boolean
+    stripe_connect_payouts_enabled: boolean
+    stripe_connect_details_submitted: boolean
+    external_payment_link_url: string | null
+  }
+  return {
+    paymentMode: row.payment_mode,
+    stripeConnectAccountId: row.stripe_connect_account_id,
+    stripeConnectChargesEnabled: row.stripe_connect_charges_enabled,
+    stripeConnectPayoutsEnabled: row.stripe_connect_payouts_enabled,
+    stripeConnectDetailsSubmitted: row.stripe_connect_details_submitted,
+    externalPaymentLinkUrl: row.external_payment_link_url,
+  }
+}
+
+// --- Pagamenti online (Transfer: Stripe Connect / link esterno) ----------
+
+export async function setPaymentMode(
+  servicePartnerId: string,
+  paymentMode: PartnerPaymentMode,
+  externalPaymentLinkUrl: string | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('partner_set_payment_mode', {
+    p_service_partner_id: servicePartnerId,
+    p_payment_mode: paymentMode,
+    p_external_payment_link_url: externalPaymentLinkUrl,
+  })
+  if (error) throw error
+}
+
+export class StripeConnectOnboardingError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'onboarding_failed')
+  }
+}
+
+export async function createStripeConnectOnboardingLink(servicePartnerId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('create-stripe-connect-onboarding-link', {
+    body: { servicePartnerId },
+  })
+  if (error) {
+    let code: string | null = null
+    const context = (error as { context?: unknown }).context
+    if (context instanceof Response) {
+      const payload = (await context.json().catch(() => null)) as { error?: unknown } | null
+      code = typeof payload?.error === 'string' ? payload.error : null
+    }
+    throw new StripeConnectOnboardingError(code)
+  }
+  return (data as { url: string }).url
 }
 
 export async function updateCapacity(capacity: PartnerCapacity): Promise<void> {

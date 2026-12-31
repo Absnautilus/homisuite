@@ -25,7 +25,7 @@ import {
 import { clearPendingSignup, readPendingSignup } from './SignupScreen'
 import { supabase } from '../lib/supabase'
 import { TERMINAL_RESERVATION_STATUSES } from '../types'
-import type { PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerKind, PartnerReservation, PartnerTerms, PartnerTransfer } from '../types'
+import type { PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerKind, PartnerPaymentSettings, PartnerReservation, PartnerTerms, PartnerTransfer } from '../types'
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
 import { TransfersPanel } from './TransfersPanel'
@@ -55,6 +55,7 @@ export function Dashboard() {
   const [requests, setRequests] = useState<RequestRow[]>([])
   const [kind, setKind] = useState<PartnerKind | null>(null)
   const [capacity, setCapacity] = useState<PartnerCapacity | null>(null)
+  const [paymentSettings, setPaymentSettings] = useState<PartnerPaymentSettings | null>(null)
   const [reservations, setReservations] = useState<PartnerReservation[] | null>(null)
   const [transfers, setTransfers] = useState<PartnerTransfer[] | null>(null)
   const [fleetReady, setFleetReady] = useState(false)
@@ -102,6 +103,7 @@ export function Dashboard() {
       setKind(partner.kind)
       setCapacity(partner.capacity)
       setDirectoryAccess(partner.directoryAccess)
+      setPaymentSettings(partner.paymentSettings)
       const [hotelRequestList, termsList] = await Promise.all([listMyHotelRequests(), listMyTerms()])
       if (!mounted.current) return
       setHotelRequests(hotelRequestList)
@@ -414,6 +416,9 @@ export function Dashboard() {
             kind={kind}
             drivers={isTaxiCompany ? drivers : null}
             onDriversChanged={async () => setDrivers(await listMyDrivers())}
+            role={role}
+            paymentSettings={isTaxiCompany ? paymentSettings : null}
+            onPaymentSettingsChanged={setPaymentSettings}
           />
         ) : null}
       </main>

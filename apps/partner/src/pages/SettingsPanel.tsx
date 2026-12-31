@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Checkbox, DatePicker, readStoredThemePreference, resolveTheme, setThemePreference, subscribeThemeChange, TimePicker, useUndo } from '@homisuite/ui'
-import { Moon, Plus, Sun, Trash2 } from 'lucide-react'
-import { addBlackoutDate, createDriver, deleteBlackoutDate, listMyBlackoutDates, listMyHours, setDriverActive, setMyHours, updateCapacity } from '../api'
+import { ExternalLink, Moon, Plus, Sun, Trash2 } from 'lucide-react'
+import {
+  addBlackoutDate, createDriver, createStripeConnectOnboardingLink, deleteBlackoutDate, listMyBlackoutDates,
+  listMyHours, setDriverActive, setMyHours, setPaymentMode, StripeConnectOnboardingError, updateCapacity,
+} from '../api'
 import { DAY_LABELS } from '../types'
-import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind } from '../types'
+import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind, PartnerPaymentMode, PartnerPaymentSettings } from '../types'
 
 interface SettingsPanelProps {
   dining: boolean
@@ -15,9 +18,15 @@ interface SettingsPanelProps {
   kind: PartnerKind | null
   drivers: PartnerDriver[] | null
   onDriversChanged: () => Promise<void>
+  role: string
+  paymentSettings: PartnerPaymentSettings | null
+  onPaymentSettingsChanged: (settings: PartnerPaymentSettings) => void
 }
 
-export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers, onDriversChanged }: SettingsPanelProps) {
+export function SettingsPanel({
+  dining, servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers, onDriversChanged,
+  role, paymentSettings, onPaymentSettingsChanged,
+}: SettingsPanelProps) {
   const [theme, setTheme] = useState(() => resolveTheme(readStoredThemePreference()))
   useEffect(() => subscribeThemeChange(() => setTheme(resolveTheme(readStoredThemePreference()))), [])
 
@@ -40,6 +49,11 @@ export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCap
   const [newDriverVehicle, setNewDriverVehicle] = useState('')
   const [savingDriver, setSavingDriver] = useState(false)
   const [togglingDriverId, setTogglingDriverId] = useState<string | null>(null)
+
+  const [savingPaymentMode, setSavingPaymentMode] = useState(false)
+  const [connectingStripe, setConnectingStripe] = useState(false)
+  const [externalLinkDraft, setExternalLinkDraft] = useState(paymentSettings?.externalPaymentLinkUrl ?? '')
+  const [paymentError, setPaymentError] = useState<string | null>(null)
 
   const pushUndo = useUndo()
 
@@ -195,6 +209,42 @@ export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCap
     }
   }
 
+  async function changePaymentMode(mode: PartnerPaymentMode) {
+    setSavingPaymentMode(true)
+    setPaymentError(null)
+    try {
+      await setPaymentMode(servicePartnerId, mode, mode === 'external_link' ? externalLinkDraft.trim() || null : null)
+      onPaymentSettingsChanged({ ...paymentSettings!, paymentMode: mode, externalPaymentLinkUrl: mode === 'external_link' ? externalLinkDraft.trim() || null : paymentSettings!.externalPaymentLinkUrl })
+    } catch {
+      setPaymentError('Non è stato possibile aggiornare la modalità di incasso. Riprova.')
+    } finally {
+      setSavingPaymentMode(false)
+    }
+  }
+
+  async function saveExternalLink(event: FormEvent) {
+    event.preventDefault()
+    await changePaymentMode('external_link')
+  }
+
+  async function connectStripe() {
+    setConnectingStripe(true)
+    setPaymentError(null)
+    try {
+      const url = await createStripeConnectOnboardingLink(servicePartnerId)
+      window.location.href = url
+    } catch (caught) {
+      const code = caught instanceof StripeConnectOnboardingError ? caught.code : null
+      setPaymentError(
+        code === 'stripe_not_configured'
+          ? 'I pagamenti online non sono ancora configurati su Homisuite: riprova più tardi.'
+          : 'Non è stato possibile avviare il collegamento con Stripe. Riprova.',
+      )
+    } finally {
+      setConnectingStripe(false)
+    }
+  }
+
   return (
     <div className="partner-settings-grid">
       {error ? <p className="login-error" role="alert">{error}</p> : null}
@@ -257,6 +307,89 @@ export function SettingsPanel({ dining, servicePartnerId, initialCapacity, onCap
           )}
         </section>
       ) }
+      {kind === 'taxi_company' && role === 'manager' && paymentSettings && (
+        <section className="partner-settings-section">
+          <h2>Pagamenti</h2>
+          <p className="muted" style={{ marginTop: -4, marginBottom: 12 }}>
+            Scegli come gli ospiti pagano online in anticipo le corse di questa compagnia.
+          </p>
+          {paymentError ? <p className="login-error" role="alert">{paymentError}</p> : null}
+
+          <div style={{ display: 'grid', gap: 10 }}>
+            <label className="partner-payment-mode-row">
+              <input
+                type="radio"
+                name="payment-mode"
+                checked={paymentSettings.paymentMode === 'cash_only'}
+                disabled={savingPaymentMode}
+                onChange={() => void changePaymentMode('cash_only')}
+              />
+              <span>
+                <strong>Solo contanti/POS a bordo</strong>
+                <small>Nessun pagamento online mostrato all'ospite — tutto resta come oggi.</small>
+              </span>
+            </label>
+
+            <label className="partner-payment-mode-row">
+              <input
+                type="radio"
+                name="payment-mode"
+                checked={paymentSettings.paymentMode === 'stripe_connect'}
+                disabled={savingPaymentMode || !paymentSettings.stripeConnectChargesEnabled}
+                onChange={() => void changePaymentMode('stripe_connect')}
+              />
+              <span>
+                <strong>Stripe Connect</strong>
+                <small>La commissione viene trattenuta automaticamente al momento del pagamento: nessuna riscossione manuale.</small>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+                  <span className={`partner-stripe-badge ${paymentSettings.stripeConnectDetailsSubmitted ? 'ok' : 'wait'}`}>
+                    {paymentSettings.stripeConnectDetailsSubmitted ? 'Dati inviati' : 'Dati da completare'}
+                  </span>
+                  <span className={`partner-stripe-badge ${paymentSettings.stripeConnectChargesEnabled ? 'ok' : 'wait'}`}>
+                    {paymentSettings.stripeConnectChargesEnabled ? 'Incassi attivi' : 'Incassi non ancora attivi'}
+                  </span>
+                  <span className={`partner-stripe-badge ${paymentSettings.stripeConnectPayoutsEnabled ? 'ok' : 'wait'}`}>
+                    {paymentSettings.stripeConnectPayoutsEnabled ? 'Bonifici attivi' : 'Bonifici non ancora attivi'}
+                  </span>
+                  <Button type="button" variant="secondary" size="sm" disabled={connectingStripe} onClick={() => void connectStripe()}>
+                    <ExternalLink size={14} />
+                    {paymentSettings.stripeConnectAccountId ? (connectingStripe ? 'Apertura…' : 'Gestisci su Stripe') : (connectingStripe ? 'Apertura…' : 'Connetti con Stripe')}
+                  </Button>
+                </div>
+              </span>
+            </label>
+
+            <label className="partner-payment-mode-row">
+              <input
+                type="radio"
+                name="payment-mode"
+                checked={paymentSettings.paymentMode === 'external_link'}
+                disabled={savingPaymentMode}
+                onChange={() => void changePaymentMode('external_link')}
+              />
+              <span>
+                <strong>Link esterno</strong>
+                <small>Un link che gestite voi (un vostro account Stripe, SumUp, PayPal, bonifico…). Homisuite mostra solo il link; la commissione resta da conciliare nel Rendiconto.</small>
+              </span>
+            </label>
+
+            {paymentSettings.paymentMode === 'external_link' && (
+              <form onSubmit={(event) => void saveExternalLink(event)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginLeft: 26 }}>
+                <label className="partner-field" style={{ flex: 1, minWidth: 220 }}>
+                  <span>Link di pagamento predefinito</span>
+                  <input
+                    type="url"
+                    value={externalLinkDraft}
+                    onChange={(event) => setExternalLinkDraft(event.target.value)}
+                    placeholder="https://…"
+                  />
+                </label>
+                <Button type="submit" disabled={savingPaymentMode}>{savingPaymentMode ? 'Salvataggio…' : 'Salva link'}</Button>
+              </form>
+            )}
+          </div>
+        </section>
+      )}
       {dining && (
       <section className="partner-settings-section">
         <h2>Capienza</h2>

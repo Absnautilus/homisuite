@@ -21,6 +21,21 @@ export type AttendanceStatus = 'pending' | 'arrived' | 'no_show'
 
 export type PartnerKind = 'restaurant' | 'experience_operator' | 'taxi_company' | 'spa' | 'other'
 
+// How a taxi_company incasses an ospite's online prepayment -- set by the
+// company's own manager (partner_set_payment_mode), never by hotel staff.
+// cash_only is the default: nothing changes for a company that never opts
+// in, same as before this existed at all.
+export type PartnerPaymentMode = 'cash_only' | 'stripe_connect' | 'external_link'
+
+export interface PartnerPaymentSettings {
+  paymentMode: PartnerPaymentMode
+  stripeConnectAccountId: string | null
+  stripeConnectChargesEnabled: boolean
+  stripeConnectPayoutsEnabled: boolean
+  stripeConnectDetailsSubmitted: boolean
+  externalPaymentLinkUrl: string | null
+}
+
 export type TransferStatus =
   | 'awaiting_taxi' | 'confirmed' | 'rejected_by_taxi' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
 
