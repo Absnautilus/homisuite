@@ -484,6 +484,32 @@ export async function getTransferTracking(transferId: string): Promise<TransferT
   return Array.isArray(data) ? ((data[0] as TransferTracking | undefined) ?? null) : null
 }
 
+export class TransferPaymentError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'payment_session_failed')
+  }
+}
+
+// Called from the "Paga ora" button on the public tracking page. Returns
+// the URL to redirect the guest to -- a Stripe Checkout Session
+// (stripe_connect) or the taxi company's own link (external_link); the
+// edge function itself decides which, the guest app never needs to know.
+export async function createTransferPaymentSession(transferId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('create-transfer-payment-session', {
+    body: { transferId },
+  })
+  if (error) {
+    let code: string | null = null
+    const context = (error as { context?: unknown }).context
+    if (context instanceof Response) {
+      const payload = (await context.json().catch(() => null)) as { error?: unknown } | null
+      code = typeof payload?.error === 'string' ? payload.error : null
+    }
+    throw new TransferPaymentError(code)
+  }
+  return (data as { url: string }).url
+}
+
 // ---------------------------------------------------------------------------
 // Pre-arrival (no stay/token): a guest who hasn't checked in yet has no
 // token to pass create_*_reservation_request -- these four mirror

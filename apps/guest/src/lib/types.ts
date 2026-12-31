@@ -233,6 +233,11 @@ export interface TransferTracking {
   driver_vehicle_info: string | null
   trip_started_at: string | null
   trip_completed_at: string | null
+  price: number | null
+  payment_status: 'unpaid' | 'paid'
+  payment_method: 'cash' | 'card_pos' | 'online' | null
+  payment_link_url: string | null
+  taxi_company_payment_mode: 'cash_only' | 'stripe_connect' | 'external_link' | null
 }
 
 // get_transfer_request_tracking's own status: transfer_requests' own

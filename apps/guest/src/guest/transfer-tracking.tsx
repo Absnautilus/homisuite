@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Car, Clock, MapPin, Phone } from 'lucide-react'
+import { Car, Clock, CreditCard, MapPin, Phone } from 'lucide-react'
 import { Card, CardBody } from '@/components/ui/card'
 import { cn } from '@/lib/cn'
-import { getTransferTracking } from '@/lib/guest-api'
+import { createTransferPaymentSession, getTransferTracking } from '@/lib/guest-api'
 import type { TransferTracking, TransferTrackingStatus } from '@/lib/types'
 
 const POLL_INTERVAL_MS = 15_000
@@ -74,15 +74,27 @@ export function TransferTrackingPage({ transferId }: { transferId: string }) {
             Link non valido o trasferimento non trovato.
           </p>
         ) : (
-          <TrackingCard tracking={state.tracking} />
+          <TrackingCard transferId={transferId} tracking={state.tracking} />
         )}
       </div>
     </div>
   )
 }
 
-function TrackingCard({ tracking }: { tracking: TransferTracking }) {
+function TrackingCard({ transferId, tracking }: { transferId: string; tracking: TransferTracking }) {
   const when = new Date(`${tracking.transfer_date}T${tracking.transfer_time}`)
+  const [payState, setPayState] = useState<'idle' | 'opening' | 'error'>('idle')
+
+  async function payNow() {
+    setPayState('opening')
+    try {
+      const url = await createTransferPaymentSession(transferId)
+      window.location.href = url
+    } catch {
+      setPayState('error')
+    }
+  }
+
   return (
     <Card>
       <CardBody className="space-y-4">
@@ -124,6 +136,46 @@ function TrackingCard({ tracking }: { tracking: TransferTracking }) {
                 <Phone size={13} /> {tracking.driver_phone}
               </a>
             ) : null}
+          </div>
+        ) : null}
+
+        {tracking.price != null && tracking.taxi_company_payment_mode && tracking.taxi_company_payment_mode !== 'cash_only' ? (
+          <div className="space-y-2 rounded-md bg-surface-2 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-2 font-medium text-foreground">
+                <CreditCard size={15} className="shrink-0 text-muted" /> Pagamento
+              </p>
+              <span className={cn(
+                'rounded-sm px-2 py-0.5 text-[0.65625rem] font-bold uppercase tracking-wide',
+                tracking.payment_status === 'paid' ? 'bg-ok-bg text-ok-ink' : 'bg-wait-bg text-wait-ink',
+              )}>
+                {tracking.payment_status === 'paid' ? 'Pagato' : 'Da pagare'}
+              </span>
+            </div>
+            <p className="pl-[23px] text-base font-semibold text-foreground">
+              {tracking.price.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}
+            </p>
+            {tracking.payment_status === 'paid' ? (
+              <p className="pl-[23px] text-xs text-muted">
+                Pagato{tracking.payment_method === 'online' ? ' online' : tracking.payment_method === 'cash' ? ' in contanti' : tracking.payment_method === 'card_pos' ? ' con POS a bordo' : ''}.
+              </p>
+            ) : (
+              <div className="pl-[23px] space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => void payNow()}
+                  disabled={payState === 'opening'}
+                  className="rounded-sm bg-accent px-3 py-2 text-xs font-semibold text-accent-ink disabled:opacity-60"
+                >
+                  {payState === 'opening' ? 'Apertura…' : 'Paga ora'}
+                </button>
+                {payState === 'error' ? (
+                  <p className="text-xs text-bad-ink">Non è stato possibile avviare il pagamento. Riprova, oppure paga in contanti o POS a bordo.</p>
+                ) : (
+                  <p className="text-xs text-muted">Puoi anche pagare in contanti o POS a bordo, a fine corsa.</p>
+                )}
+              </div>
+            )}
           </div>
         ) : null}
 
