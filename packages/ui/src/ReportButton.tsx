@@ -1,3 +1,8 @@
+import { Button } from './button'
+import { IconButton } from './icon-button'
+import { Checkbox } from './checkbox'
+import { Modal } from './modal'
+import { MessageSquareWarning } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 type Report = {
@@ -33,22 +38,19 @@ export function ReportButton({ source, area, send }: {
   area: string
   send: (report: Report) => Promise<boolean>
 }) {
-  const panel = useRef<HTMLDialogElement>(null)
+  const [open,setOpen]=useState(false)
+  const [reply,setReply]=useState(false)
   const id = useRef('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
-  const action = {padding:'10px 15px',borderRadius:12,border:'1px solid #cadbd7',background:'white',color:'#164e46',cursor:'pointer',fontSize:14}
-  const input = {display:'block',width:'100%',marginTop:6,padding:10,border:'1px solid #b9cac8',background:'white',color:'#152f30',borderRadius:9,fontSize:16,boxSizing:'border-box' as const}
+  const input = {display:'block',width:'100%',marginTop:6,padding:10,border:'1px solid var(--line-strong)',background:'var(--surface)',color:'var(--ink)',borderRadius:'var(--r-md)',fontSize:16,boxSizing:'border-box' as const}
   return <>
-    <button type="button" aria-label="Invia segnalazione" title="Invia segnalazione"
-      style={{...action,position:'fixed',left:'max(12px, env(safe-area-inset-left))',bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:40,boxShadow:'0 3px 14px #143f3920'}}
-      onClick={()=>{setDone(false);setError('');panel.current?.showModal()}}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 3h16q2 0 2 2v11q0 2-2 2H9l-6 4V5q0-2 1-2Z M12 7v5m0 2v1"/></svg>
-    </button>
-    <dialog ref={panel} aria-label="Invia segnalazione" onCancel={e=>{if(busy)e.preventDefault()}}
-      style={{margin:'auto',width:'min(440px,92vw)',maxHeight:'90dvh',overflow:'auto',border:0,borderRadius:18,padding:23,boxSizing:'border-box',background:'white',color:'#152f30',boxShadow:'0 12px 64px #162c3440'}}>
-      {done ? <div role="status"><h2>Segnalazione ricevuta</h2><p>Grazie per averci aiutato a migliorare homisuite.</p><button style={action} onClick={()=>panel.current?.close()}>Chiudi</button></div> :
+    <IconButton tone="neutral" label="Invia segnalazione" icon={MessageSquareWarning}
+      style={{position:'fixed',left:'max(12px, env(safe-area-inset-left))',bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:40,boxShadow:'var(--shadow-md)',background:'var(--surface)',color:'var(--accent-text)',border:'1px solid var(--line)'}}
+      onClick={()=>{setDone(false);setError('');setReply(false);id.current='';setOpen(true)}}/>
+    <Modal open={open} title={done?'Segnalazione ricevuta':'Invia segnalazione'} onClose={()=>{if(!busy)setOpen(false)}} dismissible={done}>
+      {done ? <div role="status"><p>Grazie per averci aiutato a migliorare homisuite.</p><Button onClick={()=>setOpen(false)}>Chiudi</Button></div> :
       <form style={{display:'grid',gap:15,fontSize:15}} onSubmit={async e=>{
         e.preventDefault()
         if(busy)return
@@ -64,13 +66,12 @@ export function ReportButton({ source, area, send }: {
             catch {setError('Immagine non valida o troppo grande. Ritagliala oppure rimuovila.');return}
           }
           id.current ||= crypto.randomUUID()
-          const ok = await send({p_id:id.current,p_source:source,p_area:area.slice(0,80),p_category:String(data.get('category')),p_message:message,p_reply:data.has('reply'),p_image:image})
+          const ok = await send({p_id:id.current,p_source:source,p_area:area.slice(0,80),p_category:String(data.get('category')),p_message:message,p_reply:reply,p_image:image})
           if(!ok)throw Error()
           id.current='';setDone(true)
         } catch {setError('Invio non riuscito. Controlla la connessione e riprova.')}
         finally {setBusy(false)}
       }}>
-        <h2 style={{margin:0,fontSize:22}}>Invia segnalazione</h2>
         <label>Di cosa si tratta?
           <select name="category" style={input}>
             <option value="bug">Problema tecnico</option>
@@ -83,13 +84,13 @@ export function ReportButton({ source, area, send }: {
         <label>Descrizione<textarea required name="message" rows={5} maxLength={4000} style={input} placeholder="Cosa stavi facendo? Cosa ti aspettavi o cosa ti sarebbe utile?" /></label>
         <label>Schermata facoltativa · massimo 5 MB<input style={input} type="file" accept="image/jpeg,image/png,image/webp" name="image"/></label>
         <small>Nascondi i dati degli ospiti e le credenziali. Il tuo account, il portale e la sezione saranno associati alla segnalazione.</small>
-        <label><input type="checkbox" name="reply"/> Potete ricontattarmi per chiarimenti</label>
+        <label style={{display:"flex",gap:10,alignItems:"center"}}><Checkbox checked={reply} onCheckedChange={setReply} aria-label="Ricontatto"/> Potete ricontattarmi per chiarimenti</label>
         {error && <span role="alert">{error}</span>}
         <div style={{display:'flex',justifyContent:'space-between'}}>
-          <button type="button" style={action} disabled={busy} onClick={()=>panel.current?.close()}>Chiudi</button>
-          <button type="submit" disabled={busy} style={{...action,background:'#08695c',color:'white'}}>{busy?'Invio…':'Invia segnalazione'}</button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={()=>setOpen(false)}>Chiudi</Button>
+          <Button variant="primary" type="submit" loading={busy}>{busy?'Invio…':'Invia segnalazione'}</Button>
         </div>
       </form>}
-    </dialog>
+    </Modal>
   </>
 }
