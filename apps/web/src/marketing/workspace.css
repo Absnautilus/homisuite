@@ -61,3 +61,17 @@
 .marketing article small{font-size:12px}
 .marketing .platform-page-head-actions{max-width:100%}
 }
+
+.price-summary,.price-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}
+.price-summary>div,.price-tier{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;min-width:0}
+.price-summary strong{display:block;font:800 21px var(--f-head);overflow-wrap:anywhere}
+.price-note{color:var(--muted);font-size:14px;margin:12px 18px 18px}
+.price-line,.price-option{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:9px 0;flex-wrap:wrap}
+.price-option{justify-content:flex-start;cursor:pointer;font-size:14px}
+.price-option .badge{margin-left:auto}
+.price-rooms{width:125px;background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:12px;font:inherit}
+.price-table{font-variant-numeric:tabular-nums;min-width:780px}
+.price-table td{min-width:95px}
+.price-table td:nth-child(3){min-width:180px}
+.price-tier small{display:block;margin:10px 0}
+.price-tier .mk-field input{min-width:0}
