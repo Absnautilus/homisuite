@@ -11,6 +11,8 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { useAppUpdate } from '../core/useAppUpdate'
 import { useModuleRuntime } from '../core/ModuleRuntimeContext'
 import { readStoredThemePreference, resolveTheme, subscribeThemeChange } from '../lib/theme'
+import { PartnerPage } from './PartnerPage'
+import { IntegrationsPage } from './IntegrationsPage'
 
 // ThemeToggle below is now a 2-way light/dark switch, not a 3-way
 // light/dark/system one -- this sublabel has to track the same *resolved*
@@ -42,16 +44,18 @@ export function SettingsPage() {
 
   return (
     <div className="page-stack settings-page">
-      <PageHeader eyebrow="Homisuite" title="Impostazioni" description="Il tuo account e i piani della struttura." />
+      <PageHeader eyebrow="Homisuite" title="Impostazioni" description="Il tuo account, i piani della struttura, i partner e le integrazioni." />
 
       <Tabs
         aria-label="Sezioni Impostazioni"
         items={[
           { value: 'account', label: 'Account' },
           { value: 'piani', label: 'Piani e pagamenti' },
+          { value: 'partner', label: 'Partner' },
+          { value: 'integrazioni', label: 'Integrazioni' },
         ]}
         value={tab}
-        onValueChange={(next) => setTab(next as 'account' | 'piani')}
+        onValueChange={(next) => setTab(next as 'account' | 'piani' | 'partner' | 'integrazioni')}
       />
 
       {tab === 'account' ? (
@@ -74,6 +78,10 @@ export function SettingsPage() {
             <UpdatesRow />
           </div>
         </section>
+      ) : tab === 'partner' ? (
+        <PartnerPage />
+      ) : tab === 'integrazioni' ? (
+        <IntegrationsPage />
       ) : (
         <PageState kind="unavailable" title="Non ancora disponibile" description="Piano attivo, fatturazione e metodi di pagamento saranno gestiti da qui." />
       )}

@@ -1,4 +1,4 @@
-import { BellRing, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Handshake, Home, Hotel, Mail, MessageCircle, Plug, Settings, Users, UtensilsCrossed } from 'lucide-react'
+import { BellRing, Boxes, CalendarDays, CarFront, Compass, ConciergeBell, Gift, Home, Hotel, Mail, MessageCircle, Settings, Users, UtensilsCrossed } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type ShellNavItem = {
@@ -29,21 +29,16 @@ export const shellNavigation: ShellNavItem[] = [
   { label: 'Transfer', path: '/transfer', icon: CarFront, kind: 'module' },
   { label: 'Smart Inbox', path: '/smart-inbox', icon: Mail, kind: 'module' },
   { label: 'Moduli', path: '/modules', icon: Boxes, kind: 'platform' },
-  // Platform-level "Integrazioni": the Core-native PMS settings page
-  // (docs/architecture/hotel-core-pms-ownership.md) gated on
-  // core.property.manage, not a module.
-  // Struttura e Team's own "Integrazione PMS" tab now just links here
-  // (see CorePmsPage.tsx) instead of hosting the form itself.
-  { label: 'Integrazioni', path: '/integrazioni', icon: Plug, kind: 'platform' },
   // Team/Informazioni/Camere/Soggiorni are reached through this one sidebar entry and
   // its own tab bar (see HotelCorePages' useStructureNav) -- not
   // separate sidebar entries.
   { label: 'Struttura e Team', path: '/team', icon: Users, kind: 'platform' },
-  // Same reasoning: one sidebar entry for partner management across every
-  // module that has its own partner/commission concept (Transfer today;
-  // Dining/Esperienze follow the same shape in a later pass), instead of
-  // duplicating "Account partner" inside each module's own settings.
-  { label: 'Partner', path: '/partner', icon: Handshake, kind: 'platform' },
+  // Partner (/partner) and Integrazioni (/integrazioni) are no longer
+  // separate sidebar entries -- both routes still exist and still render
+  // PartnerPage/IntegrationsPage directly, but they're now reached as tabs
+  // inside Impostazioni (see SettingsPage.tsx) instead of their own
+  // top-level entries, the same "one sidebar entry, several internal tabs"
+  // shape Struttura e Team already uses.
   { label: 'Impostazioni', path: '/settings', icon: Settings, kind: 'platform' },
 ]
 
