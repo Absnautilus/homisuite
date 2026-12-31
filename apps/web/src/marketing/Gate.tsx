@@ -39,7 +39,7 @@ export default function Gate(){
 
  <label>Email<input type="email" name="email" autoComplete="username" required aria-label="Email" placeholder="nome@hotel.it"/></label>
  <label>Password<input type="password" name="password" autoComplete="current-password" required aria-label="Password" placeholder="Password"/></label>
- <Button className="login-submit" type="submit">Accedi</Button>
+ <Button variant="primary" className="login-submit" type="submit">Accedi</Button>
  {error&&<p className="login-error" role="alert">Accesso non riuscito.</p>}
  </form>}</div></main>
 }
