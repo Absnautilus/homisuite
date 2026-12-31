@@ -26,19 +26,20 @@ export default function Gate(){
  },[])
  const exit=async()=>{await supabase.auth.signOut({scope:'local'});window.location.reload()}
  if(state==='allowed')return <Suspense fallback={null}><Workspace exit={exit}/></Suspense>
- return <div style={{maxWidth:400,margin:'14vh auto',padding:24}}>
- <h1>homisuite</h1>
+ return <main className="login-screen"><div className="login-card">
+ <div className="login-brand"><img src="/icon-192.png" width={36} height={36} alt=""/>Homisuite</div>
+ <div className="login-copy"><h1>Accesso riservato</h1><p>Accedi con il tuo account di amministratore della piattaforma.</p></div>
  {state==='checking'? 'Verifica accesso…':state==='denied'?<><p>Accesso non autorizzato.</p><Button onClick={exit}>Esci</Button></>:
- <form style={{position:'static',height:'auto',display:'grid',gap:15}} onSubmit={async e=>{
+ <form className="login-form" onSubmit={async e=>{
    e.preventDefault()
    const f=new FormData(e.currentTarget)
    const {error}=await supabase.auth.signInWithPassword({email:String(f.get('email')).trim(),password:String(f.get('password'))})
    show(!!error)
  }}>
- <h2>Accesso riservato</h2>
- <input type="email" name="email" autoComplete="username" required aria-label="Email" placeholder="Email"/>
- <input type="password" name="password" autoComplete="current-password" required aria-label="Password" placeholder="Password"/>
- <Button type="submit">Accedi</Button>
- {error&&<p role="alert">Accesso non riuscito.</p>}
- </form>}</div>
+
+ <label>Email<input type="email" name="email" autoComplete="username" required aria-label="Email" placeholder="nome@hotel.it"/></label>
+ <label>Password<input type="password" name="password" autoComplete="current-password" required aria-label="Password" placeholder="Password"/></label>
+ <Button className="login-submit" type="submit">Accedi</Button>
+ {error&&<p className="login-error" role="alert">Accesso non riuscito.</p>}
+ </form>}</div></main>
 }
