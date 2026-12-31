@@ -19,6 +19,18 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export interface Database {
   public: {
     Tables: {
+      marketing_records: {
+        Row: { id: string; body: Json; rev: number; created_at: string }
+        Insert: { id: string; body: Json; rev: number }
+        Update: { body: Json; rev: number }
+        Relationships: []
+      }
+      portal_reports: {
+        Row: { id: string; author: string; source: string; area: string; category: string; message: string; reply: boolean; image: string | null; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       organizations: {
         Row: {
           id: string
@@ -515,6 +527,10 @@ export interface Database {
     }
     Views: Record<string, never>
     Functions: {
+      submit_portal_report: {
+        Args: { p_id: string; p_source: string; p_area: string; p_category: string; p_message: string; p_reply: boolean; p_image: string | null }
+        Returns: undefined
+      }
       has_property_access: {
         Args: { p_property_id: string }
         Returns: boolean

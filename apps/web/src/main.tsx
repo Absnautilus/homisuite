@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import './instrument'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -22,7 +23,17 @@ initTheme()
 const root = document.getElementById('root')
 if (!root) throw new Error('Root element not found')
 
-createRoot(root).render(
+const marketing = window.location.hostname === 'marketing.homisuite.com'
+const Marketing = lazy(() => import('./marketing/Gate'))
+if (marketing) {
+  document.title = 'homisuite · Accesso riservato'
+  document.documentElement.lang = 'it'
+  const meta = document.createElement('meta')
+  meta.name = 'robots'
+  meta.content = 'noindex,nofollow,noarchive'
+  document.head.append(meta)
+}
+createRoot(root).render(marketing ? <Suspense fallback={null}><Marketing /></Suspense> :
   <StrictMode>
     <UpdateBanner />
     <ErrorBoundary>

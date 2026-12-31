@@ -1,3 +1,4 @@
+import { ReportButton } from '@homisuite/ui'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Boxes, Menu, X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -292,6 +293,10 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
     return (
       <div className="app-shell app-shell-minimal">
         <main className="page-content"><Outlet /></main>
+        {!hidePlatformNav && <ReportButton source="app" area={effectivePathname.startsWith('/housekeeping-ops') ? 'housekeeping-ops' : helpKeyForPath(effectivePathname)} send={async payload => {
+          const { error } = await supabase.rpc('submit_portal_report', payload)
+          return !error
+        }} />}
         <HelpButton moduleKey="housekeeping" dock />
         <SimplifiedSettingsButton dock canToggleSimpleMode={false} />
       </div>
@@ -390,6 +395,10 @@ export function ShellLayout({ hidePlatformNav = false }: { hidePlatformNav?: boo
           </header>
         )}
         <main className="page-content"><Outlet /></main>
+        {!hidePlatformNav && <ReportButton source="app" area={effectivePathname.startsWith('/housekeeping-ops') ? 'housekeeping-ops' : helpKeyForPath(effectivePathname)} send={async payload => {
+          const { error } = await supabase.rpc('submit_portal_report', payload)
+          return !error
+        }} />}
       </div>
 
       {/* Always shown, module pages included -- it used to hide here, which
