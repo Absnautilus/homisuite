@@ -1,6 +1,7 @@
 import { Publication } from './Directory'
-import { useEffect, useState } from 'react'
-import { Button, Checkbox, PageHeader } from '@homisuite/ui'
+import { useEffect, useState, type ReactElement } from 'react'
+import { Button, Checkbox, ModuleNav } from '@homisuite/ui'
+import { Car, Compass, Gift, Settings, Utensils } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 const sections = {
@@ -10,6 +11,13 @@ const sections = {
   transfer: ['Transfer', 'Numero di mezzi', 'Numero di autisti', 'Tipi di mezzo', 'Zone servite'],
 }
 type Module = keyof typeof sections
+const moduleIcons: Record<Module, ReactElement> = {
+  dining: <Utensils />,
+  experiences: <Compass />,
+  specials: <Gift />,
+  transfer: <Car />,
+}
+type ProfileTab = 'general' | Module
 type Draft = Record<string, string>
 export function ProfilePanel({
   manager,
@@ -26,6 +34,7 @@ export function ProfilePanel({
   const [error, E] = useState(false)
   const [busy, B] = useState(false)
   const [saved, S] = useState(false)
+  const [tab, setTab] = useState<ProfileTab>('general')
   useEffect(() => {
     let alive = true
     void supabase
@@ -66,12 +75,17 @@ export function ProfilePanel({
     )
   }
   const draft: Draft = { ...Object.fromEntries(modules.map((k) => [k, 'yes'])), ...fields }
+  const selectedFor = (k: Module) => (fields[k] === undefined ? modules.includes(k) : fields[k] === 'yes')
+  // Every line of business is always offered as a tab (not just the ones
+  // already in the catalog) -- this is where a partner self-reports a
+  // service they haven't formally set up yet, so gating the tab on
+  // `modules` would hide the very checkbox that turns it on.
+  const tabs: { value: ProfileTab; label: string; icon: ReactElement }[] = [
+    { value: 'general', label: 'Generale', icon: <Settings /> },
+    ...(Object.keys(sections) as Module[]).map((k) => ({ value: k, label: sections[k][0]!, icon: moduleIcons[k] })),
+  ]
   return (
     <>
-      <PageHeader
-        title="Profilo attività"
-        description="Bozza privata condivisa con il team. I servizi descritti qui non modificano le autorizzazioni degli hotel."
-      />
       <form
         onSubmit={async (e) => {
           e.preventDefault()
@@ -84,43 +98,49 @@ export function ProfilePanel({
         }}
       >
         <fieldset className="hub-profile" disabled={busy}>
-          <section className="partner-card">
-            <h2>{name}</h2>
-            {input('address', 'Indirizzo')}
-            {input('phone', 'Telefono', 'tel')}
-            {input('email', 'Email pubblica', 'email')}
-            {input('url', 'Sito web', 'url')}
-            {input('languages', 'Lingue')}
-            <label className="partner-field">
-              Descrizione
-              <textarea
-                rows={4}
-                maxLength={1500}
-                value={fields.description ?? ''}
-                onChange={(e) => edit('description', e.target.value)}
-              />
-            </label>
-          </section>
-          <section className="partner-card">
-            <h2>Servizi offerti</h2>
-            {(Object.keys(sections) as Module[]).map((k) => {
-              const [title, ...labels] = sections[k]
-              const selected = fields[k] === undefined ? modules.includes(k) : fields[k] === 'yes'
-              return (
-                <div key={k} className="hub-group">
-                  <label>
-                    <Checkbox
-                      aria-label={title}
-                      checked={selected}
-                      onCheckedChange={(v) => edit(k, v ? 'yes' : 'no')}
-                    />{' '}
-                    {title}
-                  </label>
-                  {selected && labels.map((label, i) => input(k + i, label, i < 2 ? 'number' : 'text'))}
-                </div>
-              )
-            })}
-          </section>
+          <ModuleNav
+            propertyName={name}
+            moduleName="Profilo"
+            ariaLabel="Sezioni Profilo"
+            items={tabs}
+            value={tab}
+            onValueChange={(next) => setTab(next as ProfileTab)}
+          />
+          <p className="muted" style={{ marginTop: -10 }}>
+            Bozza privata condivisa con il team. I servizi descritti qui non modificano le autorizzazioni degli hotel.
+          </p>
+          {tab === 'general' ? (
+            <section className="partner-card">
+              <h2>{name}</h2>
+              {input('address', 'Indirizzo')}
+              {input('phone', 'Telefono', 'tel')}
+              {input('email', 'Email pubblica', 'email')}
+              {input('url', 'Sito web', 'url')}
+              {input('languages', 'Lingue')}
+              <label className="partner-field">
+                Descrizione
+                <textarea
+                  rows={4}
+                  maxLength={1500}
+                  value={fields.description ?? ''}
+                  onChange={(e) => edit('description', e.target.value)}
+                />
+              </label>
+            </section>
+          ) : (
+            <section className="partner-card">
+              <h2>{sections[tab][0]}</h2>
+              <label>
+                <Checkbox
+                  aria-label={`Offriamo ${sections[tab][0]}`}
+                  checked={selectedFor(tab)}
+                  onCheckedChange={(v) => edit(tab, v ? 'yes' : 'no')}
+                />{' '}
+                Offriamo questo servizio
+              </label>
+              {selectedFor(tab) && sections[tab].slice(1).map((label, i) => input(tab + i, label, i < 2 ? 'number' : 'text'))}
+            </section>
+          )}
           <Button type="submit">{busy ? 'Salvataggio…' : 'Salva bozza'}</Button>
           {error && <p role="alert">Salvataggio non riuscito. Riprova.</p>}
           {saved && <p role="status">Bozza salvata</p>}

@@ -404,6 +404,7 @@ export function Dashboard() {
 
         {/* Mobile only -- same tabItems the sidebar already shows. */}
         <ModuleNav
+          className="partner-mobile-modulenav"
           propertyName={businessName ?? 'Homisuite'}
           moduleName="Partner Hub"
           ariaLabel="Sezioni area partner"

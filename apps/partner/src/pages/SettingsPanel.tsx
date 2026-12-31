@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Button, Checkbox, DatePicker, readStoredThemePreference, resolveTheme, setThemePreference, subscribeThemeChange, Tabs, TimePicker, useUndo } from '@homisuite/ui'
-import { ExternalLink, Moon, Plus, Sun, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from 'react'
+import { Button, Checkbox, DatePicker, ModuleNav, readStoredThemePreference, resolveTheme, setThemePreference, subscribeThemeChange, TimePicker, useUndo } from '@homisuite/ui'
+import { Car, Compass, ExternalLink, Gift, Moon, Plus, Settings, Sun, Trash2, Utensils } from 'lucide-react'
 import {
   addBlackoutDate, createDriver, createStripeConnectOnboardingLink, deleteBlackoutDate, listMyBlackoutDates,
   listMyHours, setDriverActive, setMyHours, setPaymentMode, StripeConnectOnboardingError, updateCapacity,
@@ -32,16 +32,19 @@ export function SettingsPanel({
   onDriversChanged, role, paymentSettings, onPaymentSettingsChanged,
 }: SettingsPanelProps) {
   // Which sections apply depends on which lines of business this account
-  // actually runs -- shown as a horizontal sub-tab bar (the same shared
-  // @homisuite/ui Tabs pill used for Partner/Scopri/Richieste in
-  // app.homisuite's own Transfer tab) so a multi-service partner doesn't
-  // see every section dumped into one undifferentiated grid.
-  const tabs: { value: SettingsTab; label: string }[] = [
-    { value: 'general', label: 'Generale' },
-    ...(kind === 'taxi_company' ? [{ value: 'transfer' as const, label: 'Transfer' }] : []),
-    ...(dining ? [{ value: 'dining' as const, label: 'Ristorazione' }] : []),
-    ...(experiences ? [{ value: 'experiences' as const, label: 'Esperienze' }] : []),
-    ...(specials ? [{ value: 'specials' as const, label: 'Specials' }] : []),
+  // actually runs -- shown via the same ModuleNav chrome every app.homisuite
+  // module uses for its own primary section switcher (the gradient card +
+  // icon-labelled pill row, e.g. Dining's Prenotazioni/Ristoranti/Categorie/
+  // Impostazioni), not the bare accent-filled Tabs used for a one-off picker
+  // like PartnerTab's Partner/Scopri/Richieste -- so a multi-service partner
+  // doesn't see every section dumped into one undifferentiated grid, and
+  // Impostazioni gets the same module header every other section already has.
+  const tabs: { value: SettingsTab; label: string; icon: ReactElement }[] = [
+    { value: 'general', label: 'Generale', icon: <Settings /> },
+    ...(kind === 'taxi_company' ? [{ value: 'transfer' as const, label: 'Transfer', icon: <Car /> }] : []),
+    ...(dining ? [{ value: 'dining' as const, label: 'Ristorazione', icon: <Utensils /> }] : []),
+    ...(experiences ? [{ value: 'experiences' as const, label: 'Esperienze', icon: <Compass /> }] : []),
+    ...(specials ? [{ value: 'specials' as const, label: 'Specials', icon: <Gift /> }] : []),
   ]
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const currentTab = tabs.some((t) => t.value === settingsTab) ? settingsTab : 'general'
@@ -269,8 +272,10 @@ export function SettingsPanel({
       {error ? <p className="login-error" role="alert">{error}</p> : null}
 
       {tabs.length > 1 ? (
-        <Tabs
-          aria-label="Sezioni Impostazioni"
+        <ModuleNav
+          propertyName={businessName ?? 'Homisuite'}
+          moduleName="Impostazioni"
+          ariaLabel="Sezioni Impostazioni"
           items={tabs}
           value={currentTab}
           onValueChange={(next) => setSettingsTab(next as SettingsTab)}

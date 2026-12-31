@@ -297,7 +297,7 @@ body { background: var(--bg); min-height: 100vh; }
      topbar visible at every width, since it's that view's only Esci. */
   .partner-app-shell .partner-topbar { display: none; }
   .partner-main { max-width: 1180px; padding: 40px; }
-  .partner-main .ui-module-nav { display: none; }
+  .partner-main .partner-mobile-modulenav { display: none; }
   .partner-card-grid { grid-template-columns: repeat(3, 1fr); }
 
   .partner-sidebar { position: fixed; inset: 0 auto 0 0; width: 236px; background: var(--navbar-bg); color: var(--navbar-text); display: flex; flex-direction: column; padding: 16px 12px; z-index: 20; }
@@ -368,6 +368,7 @@ body { background: var(--bg); min-height: 100vh; }
 .partner-main .ui-module-nav-primary { max-width: 100%; overflow-x: auto; }
 .hub-profile { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); gap: 16px; min-width: 0; }
 .hub-profile > button { grid-column: 1 / -1; justify-self: start; }
+.hub-profile > .ui-module-nav, .hub-profile > p { grid-column: 1 / -1; }
 .hub-group { display: grid; gap: 12px; border-top: 1px solid var(--line); padding: 12px 0; }
 .hub-group > label:first-child { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .hub-profile :is(input,textarea,.partner-card) { min-width: 0; }
