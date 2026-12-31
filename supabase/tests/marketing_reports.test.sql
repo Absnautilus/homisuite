@@ -1,0 +1,15 @@
+begin;
+select plan(6);
+select ok(not has_table_privilege('anon','public.portal_reports','SELECT'),'Anonymous cannot read reports');
+select ok(not has_function_privilege('anon','public.submit_portal_report(uuid,text,text,text,text,boolean,text)','EXECUTE'),'Anonymous cannot submit');
+select ok(not has_table_privilege('authenticated','public.portal_reports','INSERT'),'Direct insert disabled');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000077","role":"authenticated"}',true);
+select public.submit_portal_report('00000000-0000-4000-8000-000000000088','partner','test','feature','Test',false,null);
+select public.submit_portal_report('00000000-0000-4000-8000-000000000088','partner','test','feature','Test',false,null);
+select is((select count(*) from public.portal_reports),0::bigint,'No access to inbox even for sender');
+select is((select count(*) from public.marketing_records),0::bigint,'No CRM access without management permission');
+reset role;
+select is((select count(*) from public.marketing_records where id='00000000-0000-4000-8000-000000000088' and body->>'a'='Nuova'),1::bigint,'Retry creates one inbox card');
+select * from finish();
+rollback;
