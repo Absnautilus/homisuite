@@ -75,28 +75,57 @@ Deno.serve(async (request: Request) => {
   }
 })
 
+// A Checkout Session id is unique across the whole Stripe account
+// regardless of which module created it, so there is no ambiguity in
+// trying each table in turn -- cheaper than threading session metadata
+// through three different creation paths for a lookup this rare (once per
+// payment, not per webhook retry on the same one).
 async function recordPayment(
   admin: ReturnType<typeof createClient>,
   sessionId: string,
   status: 'succeeded' | 'failed',
 ): Promise<void> {
-  const { data: transfer, error: lookupError } = await admin
+  const { data: transfer } = await admin
     .from('transfers')
     .select('id')
     .eq('online_payment_provider', 'stripe')
     .eq('online_payment_reference', sessionId)
     .maybeSingle()
-  if (lookupError || !transfer) {
-    console.error('stripe-webhook: no transfer found for session', sessionId, lookupError)
+  if (transfer) {
+    const { error } = await admin.rpc('record_transfer_online_payment', {
+      p_transfer_id: (transfer as { id: string }).id,
+      p_provider: 'stripe',
+      p_reference: sessionId,
+      p_status: status,
+    })
+    if (error) console.error('stripe-webhook: record_transfer_online_payment failed', sessionId, error)
     return
   }
-  const { error } = await admin.rpc('record_transfer_online_payment', {
-    p_transfer_id: (transfer as { id: string }).id,
-    p_provider: 'stripe',
-    p_reference: sessionId,
-    p_status: status,
-  })
-  if (error) console.error('stripe-webhook: record_transfer_online_payment failed', sessionId, error)
+
+  for (const [table, module_] of [
+    ['experience_reservation_requests', 'experiences'],
+    ['special_orders', 'specials'],
+  ] as const) {
+    const { data: item } = await admin
+      .from(table)
+      .select('id')
+      .eq('online_payment_provider', 'stripe')
+      .eq('online_payment_reference', sessionId)
+      .maybeSingle()
+    if (item) {
+      const { error } = await admin.rpc('record_item_online_payment', {
+        p_module: module_,
+        p_id: (item as { id: string }).id,
+        p_provider: 'stripe',
+        p_reference: sessionId,
+        p_status: status,
+      })
+      if (error) console.error('stripe-webhook: record_item_online_payment failed', sessionId, error)
+      return
+    }
+  }
+
+  console.error('stripe-webhook: no booking found for session', sessionId)
 }
 
 function json(body: unknown, status: number): Response {

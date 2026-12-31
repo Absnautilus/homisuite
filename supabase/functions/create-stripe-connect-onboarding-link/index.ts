@@ -10,9 +10,11 @@ type Body = {
   servicePartnerId?: unknown
 }
 
-// Lets a taxi company's own manager connect (or resume connecting) their
+// Lets a partner's own manager connect (or resume connecting) their
 // Stripe Connect Express account, from partner.homisuite's Impostazioni
-// screen. Mirrors create-service-partner-user-credentials' own dual-client
+// screen -- any partner kind (taxi company, experience operator,
+// restaurant...), payment_mode/Stripe Connect being generic on
+// service_partners. Mirrors create-service-partner-user-credentials' own dual-client
 // shape: `caller` (anon key + forwarded Authorization) only to confirm who
 // is asking and that they manage this exact service_partner_id, `admin`
 // (service role) for the privileged read/write service_partners itself has
@@ -57,10 +59,10 @@ Deno.serve(async (request: Request) => {
 
     const { data: partner, error: partnerError } = await admin
       .from('service_partners')
-      .select('id, kind, name, stripe_connect_account_id')
+      .select('id, name, stripe_connect_account_id')
       .eq('id', servicePartnerId)
       .maybeSingle()
-    if (partnerError || !partner || (partner as { kind: string }).kind !== 'taxi_company') {
+    if (partnerError || !partner) {
       return json({ error: 'partner_not_found' }, 404)
     }
 
