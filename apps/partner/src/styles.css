@@ -161,6 +161,13 @@ body { background: var(--bg); min-height: 100vh; }
 
 .partner-main { max-width: 860px; margin: 0 auto; width: 100%; padding: 24px; display: grid; gap: 20px; }
 .partner-panel { display: grid; gap: 16px; }
+.partner-driver-roster { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 12px 14px; display: grid; gap: 10px; }
+.partner-driver-roster-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.partner-driver-roster-add-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: var(--accent-soft); color: var(--accent-text); font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.partner-driver-roster-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--surface-2); border-radius: var(--r-md); padding: 10px; }
+.partner-driver-roster-form input { flex: 1; min-width: 120px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 7px 9px; font-size: 12.5px; font-family: inherit; background: var(--surface); color: var(--ink); }
+.partner-driver-roster-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.partner-driver-chip { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px 6px 12px; font-size: 12.5px; font-weight: 600; }
 .partner-transfers-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .partner-view-toggle { display: flex; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 2px; }
 .partner-view-btn { border: 0; background: transparent; color: var(--muted); border-radius: calc(var(--r-sm) - 2px); padding: 6px 9px; display: flex; cursor: pointer; }

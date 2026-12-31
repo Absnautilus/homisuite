@@ -1,11 +1,19 @@
+import type { FormEvent } from 'react'
 import type { Vehicle } from './FleetPanel'
 import { supabase } from '../lib/supabase'
 import { Fragment, useState } from 'react'
-import { ChevronDown, LayoutGrid, List } from 'lucide-react'
+import { ChevronDown, LayoutGrid, Link2, List, Plus } from 'lucide-react'
 import { useUndo } from '@homisuite/ui'
-import { assignDriver, respondToTransfer, setTransferPayment, updateTripStatus } from '../api'
+import {
+  assignDriver,
+  createDriver,
+  createTransferPaymentLink,
+  respondToTransfer,
+  setTransferPayment,
+  updateTripStatus,
+} from '../api'
 import { PAYMENT_METHOD_LABELS, TRANSFER_STATUS_LABELS } from '../types'
-import type { PartnerDriver, PartnerTransfer } from '../types'
+import type { PartnerDriver, PartnerPaymentSettings, PartnerTransfer } from '../types'
 
 type SubTab = 'active' | 'history'
 type ViewMode = 'cards' | 'table'
@@ -31,6 +39,12 @@ interface TransfersPanelProps {
   myDriverId?: string | null
   canViewAllTransfers?: boolean
   onReload: () => Promise<void>
+  // Only set (and only rendered) for a non-driver login viewing the full
+  // list -- the Hub's one-transfer modal and a driver's own view have no
+  // use for a roster of every company driver.
+  servicePartnerId?: string | null
+  onDriversChanged?: () => Promise<void>
+  paymentSettings?: PartnerPaymentSettings | null
 }
 
 const ARRIVAL_MODE_LABELS: Record<string, string> = {
@@ -48,8 +62,53 @@ const HISTORY_STATUSES = new Set(['completed', 'rejected_by_taxi', 'cancelled'])
 // guest may settle up at the hotel desk before even being picked up).
 const PAYABLE_STATUSES = new Set(['awaiting_taxi', 'confirmed', 'assigned', 'in_progress', 'completed'])
 
+// A driver's own trip only ever moves through these three -- the earlier
+// awaiting_taxi/confirmed stages are the dispatcher's job, not theirs.
+const DRIVER_STAGE_STATUSES = new Set(['assigned', 'in_progress', 'completed'])
+const DRIVER_STAGE_ORDER = ['assigned', 'in_progress', 'completed'] as const
+const DRIVER_STAGE_LABELS: Record<(typeof DRIVER_STAGE_ORDER)[number], string> = {
+  assigned: 'Assegnata',
+  in_progress: 'In corso',
+  completed: 'Conclusa',
+}
+
+// A compact three-dot progress stepper for the driver's own card -- same
+// stage vocabulary as Main.dc.html's mockup, without the animated map
+// (there's no real GPS feed behind it; showing one would just be fiction).
+function DriverStageStepper({ status }: { status: string }) {
+  const idx = DRIVER_STAGE_ORDER.indexOf(status as (typeof DRIVER_STAGE_ORDER)[number])
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '2px 0 4px' }}>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        {DRIVER_STAGE_ORDER.map((stage, i) => (
+          <div key={stage} style={{ display: 'flex', alignItems: 'center', flex: i === DRIVER_STAGE_ORDER.length - 1 ? 'none' : 1 }}>
+            <div
+              style={{
+                width: 18, height: 18, borderRadius: 999, flex: 'none', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', fontSize: 10, fontWeight: 700, color: '#fff',
+                background: i <= idx ? 'var(--accent)' : 'var(--line-strong)',
+              }}
+            >
+              {i < idx ? '\u2713' : i + 1}
+            </div>
+            {i < DRIVER_STAGE_ORDER.length - 1 ? (
+              <div style={{ height: 2, flex: 1, margin: '0 4px', borderRadius: 2, background: i < idx ? 'var(--accent)' : 'var(--line-strong)' }} />
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--muted)' }}>
+        {DRIVER_STAGE_ORDER.map((stage) => (
+          <span key={stage}>{DRIVER_STAGE_LABELS[stage]}</span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function TransfersPanel({
   transfers, vehicles, drivers, onReload, single, isDriver, myDriverId, canViewAllTransfers,
+  servicePartnerId, onDriversChanged, paymentSettings,
 }: TransfersPanelProps) {
   const [subTab, setSubTab] = useState<SubTab>('active')
   const [notes, setNotes] = useState<Record<string, string>>({})
@@ -61,6 +120,73 @@ export function TransfersPanel({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const pushUndo = useUndo()
+
+  const [showExternalDriverForm, setShowExternalDriverForm] = useState(false)
+  const [newDriverName, setNewDriverName] = useState('')
+  const [newDriverPhone, setNewDriverPhone] = useState('')
+  const [newDriverVehicle, setNewDriverVehicle] = useState('')
+  const [savingDriver, setSavingDriver] = useState(false)
+  const [linkBusyId, setLinkBusyId] = useState<string | null>(null)
+  const [linkStatus, setLinkStatus] = useState<Record<string, 'shared' | 'copied' | 'error'>>({})
+
+  async function submitExternalDriver(event: FormEvent) {
+    event.preventDefault()
+    if (!servicePartnerId || !newDriverName.trim() || !newDriverPhone.trim()) return
+    setSavingDriver(true)
+    try {
+      await createDriver(servicePartnerId, newDriverName.trim(), newDriverPhone.trim(), newDriverVehicle.trim() || null)
+      await onDriversChanged?.()
+      setNewDriverName('')
+      setNewDriverPhone('')
+      setNewDriverVehicle('')
+      setShowExternalDriverForm(false)
+    } catch {
+      setError('Non è stato possibile aggiungere l’autista. Riprova.')
+    } finally {
+      setSavingDriver(false)
+    }
+  }
+
+  // A busy driver has a transfer actually assigned or under way right now;
+  // an inactive one is "off" regardless. Real roster state, not a fake
+  // location feed -- there's no device reporting where a driver actually
+  // is, so this shows only what the data really knows.
+  function driverStatus(driver: PartnerDriver): 'busy' | 'free' | 'off' {
+    if (!driver.active) return 'off'
+    const onTheRoad = transfers.some(
+      (t) => t.driver_id === driver.id && (t.status === 'assigned' || t.status === 'in_progress'),
+    )
+    return onTheRoad ? 'busy' : 'free'
+  }
+
+  const driverStatusStyle: Record<'busy' | 'free' | 'off', { label: string; fg: string; bg: string }> = {
+    free: { label: 'Libero', fg: 'var(--ok-ink)', bg: 'var(--ok-bg)' },
+    busy: { label: 'In corsa', fg: 'var(--wait-ink)', bg: 'var(--wait-bg)' },
+    off: { label: 'Disattivato', fg: 'var(--muted)', bg: 'var(--surface-2)' },
+  }
+
+  async function generatePaymentLink(transfer: PartnerTransfer) {
+    setLinkBusyId(transfer.id)
+    setError(null)
+    try {
+      const url = await createTransferPaymentLink(transfer.id)
+      let shared = false
+      if (navigator.share) {
+        try {
+          await navigator.share({ url, title: 'Pagamento trasferimento' })
+          shared = true
+        } catch {
+          // Cancelled or unsupported mid-call -- fall through to copy.
+        }
+      }
+      if (!shared) await navigator.clipboard.writeText(url)
+      setLinkStatus((current) => ({ ...current, [transfer.id]: shared ? 'shared' : 'copied' }))
+    } catch {
+      setLinkStatus((current) => ({ ...current, [transfer.id]: 'error' }))
+    } finally {
+      setLinkBusyId(null)
+    }
+  }
 
   // Admin/dispatcher always gets the dense table (same idea as the hotel's
   // own transfers table); only a driver login gets a choice, remembered
@@ -255,6 +381,8 @@ export function TransfersPanel({
         )}
         {transfer.driver_name ? <p className="partner-card-notes">Autista: {transfer.driver_name}</p> : null}
 
+        {isDriver && DRIVER_STAGE_STATUSES.has(transfer.status) ? <DriverStageStepper status={transfer.status} /> : null}
+
         {transfer.status === 'awaiting_taxi' ? (
           isDriver ? null : (
           <>
@@ -401,6 +529,25 @@ export function TransfersPanel({
               >
                 Incassato · POS
               </button>
+              {paymentSettings && paymentSettings.paymentMode !== 'cash_only' ? (
+                <button
+                  type="button"
+                  className="partner-btn decline"
+                  disabled={linkBusyId === transfer.id}
+                  onClick={() => void generatePaymentLink(transfer)}
+                >
+                  <Link2 size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  {linkBusyId === transfer.id
+                    ? 'Generazione…'
+                    : linkStatus[transfer.id] === 'shared'
+                      ? 'Link condiviso'
+                      : linkStatus[transfer.id] === 'copied'
+                        ? 'Link copiato'
+                        : linkStatus[transfer.id] === 'error'
+                          ? 'Riprova'
+                          : 'Genera link di pagamento'}
+                </button>
+              ) : null}
             </div>
           )
         ) : null}
@@ -429,6 +576,75 @@ export function TransfersPanel({
         <p className="login-error" role="alert">
           {error}
         </p>
+      ) : null}
+
+      {!single && !isDriver && servicePartnerId ? (
+        <div className="partner-driver-roster">
+          <div className="partner-driver-roster-head">
+            <span>Autisti disponibili</span>
+            <button
+              type="button"
+              className="partner-driver-roster-add-btn"
+              onClick={() => setShowExternalDriverForm((current) => !current)}
+            >
+              <Plus size={12} /> Esterno
+            </button>
+          </div>
+
+          {showExternalDriverForm ? (
+            <form onSubmit={(event) => void submitExternalDriver(event)} className="partner-driver-roster-form">
+              <input
+                placeholder="Nome autista"
+                value={newDriverName}
+                onChange={(event) => setNewDriverName(event.target.value)}
+                required
+              />
+              <input
+                placeholder="Telefono"
+                value={newDriverPhone}
+                onChange={(event) => setNewDriverPhone(event.target.value)}
+                required
+              />
+              <input
+                placeholder="Veicolo (facoltativo)"
+                value={newDriverVehicle}
+                onChange={(event) => setNewDriverVehicle(event.target.value)}
+              />
+              <div style={{ display: 'flex', gap: 7 }}>
+                <button type="submit" className="partner-btn confirm" disabled={savingDriver} style={{ flex: 1 }}>
+                  {savingDriver ? 'Aggiunta…' : 'Aggiungi'}
+                </button>
+                <button
+                  type="button"
+                  className="partner-btn decline"
+                  onClick={() => setShowExternalDriverForm(false)}
+                >
+                  Annulla
+                </button>
+              </div>
+            </form>
+          ) : null}
+
+          {drivers.length === 0 ? (
+            <p className="partner-card-notes">Nessun autista. Aggiungine uno sopra o in Impostazioni.</p>
+          ) : (
+            <div className="partner-driver-roster-list">
+              {drivers.map((driver) => {
+                const status = driverStatus(driver)
+                const style = driverStatusStyle[status]
+                return (
+                  <div key={driver.id} className="partner-driver-chip">
+                    <span>{driver.name}</span>
+                    {driver.vehicleInfo ? <span className="muted">· {driver.vehicleInfo}</span> : null}
+                    <span className="partner-badge" style={{ background: style.bg, color: style.fg }}>
+                      {style.label}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       ) : null}
 
       {!single && (

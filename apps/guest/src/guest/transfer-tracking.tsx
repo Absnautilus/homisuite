@@ -132,9 +132,22 @@ function TrackingCard({ transferId, tracking }: { transferId: string; tracking: 
             </p>
             {tracking.driver_vehicle_info ? <p className="pl-[23px] text-xs text-muted">{tracking.driver_vehicle_info}</p> : null}
             {tracking.driver_phone ? (
-              <a href={`tel:${tracking.driver_phone}`} className="flex items-center gap-2 pl-[23px] text-xs font-medium text-accent hover:underline">
-                <Phone size={13} /> {tracking.driver_phone}
-              </a>
+              <div className="flex items-center gap-2 pl-[23px]">
+                <a href={`tel:${tracking.driver_phone}`} className="flex items-center gap-1.5 text-xs font-medium text-accent hover:underline">
+                  <Phone size={13} /> {tracking.driver_phone}
+                </a>
+                <a
+                  href={`https://wa.me/${tracking.driver_phone.replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Scrivi su WhatsApp"
+                  className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok-ink"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 20l1.1-5.4A8.5 8.5 0 1 1 21 11.5z" />
+                  </svg>
+                </a>
+              </div>
             ) : null}
           </div>
         ) : null}

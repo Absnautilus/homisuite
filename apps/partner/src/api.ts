@@ -390,6 +390,34 @@ export async function setTransferPayment(transferId: string, paid: boolean, meth
   if (error) throw error
 }
 
+export class TransferPaymentLinkError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'payment_session_failed')
+  }
+}
+
+// Same create-transfer-payment-session edge function the guest's own
+// tracking page calls -- verify_jwt:false, since knowing the transfer id
+// is not a meaningful capability to withhold (see that function's own
+// header). Lets a dispatcher or driver generate the same link by hand, to
+// send it themselves, instead of waiting for the guest to open the
+// tracking page and tap "Paga ora".
+export async function createTransferPaymentLink(transferId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('create-transfer-payment-session', {
+    body: { transferId },
+  })
+  if (error) {
+    let code: string | null = null
+    const context = (error as { context?: unknown }).context
+    if (context instanceof Response) {
+      const payload = (await context.json().catch(() => null)) as { error?: unknown } | null
+      code = typeof payload?.error === 'string' ? payload.error : null
+    }
+    throw new TransferPaymentLinkError(code)
+  }
+  return (data as { url: string }).url
+}
+
 // The transfer_drivers.id linked to the current driver-capability login, or
 // null if this account isn't one (or isn't linked to a roster entry yet).
 export async function getMyDriverId(): Promise<string | null> {

@@ -397,7 +397,15 @@ export function Dashboard() {
         ) : current === 'fleet' && servicePartnerId ? (
           <FleetPanel vehicles={vehicles} partner={servicePartnerId} reload={load} />
         ) : current === 'transfer' ? (
-          <TransfersPanel transfers={transfers ?? []} vehicles={vehicles} drivers={drivers} onReload={load} />
+          <TransfersPanel
+            transfers={transfers ?? []}
+            vehicles={vehicles}
+            drivers={drivers}
+            onReload={load}
+            servicePartnerId={servicePartnerId}
+            onDriversChanged={async () => setDrivers(await listMyDrivers())}
+            paymentSettings={paymentSettings}
+          />
         ) : current === 'prenotazioni' ? (
           <>
             <ServicesPanel catalog={catalog.filter((c) => c.module === 'dining')} requests={[]} reload={load} />
