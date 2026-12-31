@@ -33,3 +33,5 @@ export type { UndoAction } from './undo-context'
 export { readStoredThemePreference, resolveTheme, setThemePreference, initTheme, subscribeThemeChange } from './theme'
 export type { ThemePreference, ResolvedTheme } from './theme'
 export * from './experience'
+
+export { ReportButton } from './ReportButton'
