@@ -419,7 +419,7 @@ export function Dashboard() {
         {!loaded ? (
           <p className="muted">Caricamento…</p>
         ) : current === 'team' || current === 'statement' ? (
-          <Administration key={current} team={current === 'team'} servicePartnerId={servicePartnerId} isTaxiCompany={isTaxiCompany} drivers={drivers} />
+          <Administration key={current} team={current === 'team'} servicePartnerId={servicePartnerId} isTaxiCompany={isTaxiCompany} drivers={drivers} businessName={businessName} />
         ) : current === 'profile' && servicePartnerId ? (
           <ProfilePanel
             manager={role === 'manager'}

@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Button, Modal, PageHeader } from '@homisuite/ui'
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
+import { Button, Modal, ModuleNav, PageHeader } from '@homisuite/ui'
+import { Car, Compass, Gift, LayoutGrid, Utensils } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { InviteTeamMemberError, inviteTeamMember } from '../api'
 import type { PartnerDriver } from '../types'
@@ -27,6 +28,12 @@ type Member = {
   can_view_all_transfers: boolean
 }
 const modules = { dining: 'Ristoranti', experiences: 'Experiences', specials: 'Specials', transfers: 'Transfer' }
+const moduleIcons: Record<keyof typeof modules, ReactElement> = {
+  dining: <Utensils />,
+  experiences: <Compass />,
+  specials: <Gift />,
+  transfers: <Car />,
+}
 type Entry = {
   booking: string
   module: keyof typeof modules
@@ -38,12 +45,13 @@ type Entry = {
 }
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
 export function Administration({
-  team, servicePartnerId, isTaxiCompany, drivers,
+  team, servicePartnerId, isTaxiCompany, drivers, businessName,
 }: {
   team: boolean
   servicePartnerId: string | null
   isTaxiCompany: boolean
   drivers: PartnerDriver[]
+  businessName: string | null
 }) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [members, setMembers] = useState<Member[]>([])
@@ -57,6 +65,7 @@ export function Administration({
   const [hotel, H] = useState(''),
     [month, M] = useState(''),
     [status, S] = useState('')
+  const [statementModule, setStatementModule] = useState<'all' | keyof typeof modules>('all')
   const [selected, select] = useState<Entry | null>(null)
   const [loading, L] = useState(true),
     [busy, B] = useState(false),
@@ -130,10 +139,19 @@ export function Administration({
   }
   const list = entries.filter(
     (e) =>
+      (statementModule === 'all' || e.module === statementModule) &&
       (!hotel || e.hotel === hotel) &&
       (!month || e.day?.startsWith(month)) &&
       (!status || (status === 'paid' ? e.paid_at : !e.paid_at)),
   )
+  // Only split into per-service tabs when there's more than one kind of
+  // movement to split -- a single-service partner never sees an
+  // undifferentiated "Tutti i servizi" tab sitting alone.
+  const statementModules = [...new Set(entries.map((e) => e.module))] as (keyof typeof modules)[]
+  const statementTabs: { value: 'all' | keyof typeof modules; label: string; icon: ReactElement }[] = [
+    { value: 'all', label: 'Tutti i servizi', icon: <LayoutGrid /> },
+    ...statementModules.map((m) => ({ value: m, label: modules[m], icon: moduleIcons[m] })),
+  ]
   const sum = (paid: boolean) =>
     euro.format(
       list.filter((e) => !!e.paid_at === paid).reduce((n, e) => n + Math.round((e.amount ?? 0) * 100), 0) / 100,
@@ -259,6 +277,16 @@ export function Administration({
             title="Rendiconto commissioni"
             description="Stime sugli accordi attuali per servizi completati e presenze registrate. I saldi registrati mantengono l’importo originale. Gli importi non calcolabili sono esclusi dai totali."
           />
+          {statementTabs.length > 1 ? (
+            <ModuleNav
+              propertyName={businessName ?? 'Homisuite'}
+              moduleName="Rendiconto"
+              ariaLabel="Servizio"
+              items={statementTabs}
+              value={statementModule}
+              onValueChange={(next) => setStatementModule(next as 'all' | keyof typeof modules)}
+            />
+          ) : null}
           <div className="hub-filters">
             <select aria-label="Struttura" value={hotel} onChange={(e) => H(e.target.value)}>
               <option value="">Tutti gli hotel</option>
