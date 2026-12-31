@@ -151,8 +151,8 @@ export function DndToggleCard({ token, stay, onChanged }: { token: string; stay:
         >
           <span
             className={cn(
-              'absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform',
-              active ? 'translate-x-[22px]' : 'translate-x-0.5',
+              'absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left]',
+              active ? 'left-[22px]' : 'left-0.5',
             )}
           />
         </button>

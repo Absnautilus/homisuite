@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, CheckCircle2, Minus, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { getHotelId } from '@/lib/env'
-import { Checkbox, ExperienceChoices, experienceQuote, QuoteSummary, useUndo } from '@homisuite/ui'
+import { Checkbox, DatePicker, ExperienceChoices, experienceQuote, QuoteSummary, TimePicker, useUndo } from '@homisuite/ui'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { FieldError, FieldGroup, Input, Label, Textarea } from '@/components/ui/field'
+import { FieldError, FieldGroup, Label, Textarea } from '@/components/ui/field'
 import { CategoryIcon } from '@/components/category-icon'
 import { cancelExperienceReservation, createExperienceReservationRequest, fetchExperiencesCatalog, isInvalidSessionError } from '@/lib/guest-api'
 import { useLocale } from '@/lib/i18n/locale-context'
@@ -290,11 +290,11 @@ function RequestWizard({ experience, variant, token, onBack, onSessionExpired, o
         <QuoteSummary quote={quote} locale={locale} />
         <FieldGroup>
           <Label htmlFor="experiences-date">{t('experiences.date')}</Label>
-          <Input id="experiences-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DatePicker id="experiences-date" value={date} onChange={setDate} ariaLabel={t('experiences.date')} />
         </FieldGroup>
         <FieldGroup>
           <Label htmlFor="experiences-time">{t('experiences.time')}</Label>
-          <Input id="experiences-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          <TimePicker id="experiences-time" value={time} onChange={setTime} ariaLabel={t('experiences.time')} />
         </FieldGroup>
         <FieldGroup>
           <Label>{t('experiences.pax')}</Label>
