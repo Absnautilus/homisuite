@@ -292,7 +292,10 @@ body { background: var(--bg); min-height: 100vh; }
   .partner-settings-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (min-width: 1080px) {
-  .partner-topbar { display: none; }
+  /* Only the manager/operator shell's topbar is replaced by the sidebar --
+     the driver branch (plain .partner-app, no sidebar) keeps its own
+     topbar visible at every width, since it's that view's only Esci. */
+  .partner-app-shell .partner-topbar { display: none; }
   .partner-main { max-width: 1180px; padding: 40px; }
   .partner-main .ui-module-nav { display: none; }
   .partner-card-grid { grid-template-columns: repeat(3, 1fr); }
