@@ -1,3 +1,4 @@
+import { ReportButton } from '@homisuite/ui'
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
@@ -17,5 +18,8 @@ export function AuthGate() {
     return <main className="login-screen"><p className="muted">Caricamento…</p></main>
   }
   if (!session) return <LoginScreen />
-  return <Dashboard />
+  return <><Dashboard /><ReportButton source="partner" area={'Portale partner'} send={async payload => {
+          const { error } = await supabase.rpc('submit_portal_report', payload)
+          return !error
+        }} /></>
 }
