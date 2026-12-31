@@ -47,7 +47,7 @@ export function ReportButton({ source, area, send }: {
   const input = {display:'block',width:'100%',marginTop:6,padding:10,border:'1px solid var(--line-strong)',background:'var(--surface)',color:'var(--ink)',borderRadius:'var(--r-md)',fontSize:16,boxSizing:'border-box' as const}
   return <>
     <IconButton tone="neutral" label="Invia segnalazione" icon={MessageSquareWarning}
-      style={{position:'fixed',left:'max(12px, env(safe-area-inset-left))',bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:40,boxShadow:'var(--shadow-md)',background:'var(--surface)',color:'var(--accent-text)',border:'1px solid var(--line)'}}
+      style={{position:'fixed',right:'max(20px, env(safe-area-inset-right))',bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:40,boxShadow:'var(--shadow-md)',background:'var(--surface)',color:'var(--accent-text)',border:'1px solid var(--line)'}}
       onClick={()=>{setDone(false);setError('');setReply(false);id.current='';setOpen(true)}}/>
     <Modal open={open} title={done?'Segnalazione ricevuta':'Invia segnalazione'} onClose={()=>{if(!busy)setOpen(false)}} dismissible={done}>
       {done ? <div role="status"><p>Grazie per averci aiutato a migliorare homisuite.</p><Button onClick={()=>setOpen(false)}>Chiudi</Button></div> :

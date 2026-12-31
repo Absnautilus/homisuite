@@ -5,7 +5,7 @@ import { Truck } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Hub } from './Hub'
 import { ProfilePanel } from './ProfilePanel'
-import { LayoutDashboard, Car, CalendarDays, Utensils, Compass, Gift, Hotel, Store, Settings } from 'lucide-react'
+import { LayoutDashboard, Car, CalendarDays, Utensils, Compass, Gift, Hotel, LogOut, Store, Settings } from 'lucide-react'
 import { Button, ModuleNav } from '@homisuite/ui'
 import {
   getCanViewAllTransfers,
@@ -255,8 +255,8 @@ export function Dashboard() {
               <strong>Homisuite Partner</strong>
             </div>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => void supabase.auth.signOut()}>
-            Esci
+          <Button variant="secondary" size="sm" aria-label="Esci" title="Esci" onClick={() => void supabase.auth.signOut()}>
+            <LogOut size={16} />
           </Button>
         </header>
         <main className="partner-main">
@@ -374,8 +374,8 @@ export function Dashboard() {
           })}
         </nav>
         <div className="partner-sidebar-account">
-          <Button variant="secondary" size="sm" onClick={() => void supabase.auth.signOut()}>
-            Esci
+          <Button variant="secondary" size="sm" aria-label="Esci" title="Esci" onClick={() => void supabase.auth.signOut()}>
+            <LogOut size={16} />
           </Button>
         </div>
       </aside>
@@ -390,8 +390,8 @@ export function Dashboard() {
             <strong>Homisuite Partner</strong>
           </div>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => void supabase.auth.signOut()}>
-          Esci
+        <Button variant="secondary" size="sm" aria-label="Esci" title="Esci" onClick={() => void supabase.auth.signOut()}>
+          <LogOut size={16} />
         </Button>
       </header>
 
