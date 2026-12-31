@@ -1,8 +1,8 @@
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import type { Vehicle } from './FleetPanel'
 import { supabase } from '../lib/supabase'
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ChevronDown, LayoutGrid, Link2, List, Plus } from 'lucide-react'
+import { ChevronDown, Columns3, LayoutGrid, Link2, List, Plus } from 'lucide-react'
 import { useUndo } from '@homisuite/ui'
 import {
   assignDriver,
@@ -18,7 +18,7 @@ import type { PartnerDriver, PartnerPaymentSettings, PartnerTransfer } from '../
 import { DriversMap } from './DriversMap'
 
 type SubTab = 'active' | 'history'
-type ViewMode = 'cards' | 'table'
+type ViewMode = 'cards' | 'table' | 'dispatch'
 type Scope = 'mine' | 'all'
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
@@ -226,11 +226,12 @@ export function TransfersPanel({
   // own transfers table); only a driver login gets a choice, remembered
   // across visits since it's a per-person reading preference, not data.
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
-    if (!isDriver) return 'table'
     try {
-      return localStorage.getItem(VIEW_MODE_KEY) === 'table' ? 'table' : 'cards'
+      const stored = localStorage.getItem(VIEW_MODE_KEY)
+      if (isDriver) return stored === 'table' ? 'table' : 'cards'
+      return stored === 'dispatch' ? 'dispatch' : 'table'
     } catch {
-      return 'cards'
+      return isDriver ? 'cards' : 'table'
     }
   })
   function changeViewMode(mode: ViewMode) {
@@ -252,6 +253,12 @@ export function TransfersPanel({
       return next
     })
   }
+
+  // Which card's full detail shows in the dispatch view's own side panel --
+  // a separate selection from the table/cards' per-row expand (`expanded`),
+  // since the dispatch board shows one "Dettaglio corsa" slot rather than
+  // expanding cards in place.
+  const [selectedDispatchId, setSelectedDispatchId] = useState<string | null>(null)
 
   const showAllToggle = Boolean(isDriver && canViewAllTransfers)
   const scoped =
@@ -604,6 +611,193 @@ export function TransfersPanel({
     )
   }
 
+  function renderDriverRoster() {
+    return (
+      <div className="partner-driver-roster">
+        <div className="partner-driver-roster-head">
+          <span>Autisti disponibili</span>
+          <button
+            type="button"
+            className="partner-driver-roster-add-btn"
+            onClick={() => setShowExternalDriverForm((current) => !current)}
+          >
+            <Plus size={12} /> Esterno
+          </button>
+        </div>
+
+        {showExternalDriverForm ? (
+          <form onSubmit={(event) => void submitExternalDriver(event)} className="partner-driver-roster-form">
+            <input
+              placeholder="Nome autista"
+              value={newDriverName}
+              onChange={(event) => setNewDriverName(event.target.value)}
+              required
+            />
+            <input
+              placeholder="Telefono"
+              value={newDriverPhone}
+              onChange={(event) => setNewDriverPhone(event.target.value)}
+              required
+            />
+            <input
+              placeholder="Veicolo (facoltativo)"
+              value={newDriverVehicle}
+              onChange={(event) => setNewDriverVehicle(event.target.value)}
+            />
+            <div style={{ display: 'flex', gap: 7 }}>
+              <button type="submit" className="partner-btn confirm" disabled={savingDriver} style={{ flex: 1 }}>
+                {savingDriver ? 'Aggiunta…' : 'Aggiungi'}
+              </button>
+              <button type="button" className="partner-btn decline" onClick={() => setShowExternalDriverForm(false)}>
+                Annulla
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {drivers.length === 0 ? (
+          <p className="partner-card-notes">Nessun autista. Aggiungine uno sopra o in Impostazioni.</p>
+        ) : (
+          <div className="partner-driver-roster-list">
+            {drivers.map((driver) => {
+              const status = driverStatus(driver)
+              const style = driverStatusStyle[status]
+              return (
+                <div key={driver.id} className="partner-driver-chip">
+                  <span>{driver.name}</span>
+                  {driver.vehicleInfo ? <span className="muted">· {driver.vehicleInfo}</span> : null}
+                  <span className="partner-badge" style={{ background: style.bg, color: style.fg }}>
+                    {style.label}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <DriversMap drivers={drivers} statusOf={driverStatus} />
+      </div>
+    )
+  }
+
+  // The kanban-style alternative to the dense table, for a manager who wants
+  // today's operation at a glance rather than a scrollable list -- same
+  // data and the same action handlers as the table/cards views, just laid
+  // out as Da assegnare / In corso / Completate (the real status set this
+  // company's bookings actually move through), with one "Dettaglio corsa"
+  // slot on the side instead of expanding each card in place.
+  function renderDispatchBoard() {
+    const today = new Date().toISOString().slice(0, 10)
+    const toAssign = scoped.filter((t) => t.status === 'awaiting_taxi' || (t.status === 'confirmed' && !t.driver_id))
+    const inProgressCol = scoped.filter((t) => t.status === 'assigned' || t.status === 'in_progress')
+    const completedCol = scoped
+      .filter((t) => t.status === 'completed' && t.transfer_date === today)
+      .sort((a, b) => b.transfer_time.localeCompare(a.transfer_time))
+    const todayCount = scoped.filter((t) => t.transfer_date === today && t.status !== 'cancelled').length
+    const collectedToday = scoped
+      .filter((t) => t.transfer_date === today && t.payment_status === 'paid' && t.price != null)
+      .reduce((sum, t) => sum + (t.price ?? 0), 0)
+    const selected = scoped.find((t) => t.id === selectedDispatchId) ?? null
+
+    function card(transfer: PartnerTransfer, extra?: ReactNode) {
+      return (
+        <button
+          key={transfer.id}
+          type="button"
+          className={`partner-dispatch-card${selectedDispatchId === transfer.id ? ' is-selected' : ''}`}
+          onClick={() => setSelectedDispatchId(transfer.id)}
+        >
+          <div className="partner-dispatch-card-top">
+            <strong>{transfer.guest_first_name} {transfer.guest_last_name}</strong>
+            <span className="muted">{transfer.transfer_time.slice(0, 5)}</span>
+          </div>
+          <div className="muted" style={{ fontSize: 11.5 }}>
+            {transfer.route_from} → {transfer.route_to} · {transfer.pax} {transfer.pax === 1 ? 'persona' : 'persone'}
+          </div>
+          {extra}
+        </button>
+      )
+    }
+
+    return (
+      <div className="partner-dispatch">
+        <div className="partner-dispatch-stats">
+          <div className="partner-dispatch-stat">
+            <span className="muted">Corse oggi</span>
+            <strong>{todayCount}</strong>
+          </div>
+          <div className="partner-dispatch-stat">
+            <span className="muted">In corso ora</span>
+            <strong style={{ color: 'var(--wait-ink)' }}>{inProgressCol.length}</strong>
+          </div>
+          <div className="partner-dispatch-stat">
+            <span className="muted">Da assegnare</span>
+            <strong style={{ color: 'var(--bad-ink)' }}>{toAssign.length}</strong>
+          </div>
+          <div className="partner-dispatch-stat">
+            <span className="muted">Incassato oggi</span>
+            <strong style={{ color: 'var(--ok-ink)' }}>{euro.format(collectedToday)}</strong>
+          </div>
+        </div>
+
+        <div className="partner-dispatch-board">
+          <div className="partner-dispatch-col">
+            <div className="partner-dispatch-col-head">
+              <span className="partner-dispatch-dot" style={{ background: 'var(--bad-ink)' }} />
+              Da assegnare <span className="muted">{toAssign.length}</span>
+            </div>
+            {toAssign.length === 0 ? <p className="partner-card-notes">Nessuna corsa da assegnare.</p> : toAssign.map((t) => card(t))}
+          </div>
+
+          <div className="partner-dispatch-col">
+            <div className="partner-dispatch-col-head">
+              <span className="partner-dispatch-dot" style={{ background: 'var(--wait-ink)' }} />
+              In corso <span className="muted">{inProgressCol.length}</span>
+            </div>
+            {inProgressCol.length === 0 ? <p className="partner-card-notes">Nessuna corsa in corso.</p> : inProgressCol.map((t) =>
+              card(
+                t,
+                <div style={{ marginTop: 6 }}>{priceAndPaymentBadges(t)}</div>,
+              ),
+            )}
+          </div>
+
+          <div className="partner-dispatch-col">
+            <div className="partner-dispatch-col-head">
+              <span className="partner-dispatch-dot" style={{ background: 'var(--ok-ink)' }} />
+              Completate oggi <span className="muted">{completedCol.length}</span>
+            </div>
+            {completedCol.length === 0 ? <p className="partner-card-notes">Nessuna corsa completata oggi.</p> : completedCol.map((t) =>
+              card(
+                t,
+                <div style={{ marginTop: 6 }}>{priceAndPaymentBadges(t)}</div>,
+              ),
+            )}
+          </div>
+
+          <div className="partner-dispatch-side">
+            <div className="partner-driver-roster">
+              <div className="partner-driver-roster-head"><span>Dettaglio corsa</span></div>
+              {selected ? (
+                <>
+                  <p className="partner-card-notes" style={{ margin: 0 }}>
+                    <strong style={{ color: 'var(--ink)' }}>{selected.guest_first_name} {selected.guest_last_name}</strong><br />
+                    {selected.hotel_name} · {selected.route_from} → {selected.route_to} · {selected.pax} {selected.pax === 1 ? 'persona' : 'persone'}
+                  </p>
+                  {renderDetails(selected)}
+                </>
+              ) : (
+                <p className="partner-card-notes">Seleziona una corsa da una delle colonne per vederne i dettagli.</p>
+              )}
+            </div>
+
+            {renderDriverRoster()}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="partner-panel">
       {error ? (
@@ -612,95 +806,28 @@ export function TransfersPanel({
         </p>
       ) : null}
 
-      {!single && !isDriver && servicePartnerId ? (
-        <div className="partner-driver-roster">
-          <div className="partner-driver-roster-head">
-            <span>Autisti disponibili</span>
-            <button
-              type="button"
-              className="partner-driver-roster-add-btn"
-              onClick={() => setShowExternalDriverForm((current) => !current)}
-            >
-              <Plus size={12} /> Esterno
-            </button>
-          </div>
-
-          {showExternalDriverForm ? (
-            <form onSubmit={(event) => void submitExternalDriver(event)} className="partner-driver-roster-form">
-              <input
-                placeholder="Nome autista"
-                value={newDriverName}
-                onChange={(event) => setNewDriverName(event.target.value)}
-                required
-              />
-              <input
-                placeholder="Telefono"
-                value={newDriverPhone}
-                onChange={(event) => setNewDriverPhone(event.target.value)}
-                required
-              />
-              <input
-                placeholder="Veicolo (facoltativo)"
-                value={newDriverVehicle}
-                onChange={(event) => setNewDriverVehicle(event.target.value)}
-              />
-              <div style={{ display: 'flex', gap: 7 }}>
-                <button type="submit" className="partner-btn confirm" disabled={savingDriver} style={{ flex: 1 }}>
-                  {savingDriver ? 'Aggiunta…' : 'Aggiungi'}
-                </button>
-                <button
-                  type="button"
-                  className="partner-btn decline"
-                  onClick={() => setShowExternalDriverForm(false)}
-                >
-                  Annulla
-                </button>
-              </div>
-            </form>
-          ) : null}
-
-          {drivers.length === 0 ? (
-            <p className="partner-card-notes">Nessun autista. Aggiungine uno sopra o in Impostazioni.</p>
-          ) : (
-            <div className="partner-driver-roster-list">
-              {drivers.map((driver) => {
-                const status = driverStatus(driver)
-                const style = driverStatusStyle[status]
-                return (
-                  <div key={driver.id} className="partner-driver-chip">
-                    <span>{driver.name}</span>
-                    {driver.vehicleInfo ? <span className="muted">· {driver.vehicleInfo}</span> : null}
-                    <span className="partner-badge" style={{ background: style.bg, color: style.fg }}>
-                      {style.label}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          <DriversMap drivers={drivers} statusOf={driverStatus} />
-        </div>
-      ) : null}
+      {!single && !isDriver && servicePartnerId && viewMode !== 'dispatch' ? renderDriverRoster() : null}
 
       {!single && (
         <div className="partner-transfers-toolbar">
-          <div className="partner-subtabs">
-            <button
-              type="button"
-              className={`partner-subtab${subTab === 'active' ? ' is-active' : ''}`}
-              onClick={() => setSubTab('active')}
-            >
-              Attivi{pendingCount > 0 ? ` (${pendingCount})` : ''}
-            </button>
-            <button
-              type="button"
-              className={`partner-subtab${subTab === 'history' ? ' is-active' : ''}`}
-              onClick={() => setSubTab('history')}
-            >
-              Storico
-            </button>
-          </div>
+          {viewMode !== 'dispatch' ? (
+            <div className="partner-subtabs">
+              <button
+                type="button"
+                className={`partner-subtab${subTab === 'active' ? ' is-active' : ''}`}
+                onClick={() => setSubTab('active')}
+              >
+                Attivi{pendingCount > 0 ? ` (${pendingCount})` : ''}
+              </button>
+              <button
+                type="button"
+                className={`partner-subtab${subTab === 'history' ? ' is-active' : ''}`}
+                onClick={() => setSubTab('history')}
+              >
+                Storico
+              </button>
+            </div>
+          ) : null}
 
           {showAllToggle ? (
             <div className="partner-subtabs">
@@ -742,11 +869,34 @@ export function TransfersPanel({
                 <List size={16} />
               </button>
             </div>
+          ) : !single ? (
+            <div className="partner-view-toggle">
+              <button
+                type="button"
+                className={`partner-view-btn${viewMode === 'table' ? ' is-active' : ''}`}
+                aria-label="Vista a tabella"
+                title="Vista a tabella"
+                onClick={() => changeViewMode('table')}
+              >
+                <List size={16} />
+              </button>
+              <button
+                type="button"
+                className={`partner-view-btn${viewMode === 'dispatch' ? ' is-active' : ''}`}
+                aria-label="Vista regia (dispatch)"
+                title="Vista regia (dispatch)"
+                onClick={() => changeViewMode('dispatch')}
+              >
+                <Columns3 size={16} />
+              </button>
+            </div>
           ) : null}
         </div>
       )}
 
-      {visible.length === 0 ? (
+      {viewMode === 'dispatch' && !single ? (
+        renderDispatchBoard()
+      ) : visible.length === 0 ? (
         <div className="partner-empty">
           {subTab === 'active' ? 'Nessun trasferimento attivo al momento.' : 'Nessun trasferimento in storico.'}
         </div>

@@ -329,7 +329,40 @@ export function Dashboard() {
   const current = tabItems.some((x) => x.value === tab) ? tab : tabItems[0]?.value
   const service = current === 'prenotazioni' ? 'dining' : current
   return (
-    <div className="partner-app">
+    <div className="partner-app-shell">
+      <aside className="partner-sidebar">
+        <div className="partner-sidebar-brand">
+          <img className="mark" src="/icon-192.png" alt="" width={28} height={28} />
+          <div>
+            <strong>Homisuite Partner</strong>
+            {businessName ? <small>{businessName}</small> : null}
+          </div>
+        </div>
+        <nav className="partner-sidebar-nav" aria-label="Sezioni area partner">
+          {tabItems.map((item) => {
+            const Icon = icons[item.value] ?? LayoutDashboard
+            return (
+              <button
+                key={item.value}
+                type="button"
+                className={`partner-nav-item${current === item.value ? ' active' : ''}`}
+                onClick={() => setTab(item.value as MainTab)}
+              >
+                <Icon size={18} /><span>{item.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+        <div className="partner-sidebar-account">
+          <Button variant="secondary" size="sm" onClick={() => void supabase.auth.signOut()}>
+            Esci
+          </Button>
+        </div>
+      </aside>
+
+      <div className="partner-shell-content">
+      {/* Mobile only (hidden at desktop widths, see styles.css) -- the
+          sidebar above replaces it once there's room for one. */}
       <header className="partner-topbar">
         <div className="partner-topbar-brand">
           <img className="mark" src="/icon-192.png" alt="" width={30} height={30} />
@@ -349,6 +382,7 @@ export function Dashboard() {
           </p>
         ) : null}
 
+        {/* Mobile only -- same tabItems the sidebar already shows. */}
         <ModuleNav
           propertyName={businessName ?? 'Homisuite'}
           moduleName="Partner Hub"
@@ -435,6 +469,7 @@ export function Dashboard() {
         <img className="mark" src="/icon-192.png" alt="" width={18} height={18} />
         <span>Homisuite Partner</span>
       </footer>
+      </div>
     </div>
   )
 }
