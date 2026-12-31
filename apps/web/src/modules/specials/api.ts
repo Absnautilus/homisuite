@@ -73,7 +73,7 @@ export async function listSpecials(client: SupabaseClient, hotelId: string): Pro
 // a new item saves its name first, then gets a photo, translations or a
 // listino price through a separate edit (updateSpecial) once it exists --
 // same reasoning as Dining's own category photo flow.
-export type SpecialInput = Omit<Special, 'id' | 'hotel_id' | 'partner_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price'>
+export type SpecialInput = Omit<Special, 'id' | 'hotel_id' | 'partner_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price' | 'commission_type' | 'commission_basis' | 'commission_rate'>
 
 export async function createSpecial(client: SupabaseClient, hotelId: string, input: SpecialInput): Promise<Special> {
   const { data, error } = await client
@@ -85,7 +85,7 @@ export async function createSpecial(client: SupabaseClient, hotelId: string, inp
   return data as Special
 }
 
-export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { partner_id: string | null; active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
+export async function updateSpecial(client: SupabaseClient, id: string, changes: Partial<SpecialInput & { partner_id: string | null; active: boolean; sort_order: number; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null; commission_type: Special['commission_type']; commission_basis: Special['commission_basis']; commission_rate: Special['commission_rate'] }>): Promise<void> {
   await mutateOneOrThrow(client, 'specials', 'id', id, 'update', changes)
 }
 

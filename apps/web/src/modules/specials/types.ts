@@ -1,3 +1,5 @@
+import type { CommissionBasis, CommissionType } from '../dining/types'
+
 export interface SpecialCategory {
   id: string
   hotel_id: string
@@ -30,6 +32,13 @@ export interface Special {
   // no price yet (every item created before this column existed, or one
   // whose price isn't fixed).
   price: number | null
+  // Per-item override of the partner's general commission agreement
+  // (service_partner_terms, set in Impostazioni → Partner). null means use
+  // that general agreement -- same shape Transfer's own transfer_routes
+  // commission_* columns already use.
+  commission_type: CommissionType | null
+  commission_basis: CommissionBasis | null
+  commission_rate: number | null
   active: boolean
   sort_order: number
   created_at: string

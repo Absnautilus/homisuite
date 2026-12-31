@@ -7,6 +7,7 @@ import { TranslationsEditor } from '../../components/TranslationsEditor'
 import { supabase } from '../../core/client'
 import { specialPartnerOptions, updateSpecial } from './api'
 import type { Special, SpecialCategory } from './types'
+import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS, type CommissionBasis, type CommissionType } from '../dining/types'
 import { readableSpecialsError } from './readableSpecialsError'
 import { SlideOver } from '../dining/SlideOver'
 
@@ -45,6 +46,9 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
       description: special.description,
       allows_quantity: special.allows_quantity,
       price: special.price,
+      commission_type: special.commission_type,
+      commission_basis: special.commission_basis,
+      commission_rate: special.commission_rate,
       active: special.active,
     })
     void specialPartnerOptions(supabase, hotelId).then(setPartners).catch(() => setError('Impossibile caricare i partner.'))
@@ -117,13 +121,16 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         // value here (price cleared), same shape as Experiences' own
         // duration_minutes/max_participants.
         price: form.price ?? null,
+        commission_type: form.commission_type ?? null,
+        commission_basis: form.commission_type ? (form.commission_basis ?? 'total') : null,
+        commission_rate: form.commission_type && form.commission_rate != null ? form.commission_rate : null,
         active: form.active ?? special.active,
         name_i18n: nameI18n,
         description_i18n: descriptionI18n,
       })
       pushUndo({ message: 'Special salvato', undo: async () => {
-        const { name, category_id, description, allows_quantity, price, active, name_i18n, description_i18n, partner_id } = special
-        await updateSpecial(supabase, special.id, { name, category_id, description, allows_quantity, price, active, name_i18n, description_i18n, partner_id })
+        const { name, category_id, description, allows_quantity, price, active, name_i18n, description_i18n, partner_id, commission_type, commission_basis, commission_rate } = special
+        await updateSpecial(supabase, special.id, { name, category_id, description, allows_quantity, price, active, name_i18n, description_i18n, partner_id, commission_type, commission_basis, commission_rate })
         await onSaved()
       } })
       await onSaved()
@@ -198,6 +205,35 @@ export function SpecialManagementSlideOver({ special, categories, hotelId, onClo
         <TranslationsEditor label="Traduzioni nome" value={nameI18n} onChange={setNameI18n} />
         <TranslationsEditor label="Traduzioni descrizione" value={descriptionI18n} onChange={setDescriptionI18n} multiline />
       </div>
+      {form.partner_id ? (
+        <>
+          <div className="form-field span2" style={{ marginTop: 14 }}>
+            <span>Provvigione per questo item (facoltativa)</span>
+            <small>Se non impostata, si usa l'accordo commerciale generico del partner (Impostazioni).</small>
+          </div>
+          <div className="dining-field-grid">
+            <label className="form-field"><span>Tipo</span>
+              <Select id="special-commission-type" name="commission_type" value={form.commission_type ?? ''} onChange={(v) => setForm((f) => ({ ...f, commission_type: (v || null) as CommissionType | null }))}>
+                <option value="">— Usa il generico —</option>
+                {Object.entries(COMMISSION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </Select>
+            </label>
+            {form.commission_type ? (
+              <>
+                <label className="form-field"><span>Calcolata</span>
+                  <Select id="special-commission-basis" name="commission_basis" value={form.commission_basis ?? 'total'} onChange={(v) => setForm((f) => ({ ...f, commission_basis: v as CommissionBasis }))}>
+                    {Object.entries(COMMISSION_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </label>
+                <label className="form-field">
+                  <span>Provvigione {form.commission_type === 'percentage' ? '(%)' : '(€)'}</span>
+                  <input type="number" min={0} max={form.commission_type === 'percentage' ? 100 : undefined} step="0.01" value={form.commission_rate ?? ''} onChange={(e) => setForm((f) => ({ ...f, commission_rate: e.target.value === '' ? null : Number(e.target.value) }))} />
+                </label>
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
     </SlideOver>
   )
 }

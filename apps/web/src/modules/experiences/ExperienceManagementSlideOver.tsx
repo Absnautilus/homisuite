@@ -10,6 +10,7 @@ import { createServicePartner, listServicePartners } from '../dining/api'
 import type { ServicePartner } from '../dining/types'
 import { updateExperience } from './api'
 import type { Experience, ExperienceCategory } from './types'
+import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS, type CommissionBasis, type CommissionType } from '../dining/types'
 import { readableExperiencesError } from './readableExperiencesError'
 import { SlideOver } from '../dining/SlideOver'
 
@@ -55,6 +56,9 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
       cancellation_terms: experience.cancellation_terms,
       variants: experience.variants,
       partner_id: experience.partner_id,
+      commission_type: experience.commission_type,
+      commission_basis: experience.commission_basis,
+      commission_rate: experience.commission_rate,
       active: experience.active,
     })
     setCreatingPartner(false)
@@ -132,13 +136,16 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
         price: form.variants?.length ? null : form.price ?? null,
         variants: form.variants,
         cancellation_terms: form.cancellation_terms,
+        commission_type: form.commission_type ?? null,
+        commission_basis: form.commission_type ? (form.commission_basis ?? 'total') : null,
+        commission_rate: form.commission_type && form.commission_rate != null ? form.commission_rate : null,
         active: form.active ?? experience.active,
         name_i18n: nameI18n,
         description_i18n: descriptionI18n,
       })
       pushUndo({ message: 'Esperienza salvata', undo: async () => {
-        const { name, category_id, description, duration_minutes, max_participants, price, active, name_i18n, description_i18n, variants, cancellation_terms } = experience
-        await updateExperience(supabase, experience.id, { name, category_id, description, duration_minutes, max_participants, price, active, name_i18n, description_i18n, variants, cancellation_terms })
+        const { name, category_id, description, duration_minutes, max_participants, price, active, name_i18n, description_i18n, variants, cancellation_terms, commission_type, commission_basis, commission_rate } = experience
+        await updateExperience(supabase, experience.id, { name, category_id, description, duration_minutes, max_participants, price, active, name_i18n, description_i18n, variants, cancellation_terms, commission_type, commission_basis, commission_rate })
         await onSaved()
       } })
       await onSaved()
@@ -297,6 +304,35 @@ export function ExperienceManagementSlideOver({ experience, categories, hotelId,
           </label>
         ) : null}
       </div>
+      {form.partner_id ? (
+        <>
+          <div className="form-field span2" style={{ marginTop: 14 }}>
+            <span>Provvigione per questa esperienza (facoltativa)</span>
+            <small>Se non impostata, si usa l'accordo commerciale generico dell'operatore (Impostazioni).</small>
+          </div>
+          <div className="dining-field-grid">
+            <label className="form-field"><span>Tipo</span>
+              <Select id="experience-commission-type" name="commission_type" value={form.commission_type ?? ''} onChange={(v) => setForm((f) => ({ ...f, commission_type: (v || null) as CommissionType | null }))}>
+                <option value="">— Usa il generico —</option>
+                {Object.entries(COMMISSION_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </Select>
+            </label>
+            {form.commission_type ? (
+              <>
+                <label className="form-field"><span>Calcolata</span>
+                  <Select id="experience-commission-basis" name="commission_basis" value={form.commission_basis ?? 'total'} onChange={(v) => setForm((f) => ({ ...f, commission_basis: v as CommissionBasis }))}>
+                    {Object.entries(COMMISSION_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </label>
+                <label className="form-field">
+                  <span>Provvigione {form.commission_type === 'percentage' ? '(%)' : '(€)'}</span>
+                  <input type="number" min={0} max={form.commission_type === 'percentage' ? 100 : undefined} step="0.01" value={form.commission_rate ?? ''} onChange={(e) => setForm((f) => ({ ...f, commission_rate: e.target.value === '' ? null : Number(e.target.value) }))} />
+                </label>
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
     </SlideOver>
   )
 }

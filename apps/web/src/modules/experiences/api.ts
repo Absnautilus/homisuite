@@ -82,7 +82,7 @@ export async function listExperiences(client: SupabaseClient, hotelId: string): 
 // translations or a listino price through a separate edit
 // (updateExperience) once it exists -- same reasoning as Dining's own
 // category photo flow.
-export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price' | 'variants' | 'cancellation_terms'>
+export type ExperienceInput = Omit<Experience, 'id' | 'hotel_id' | 'sort_order' | 'active' | 'created_at' | 'updated_at' | 'image_url' | 'name_i18n' | 'description_i18n' | 'price' | 'variants' | 'cancellation_terms' | 'commission_type' | 'commission_basis' | 'commission_rate'>
 
 export async function createExperience(client: SupabaseClient, hotelId: string, input: ExperienceInput & Partial<Pick<Experience, 'variants' | 'cancellation_terms'>>): Promise<Experience> {
   const { data, error } = await client
@@ -94,7 +94,7 @@ export async function createExperience(client: SupabaseClient, hotelId: string, 
   return data as Experience
 }
 
-export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & Pick<Experience, 'variants' | 'cancellation_terms'> & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
+export async function updateExperience(client: SupabaseClient, id: string, changes: Partial<ExperienceInput & Pick<Experience, 'variants' | 'cancellation_terms' | 'commission_type' | 'commission_basis' | 'commission_rate'> & { active: boolean; sort_order: number; partner_id: string | null; image_url: string | null; name_i18n: Record<string, string>; description_i18n: Record<string, string>; price: number | null }>): Promise<void> {
   await mutateOneOrThrow(client, 'experiences', 'id', id, 'update', changes)
 }
 

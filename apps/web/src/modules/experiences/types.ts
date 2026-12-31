@@ -1,4 +1,5 @@
 import type { AcceptedQuote, ExperienceOptions } from '@homisuite/ui'
+import type { CommissionBasis, CommissionType } from '../dining/types'
 export interface ExperienceCategory {
   id: string
   hotel_id: string
@@ -34,6 +35,13 @@ export interface Experience extends ExperienceOptions {
   // unit_price by experiences_default_reservation_unit_price if not set
   // explicitly. null means no price yet.
   price: number | null
+  // Per-item override of the partner's general commission agreement
+  // (service_partner_terms, set in Impostazioni → Partner). null means use
+  // that general agreement -- same "null falls back to the generic deal"
+  // shape Transfer's own transfer_routes.commission_* columns already use.
+  commission_type: CommissionType | null
+  commission_basis: CommissionBasis | null
+  commission_rate: number | null
   active: boolean
   sort_order: number
   created_at: string
