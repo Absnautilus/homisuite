@@ -307,11 +307,11 @@ export function SettingsPanel({
           )}
         </section>
       ) }
-      {kind === 'taxi_company' && role === 'manager' && paymentSettings && (
+      {role === 'manager' && paymentSettings && (
         <section className="partner-settings-section">
           <h2>Pagamenti</h2>
           <p className="muted" style={{ marginTop: -4, marginBottom: 12 }}>
-            Scegli come gli ospiti pagano online in anticipo le corse di questa compagnia.
+            Scegli come gli ospiti pagano online in anticipo i tuoi servizi.
           </p>
           {paymentError ? <p className="login-error" role="alert">{paymentError}</p> : null}
 

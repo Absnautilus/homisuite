@@ -417,7 +417,7 @@ export function Dashboard() {
             drivers={isTaxiCompany ? drivers : null}
             onDriversChanged={async () => setDrivers(await listMyDrivers())}
             role={role}
-            paymentSettings={isTaxiCompany ? paymentSettings : null}
+            paymentSettings={paymentSettings}
             onPaymentSettingsChanged={setPaymentSettings}
           />
         ) : null}
