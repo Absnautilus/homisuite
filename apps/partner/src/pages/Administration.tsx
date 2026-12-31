@@ -2,7 +2,10 @@ import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
 import { Button, Modal, ModuleNav, PageHeader } from '@homisuite/ui'
 import { Car, Compass, Gift, LayoutGrid, Utensils } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { InviteTeamMemberError, inviteTeamMember } from '../api'
+import {
+  CreateTeamMemberPinError, InviteTeamMemberError, ResetTeamMemberPinError,
+  createTeamMemberPin, inviteTeamMember, resetTeamMemberPin,
+} from '../api'
 import type { PartnerDriver } from '../types'
 
 const inviteErrors: Record<string, string> = {
@@ -17,6 +20,23 @@ function readableInviteError(error: unknown): string {
   return (code && inviteErrors[code]) || 'Invito non riuscito. Riprova tra poco.'
 }
 
+const pinCreateErrors: Record<string, string> = {
+  username_already_taken: 'Questo nome utente è già in uso. Scegline un altro.',
+  invalid_input: 'Controlla nome, nome utente e PIN inseriti.',
+  forbidden: 'Non hai i permessi per creare un nuovo accesso.',
+  partner_not_found: 'Attività non trovata. Aggiorna la pagina e riprova.',
+}
+function readablePinCreateError(error: unknown): string {
+  const code = error instanceof CreateTeamMemberPinError ? error.code : null
+  return (code && pinCreateErrors[code]) || 'Creazione non riuscita. Riprova tra poco.'
+}
+
+function readableResetPinError(error: unknown): string {
+  const code = error instanceof ResetTeamMemberPinError ? error.code : null
+  if (code === 'forbidden') return 'Non hai i permessi per reimpostare questo PIN.'
+  return 'Reimpostazione non riuscita. Riprova tra poco.'
+}
+
 const roles = { operator: 'Operatività', accounts: 'Operatività e contabilità', manager: 'Responsabile', driver: 'Autista' }
 type Member = {
   member: string
@@ -26,6 +46,7 @@ type Member = {
   me: boolean
   driver_id: string | null
   can_view_all_transfers: boolean
+  login_username: string | null
 }
 const modules = { dining: 'Ristoranti', experiences: 'Experiences', specials: 'Specials', transfers: 'Transfer' }
 const moduleIcons: Record<keyof typeof modules, ReactElement> = {
@@ -57,11 +78,20 @@ export function Administration({
   const [members, setMembers] = useState<Member[]>([])
   const [version, refresh] = useState(0)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteMode, setInviteMode] = useState<'email' | 'pin'>('email')
   const [inviteName, setInviteName] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteUsername, setInviteUsername] = useState('')
+  const [invitePin, setInvitePin] = useState('')
   const [inviteBusy, setInviteBusy] = useState(false)
   const [inviteError, setInviteError] = useState('')
   const [inviteSentFor, setInviteSentFor] = useState<string | null>(null)
+  const [pinCreated, setPinCreated] = useState<{ username: string; pin: string } | null>(null)
+  const [resettingPin, setResettingPin] = useState<Member | null>(null)
+  const [resetPinValue, setResetPinValue] = useState('')
+  const [resetPinBusy, setResetPinBusy] = useState(false)
+  const [resetPinError, setResetPinError] = useState('')
+  const [resetPinDone, setResetPinDone] = useState<string | null>(null)
   const [hotel, H] = useState(''),
     [month, M] = useState(''),
     [status, S] = useState('')
@@ -114,15 +144,37 @@ export function Administration({
     setInviteBusy(true)
     setInviteError('')
     try {
-      await inviteTeamMember(servicePartnerId, inviteName.trim(), inviteEmail.trim())
-      setInviteSentFor(inviteEmail.trim())
+      if (inviteMode === 'email') {
+        await inviteTeamMember(servicePartnerId, inviteName.trim(), inviteEmail.trim())
+        setInviteSentFor(inviteEmail.trim())
+        setInviteEmail('')
+      } else {
+        await createTeamMemberPin(servicePartnerId, inviteName.trim(), inviteUsername.trim(), invitePin)
+        setPinCreated({ username: inviteUsername.trim().toLowerCase(), pin: invitePin })
+        setInviteUsername('')
+        setInvitePin('')
+      }
       setInviteName('')
-      setInviteEmail('')
       refresh((n) => n + 1)
     } catch (cause) {
-      setInviteError(readableInviteError(cause))
+      setInviteError(inviteMode === 'email' ? readableInviteError(cause) : readablePinCreateError(cause))
     } finally {
       setInviteBusy(false)
+    }
+  }
+  async function submitResetPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!resettingPin) return
+    setResetPinBusy(true)
+    setResetPinError('')
+    try {
+      await resetTeamMemberPin(resettingPin.member, resetPinValue)
+      setResetPinDone(resetPinValue)
+      setResetPinValue('')
+    } catch (cause) {
+      setResetPinError(readableResetPinError(cause))
+    } finally {
+      setResetPinBusy(false)
     }
   }
   async function apply(rpc: string, args: Record<string, unknown>) {
@@ -174,8 +226,10 @@ export function Administration({
                 disabled={!servicePartnerId}
                 onClick={() => {
                   setInviteOpen(true)
+                  setInviteMode('email')
                   setInviteError('')
                   setInviteSentFor(null)
+                  setPinCreated(null)
                 }}
               >
                 + Invita
@@ -185,26 +239,80 @@ export function Administration({
           {inviteOpen && (
             <Modal
               open
-              title="Invita un collaboratore"
+              title={inviteMode === 'email' ? 'Invita un collaboratore' : 'Crea un accesso con PIN'}
               onClose={() => {
                 if (!inviteBusy) setInviteOpen(false)
               }}
             >
               {inviteSentFor ? (
                 <p role="status">Invito inviato a {inviteSentFor}.</p>
+              ) : pinCreated ? (
+                <>
+                  <p role="status">
+                    Accesso creato. Comunica queste credenziali alla persona: non verranno mostrate di nuovo.
+                  </p>
+                  <p>
+                    Nome utente<br />
+                    <strong>{pinCreated.username}</strong>
+                  </p>
+                  <p>
+                    PIN<br />
+                    <strong>{pinCreated.pin}</strong>
+                  </p>
+                </>
               ) : (
                 <form className="partner-card" onSubmit={(e) => { void submitInvite(e) }}>
+                  <div className="hub-filters" role="radiogroup" aria-label="Tipo di accesso">
+                    <label>
+                      <input type="radio" name="invite-mode" checked={inviteMode === 'email'} onChange={() => setInviteMode('email')} /> Invito via email
+                    </label>
+                    <label>
+                      <input type="radio" name="invite-mode" checked={inviteMode === 'pin'} onChange={() => setInviteMode('pin')} /> Accesso con PIN
+                    </label>
+                  </div>
                   <label className="partner-field">
                     Nome e cognome
                     <input required value={inviteName} onChange={(e) => setInviteName(e.target.value)} maxLength={120} />
                   </label>
-                  <label className="partner-field">
-                    Email
-                    <input required type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
-                  </label>
+                  {inviteMode === 'email' ? (
+                    <label className="partner-field">
+                      Email
+                      <input required type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+                    </label>
+                  ) : (
+                    <>
+                      <label className="partner-field">
+                        Nome utente
+                        <input
+                          required
+                          value={inviteUsername}
+                          onChange={(e) => setInviteUsername(e.target.value)}
+                          pattern="[a-zA-Z0-9._-]{3,30}"
+                          maxLength={30}
+                          autoCapitalize="none"
+                        />
+                      </label>
+                      <label className="partner-field">
+                        PIN (6 cifre)
+                        <input
+                          required
+                          inputMode="numeric"
+                          pattern="\d{6}"
+                          maxLength={6}
+                          autoComplete="off"
+                          value={invitePin}
+                          onChange={(e) => setInvitePin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        />
+                      </label>
+                      <p className="muted">
+                        Un accesso con nome utente e PIN, pensato per chi non ha un indirizzo email o ha poca
+                        familiarità con la tecnologia (ad esempio un autista). Nessuna email viene inviata.
+                      </p>
+                    </>
+                  )}
                   {inviteError && <p role="alert">{inviteError}</p>}
                   <Button type="submit" disabled={inviteBusy}>
-                    {inviteBusy ? 'Invio…' : 'Invia invito'}
+                    {inviteBusy ? (inviteMode === 'email' ? 'Invio…' : 'Creazione…') : inviteMode === 'email' ? 'Invia invito' : 'Crea accesso'}
                   </Button>
                 </form>
               )}
@@ -267,9 +375,61 @@ export function Administration({
                     Vede tutte le corse (non solo le proprie)
                   </label>
                 ) : null}
+                {m.login_username ? (
+                  <Button
+                    variant="secondary"
+                    disabled={busy || !m.active}
+                    onClick={() => {
+                      setResettingPin(m)
+                      setResetPinValue('')
+                      setResetPinError('')
+                      setResetPinDone(null)
+                    }}
+                  >
+                    Reimposta PIN
+                  </Button>
+                ) : null}
               </div>
             ))}
           </section>
+          {resettingPin && (
+            <Modal
+              open
+              title={`Reimposta PIN di ${resettingPin.display_name}`}
+              onClose={() => {
+                if (!resetPinBusy) setResettingPin(null)
+              }}
+            >
+              {resetPinDone ? (
+                <>
+                  <p role="status">PIN reimpostato. Comunica il nuovo PIN alla persona: non verrà mostrato di nuovo.</p>
+                  <p>
+                    Nuovo PIN<br />
+                    <strong>{resetPinDone}</strong>
+                  </p>
+                </>
+              ) : (
+                <form className="partner-card" onSubmit={(e) => { void submitResetPin(e) }}>
+                  <label className="partner-field">
+                    Nuovo PIN (6 cifre)
+                    <input
+                      required
+                      inputMode="numeric"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      autoComplete="off"
+                      value={resetPinValue}
+                      onChange={(e) => setResetPinValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    />
+                  </label>
+                  {resetPinError && <p role="alert">{resetPinError}</p>}
+                  <Button type="submit" disabled={resetPinBusy}>
+                    {resetPinBusy ? 'Salvataggio…' : 'Reimposta'}
+                  </Button>
+                </form>
+              )}
+            </Modal>
+          )}
         </>
       ) : (
         <>

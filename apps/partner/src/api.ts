@@ -527,6 +527,42 @@ export async function inviteTeamMember(servicePartnerId: string, fullName: strin
   }
 }
 
+// readFunctionErrorCode: shared by every supabase.functions.invoke() error
+// path in this file -- the body's own `error` code, not the library's
+// generic message.
+async function readFunctionErrorCode(error: unknown): Promise<string | null> {
+  const context = (error as { context?: unknown } | null)?.context
+  if (!(context instanceof Response)) return null
+  const payload = await context.json().catch(() => null) as { error?: unknown } | null
+  return typeof payload?.error === 'string' ? payload.error : null
+}
+
+// The PIN-login counterpart to inviteTeamMember, for a collaboratore with
+// no email (a driver, a line worker): a manager picks a username and a
+// 6-digit PIN directly, no invite email sent. Mirrors apps/web's own
+// create-staff-account 'operatore' flow, scoped to service_partner_users.
+export class CreateTeamMemberPinError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'create_failed')
+  }
+}
+
+export async function createTeamMemberPin(servicePartnerId: string, fullName: string, username: string, pin: string): Promise<void> {
+  const { error } = await supabase.functions.invoke('create-service-partner-user-pin', { body: { servicePartnerId, fullName, username, pin } })
+  if (error) throw new CreateTeamMemberPinError(await readFunctionErrorCode(error))
+}
+
+export class ResetTeamMemberPinError extends Error {
+  constructor(readonly code: string | null) {
+    super(code ?? 'reset_failed')
+  }
+}
+
+export async function resetTeamMemberPin(memberId: string, newPin: string): Promise<void> {
+  const { error } = await supabase.functions.invoke('reset-service-partner-user-pin', { body: { memberId, newPin } })
+  if (error) throw new ResetTeamMemberPinError(await readFunctionErrorCode(error))
+}
+
 export function subscribeToTransfers(onChange: () => void) {
   const channel = supabase
     .channel(`partner-transfers-${crypto.randomUUID()}`)
