@@ -4,6 +4,7 @@ import { ArrowUpDown, Clock, Download, Images, Link2, List, MapPin, Plus, Search
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { useConfirm } from '../../components/ConfirmDialog'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { supabase } from '../../core/client'
 import { addHour, createRestaurant, deleteHour, deleteRestaurant, listCategories, listHours, listHoursForRestaurants, listRestaurantPhotos, listRestaurants, lookupMapsPlace, MapsLookupError, replaceRestaurantPhotos, restoreHour, restoreRestaurant, subscribeToCategories, subscribeToRestaurants, updateRestaurant, type MapsImportedHour, type MapsImportedPhoto, type RestaurantInput, type RestaurantPhoto } from './api'
 import type { DiningCategory, Restaurant, RestaurantHour } from './types'
@@ -181,7 +182,8 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: R
     .filter((group) => group.restaurants.length > 0)
 
   return (
-    <section className="shell-card">
+    <>
+    <FullscreenableCard label="Ristoranti">
       <div className="section-heading split">
         <div><h2>Ristoranti</h2><p>Ristoranti interni o convenzionati, con orari e link alle mappe.</p></div>
         {canManage && categories.length > 0 ? <button className="secondary-action" type="button" onClick={() => setCreating(true)}><Plus size={16} /> Nuovo ristorante</button> : null}
@@ -279,6 +281,7 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: R
         {!loading && visible.length === 0 && categories.length > 0 ? <p className="muted dining-empty-hint">Nessun ristorante trovato.</p> : null}
       </div>
       )}
+    </FullscreenableCard>
       <CreateRestaurantModal
         open={creating}
         categories={categories}
@@ -296,7 +299,7 @@ export function RestaurantsTab({ hotelId, hotelAddress, canManage, timezone }: R
       <HoursModal restaurant={hoursFor} onClose={() => setHoursFor(null)} />
       <GalleryModal restaurant={galleryFor} hotelAddress={hotelAddress} onClose={() => setGalleryFor(null)} onSaved={load} />
       {confirmDialog}
-    </section>
+    </>
   )
 }
 

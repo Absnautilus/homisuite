@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Modal, useUndo } from '@homisuite/ui'
 import { MapPin, Pencil, Plus } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Switch } from '../../components/Switch'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
@@ -88,7 +89,8 @@ export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
   }
 
   return (
-    <section className="shell-card">
+    <>
+    <FullscreenableCard label="Tratte e tariffe">
       <div className="section-heading split">
         <div><h2>Tratte e tariffe</h2><p>I punti di arrivo/partenza che gli ospiti possono scegliere, con le tariffe giorno/notte per numero di persone.</p></div>
         {canManage ? <button className="secondary-action" type="button" onClick={() => setEditing('new')}><Plus size={16} /> Nuova tratta</button> : null}
@@ -109,6 +111,7 @@ export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
         ))}
         {!loading && routes.length === 0 ? <p className="muted dining-empty-hint">Nessuna tratta creata.</p> : null}
       </div>
+    </FullscreenableCard>
       <RouteModal
         route={editing}
         onClose={() => setEditing(null)}
@@ -119,7 +122,7 @@ export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
         activeCompanies={activeCompanies}
       />
       {confirmDialog}
-    </section>
+    </>
   )
 }
 

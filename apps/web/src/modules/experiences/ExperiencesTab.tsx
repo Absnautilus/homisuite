@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Modal, useUndo, VariantEditor, type Variant } from '@homisuite/ui'
 import { Compass, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -99,7 +100,8 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
   const visible = experiences.filter((e) => !q || e.name.toLowerCase().includes(q) || categoryName(e.category_id).toLowerCase().includes(q))
 
   return (
-    <section className="shell-card">
+    <>
+    <FullscreenableCard label="Esperienze">
       <div className="section-heading split">
         <div><h2>Esperienze</h2><p>Attività prenotabili con slot e capienza, gestite dalla struttura o da un operatore esterno.</p></div>
         {canManage && categories.length > 0 ? <button className="secondary-action" type="button" onClick={() => setCreating(true)}><Plus size={16} /> Nuova esperienza</button> : null}
@@ -141,6 +143,7 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
         ))}
         {!loading && visible.length === 0 ? <p className="muted dining-empty-hint">Nessuna esperienza trovata.</p> : null}
       </div>
+    </FullscreenableCard>
 
       <CreateExperienceModal
         open={creating}
@@ -166,7 +169,7 @@ export function ExperiencesTab({ hotelId, canManage }: ExperiencesTabProps) {
         onSaved={async () => { await load() }}
       />
       {confirmDialog}
-    </section>
+    </>
   )
 }
 

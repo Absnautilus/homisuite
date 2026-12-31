@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Modal, useUndo } from '@homisuite/ui'
 import { Gift, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { FullscreenableCard } from '../../components/FullscreenableCard'
 import { Select } from '../../components/Select'
 import { Switch } from '../../components/Switch'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -99,7 +100,8 @@ export function SpecialsTab({ hotelId, canManage }: SpecialsTabProps) {
   const visible = specials.filter((s) => !q || s.name.toLowerCase().includes(q) || categoryName(s.category_id).toLowerCase().includes(q))
 
   return (
-    <section className="shell-card">
+    <>
+    <FullscreenableCard label="Prodotti">
       <div className="section-heading split">
         <div><h2>Prodotti</h2><p>Oggetti e servizi ordinabili per la camera (torta, fiori, petali di rosa…).</p></div>
         {canManage && categories.length > 0 ? <button className="secondary-action" type="button" onClick={() => setCreating(true)}><Plus size={16} /> Nuovo prodotto</button> : null}
@@ -141,6 +143,7 @@ export function SpecialsTab({ hotelId, canManage }: SpecialsTabProps) {
         ))}
         {!loading && visible.length === 0 ? <p className="muted dining-empty-hint">Nessun prodotto trovato.</p> : null}
       </div>
+    </FullscreenableCard>
 
       <CreateSpecialModal
         open={creating}
@@ -157,7 +160,7 @@ export function SpecialsTab({ hotelId, canManage }: SpecialsTabProps) {
         onSaved={async () => { await load() }}
       />
       {confirmDialog}
-    </section>
+    </>
   )
 }
 
