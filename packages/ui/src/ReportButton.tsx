@@ -88,7 +88,7 @@ export function ReportButton({ source, area, send }: {
         {error && <span role="alert">{error}</span>}
         <div style={{display:'flex',justifyContent:'space-between'}}>
           <Button type="button" variant="secondary" disabled={busy} onClick={()=>setOpen(false)}>Chiudi</Button>
-          <Button type="submit" loading={busy}>{busy?'Invio…':'Invia segnalazione'}</Button>
+          <Button variant="primary" type="submit" loading={busy}>{busy?'Invio…':'Invia segnalazione'}</Button>
         </div>
       </form>}
     </Modal>
