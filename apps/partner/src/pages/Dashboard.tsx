@@ -470,6 +470,8 @@ export function Dashboard() {
         ) : servicePartnerId && capacity ? (
           <SettingsPanel
             dining={catalog.some((c) => c.module === 'dining')}
+            experiences={catalog.some((c) => c.module === 'experiences')}
+            specials={catalog.some((c) => c.module === 'specials')}
             servicePartnerId={servicePartnerId}
             initialCapacity={capacity}
             onCapacitySaved={setCapacity}

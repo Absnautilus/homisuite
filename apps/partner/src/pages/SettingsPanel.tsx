@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Button, Checkbox, DatePicker, readStoredThemePreference, resolveTheme, setThemePreference, subscribeThemeChange, TimePicker, useUndo } from '@homisuite/ui'
+import { Button, Checkbox, DatePicker, readStoredThemePreference, resolveTheme, setThemePreference, subscribeThemeChange, Tabs, TimePicker, useUndo } from '@homisuite/ui'
 import { ExternalLink, Moon, Plus, Sun, Trash2 } from 'lucide-react'
 import {
   addBlackoutDate, createDriver, createStripeConnectOnboardingLink, deleteBlackoutDate, listMyBlackoutDates,
@@ -8,8 +8,12 @@ import {
 import { DAY_LABELS } from '../types'
 import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind, PartnerPaymentMode, PartnerPaymentSettings } from '../types'
 
+type SettingsTab = 'general' | 'transfer' | 'dining' | 'experiences' | 'specials'
+
 interface SettingsPanelProps {
   dining: boolean
+  experiences: boolean
+  specials: boolean
   servicePartnerId: string
   initialCapacity: PartnerCapacity
   onCapacitySaved: (capacity: PartnerCapacity) => void
@@ -24,9 +28,24 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
-  dining, servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers, onDriversChanged,
-  role, paymentSettings, onPaymentSettingsChanged,
+  dining, experiences, specials, servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers,
+  onDriversChanged, role, paymentSettings, onPaymentSettingsChanged,
 }: SettingsPanelProps) {
+  // Which sections apply depends on which lines of business this account
+  // actually runs -- shown as a horizontal sub-tab bar (the same shared
+  // @homisuite/ui Tabs pill used for Partner/Scopri/Richieste in
+  // app.homisuite's own Transfer tab) so a multi-service partner doesn't
+  // see every section dumped into one undifferentiated grid.
+  const tabs: { value: SettingsTab; label: string }[] = [
+    { value: 'general', label: 'Generale' },
+    ...(kind === 'taxi_company' ? [{ value: 'transfer' as const, label: 'Transfer' }] : []),
+    ...(dining ? [{ value: 'dining' as const, label: 'Ristorazione' }] : []),
+    ...(experiences ? [{ value: 'experiences' as const, label: 'Esperienze' }] : []),
+    ...(specials ? [{ value: 'specials' as const, label: 'Specials' }] : []),
+  ]
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+  const currentTab = tabs.some((t) => t.value === settingsTab) ? settingsTab : 'general'
+
   const [theme, setTheme] = useState(() => resolveTheme(readStoredThemePreference()))
   useEffect(() => subscribeThemeChange(() => setTheme(resolveTheme(readStoredThemePreference()))), [])
 
@@ -246,9 +265,21 @@ export function SettingsPanel({
   }
 
   return (
-    <div className="partner-settings-grid">
+    <div className="partner-panel">
       {error ? <p className="login-error" role="alert">{error}</p> : null}
 
+      {tabs.length > 1 ? (
+        <Tabs
+          aria-label="Sezioni Impostazioni"
+          items={tabs}
+          value={currentTab}
+          onValueChange={(next) => setSettingsTab(next as SettingsTab)}
+        />
+      ) : null}
+
+      <div className="partner-settings-grid">
+      {currentTab === 'general' && (
+        <>
       <section className="partner-settings-section">
         <h2>Account</h2>
         <div className="partner-account-row">
@@ -266,47 +297,6 @@ export function SettingsPanel({
         </div>
       </section>
 
-      {kind === 'taxi_company' && (
-        <section className="partner-settings-section">
-          <h2>Autisti</h2>
-          <form onSubmit={(event) => void submitDriver(event)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <label className="partner-field">
-              <span>Nome</span>
-              <input value={newDriverName} onChange={(event) => setNewDriverName(event.target.value)} required />
-            </label>
-            <label className="partner-field">
-              <span>Telefono</span>
-              <input value={newDriverPhone} onChange={(event) => setNewDriverPhone(event.target.value)} required />
-            </label>
-            <label className="partner-field" style={{ flex: 1, minWidth: 160 }}>
-              <span>Veicolo (facoltativo)</span>
-              <input value={newDriverVehicle} onChange={(event) => setNewDriverVehicle(event.target.value)} placeholder="Es. Fiat 500X bianca" />
-            </label>
-            <Button type="submit" disabled={savingDriver}>{savingDriver ? 'Salvataggio…' : <><Plus size={14} /> Aggiungi</>}</Button>
-          </form>
-          {drivers === null || drivers.length === 0 ? (
-            <p className="muted" style={{ marginTop: 10 }}>Nessun autista aggiunto.</p>
-          ) : (
-            <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0', display: 'grid', gap: 6 }}>
-              {drivers.map((driver) => (
-                <li key={driver.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span className={driver.active ? undefined : 'muted'}>
-                    {driver.name} · {driver.phone}{driver.vehicleInfo ? ` · ${driver.vehicleInfo}` : ''}{!driver.active ? ' (disattivato)' : ''}
-                  </span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={togglingDriverId === driver.id}
-                    onClick={() => void toggleDriver(driver)}
-                  >
-                    {driver.active ? 'Disattiva' : 'Riattiva'}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) }
       {role === 'manager' && paymentSettings && (
         <section className="partner-settings-section">
           <h2>Pagamenti</h2>
@@ -390,31 +380,6 @@ export function SettingsPanel({
           </div>
         </section>
       )}
-      {dining && (
-      <section className="partner-settings-section">
-        <h2>Capienza</h2>
-        <form onSubmit={(event) => void saveCapacity(event)} style={{ display: 'grid', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <label className="partner-field">
-              <span>Posti dentro</span>
-              <input type="number" min={0} value={seatsIndoor} onChange={(event) => setSeatsIndoor(event.target.value)} />
-            </label>
-            <label className="partner-field">
-              <span>Posti fuori</span>
-              <input type="number" min={0} value={seatsOutdoor} onChange={(event) => setSeatsOutdoor(event.target.value)} />
-            </label>
-          </div>
-          <label className="partner-field">
-            <span>Note di disponibilità</span>
-            <textarea rows={2} placeholder="Es. chiuso il lunedì, tutto prenotato sabato sera…" value={availabilityNotes} onChange={(event) => setAvailabilityNotes(event.target.value)} />
-          </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Button type="submit" disabled={savingCapacity}>{savingCapacity ? 'Salvataggio…' : 'Salva'}</Button>
-            {capacitySaved ? <span className="muted" style={{ fontSize: 13 }}>Salvato.</span> : null}
-          </div>
-        </form>
-      </section>
-      )}
 
       <section className="partner-settings-section">
         <h2>Orari di apertura</h2>
@@ -473,6 +438,91 @@ export function SettingsPanel({
           </ul>
         )}
       </section>
+        </>
+      )}
+
+      {currentTab === 'transfer' && (
+        <section className="partner-settings-section">
+          <h2>Autisti</h2>
+          <form onSubmit={(event) => void submitDriver(event)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label className="partner-field">
+              <span>Nome</span>
+              <input value={newDriverName} onChange={(event) => setNewDriverName(event.target.value)} required />
+            </label>
+            <label className="partner-field">
+              <span>Telefono</span>
+              <input value={newDriverPhone} onChange={(event) => setNewDriverPhone(event.target.value)} required />
+            </label>
+            <label className="partner-field" style={{ flex: 1, minWidth: 160 }}>
+              <span>Veicolo (facoltativo)</span>
+              <input value={newDriverVehicle} onChange={(event) => setNewDriverVehicle(event.target.value)} placeholder="Es. Fiat 500X bianca" />
+            </label>
+            <Button type="submit" disabled={savingDriver}>{savingDriver ? 'Salvataggio…' : <><Plus size={14} /> Aggiungi</>}</Button>
+          </form>
+          {drivers === null || drivers.length === 0 ? (
+            <p className="muted" style={{ marginTop: 10 }}>Nessun autista aggiunto.</p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0', display: 'grid', gap: 6 }}>
+              {drivers.map((driver) => (
+                <li key={driver.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span className={driver.active ? undefined : 'muted'}>
+                    {driver.name} · {driver.phone}{driver.vehicleInfo ? ` · ${driver.vehicleInfo}` : ''}{!driver.active ? ' (disattivato)' : ''}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={togglingDriverId === driver.id}
+                    onClick={() => void toggleDriver(driver)}
+                  >
+                    {driver.active ? 'Disattiva' : 'Riattiva'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {currentTab === 'dining' && (
+        <section className="partner-settings-section">
+          <h2>Capienza</h2>
+          <form onSubmit={(event) => void saveCapacity(event)} style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <label className="partner-field">
+                <span>Posti dentro</span>
+                <input type="number" min={0} value={seatsIndoor} onChange={(event) => setSeatsIndoor(event.target.value)} />
+              </label>
+              <label className="partner-field">
+                <span>Posti fuori</span>
+                <input type="number" min={0} value={seatsOutdoor} onChange={(event) => setSeatsOutdoor(event.target.value)} />
+              </label>
+            </div>
+            <label className="partner-field">
+              <span>Note di disponibilità</span>
+              <textarea rows={2} placeholder="Es. chiuso il lunedì, tutto prenotato sabato sera…" value={availabilityNotes} onChange={(event) => setAvailabilityNotes(event.target.value)} />
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Button type="submit" disabled={savingCapacity}>{savingCapacity ? 'Salvataggio…' : 'Salva'}</Button>
+              {capacitySaved ? <span className="muted" style={{ fontSize: 13 }}>Salvato.</span> : null}
+            </div>
+          </form>
+        </section>
+      )}
+
+      {currentTab === 'experiences' && (
+        <section className="partner-settings-section">
+          <h2>Esperienze</h2>
+          <p className="muted">Nessuna impostazione specifica per le esperienze al momento — usa la scheda Generale per orari e date non disponibili.</p>
+        </section>
+      )}
+
+      {currentTab === 'specials' && (
+        <section className="partner-settings-section">
+          <h2>Specials</h2>
+          <p className="muted">Nessuna impostazione specifica per gli specials al momento — usa la scheda Generale per orari e date non disponibili.</p>
+        </section>
+      )}
+      </div>
     </div>
   )
 }
