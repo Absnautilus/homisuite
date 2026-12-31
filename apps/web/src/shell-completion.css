@@ -467,6 +467,10 @@ button.job-role-chip:hover { border-color: var(--accent); }
 .dining-pill.status-completed { color: var(--green-ink); background: var(--green-bg); }
 .dining-pill.status-rejected_by_taxi, .dining-pill.status-rejected { color: var(--red-ink); background: var(--red-bg); }
 .dining-pill.status-accepted { color: var(--green-ink); background: var(--green-bg); }
+/* Transfer: payment_status, shown beside (not instead of) the existing
+   status- pill above -- its own column, same look. */
+.dining-pill.status-paid { color: var(--green-ink); background: var(--green-bg); }
+.dining-pill.status-unpaid { color: var(--amber-ink); background: var(--amber-bg); }
 /* Housekeeping room board (housekeeping_room_tasks.status/.priority) -- its
    own namespace, not .dining-pill: that one's status-in_progress is already
    taken (Dining's confirmation flow, amber) and means something different

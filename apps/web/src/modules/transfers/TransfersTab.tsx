@@ -135,7 +135,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
           <table className="dining-dense">
             <thead>
               <tr>
-                <th>Data</th><th>Ora</th><th>Ospite</th><th>Camera</th><th>Tratta</th><th>Taxi</th><th>Autista</th><th>Stato</th><th>Completato</th><th>Provvigione (stima)</th><th></th>
+                <th>Data</th><th>Ora</th><th>Ospite</th><th>Camera</th><th>Tratta</th><th>Taxi</th><th>Autista</th><th>Stato</th><th>Pagamento</th><th>Completato</th><th>Provvigione (stima)</th><th></th>
               </tr>
             </thead>
             <tbody>
@@ -167,6 +167,16 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                   </td>
                   <td>{transfer.driver?.name ?? '—'}</td>
                   <td><span className={`dining-pill status-${transfer.status}`}>{TRANSFER_STATUS_LABELS[transfer.status]}</span></td>
+                  <td>
+                    {transfer.price == null ? '—' : (
+                      <span className={`dining-pill status-${transfer.payment_status}`}>
+                        {transfer.payment_status === 'paid' ? 'Pagato' : 'Da pagare'}
+                      </span>
+                    )}
+                    {transfer.payment_status === 'unpaid' && transfer.taxi_company_payment_mode === 'stripe_connect' ? (
+                      <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>Atteso via Stripe</div>
+                    ) : null}
+                  </td>
                   <td>
                     <button
                       type="button"

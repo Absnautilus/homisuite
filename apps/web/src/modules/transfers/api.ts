@@ -244,6 +244,10 @@ interface RouteCommission {
 export interface TransferRow extends Transfer {
   driver: TransferDriverSummary | null
   taxi_company_name: string | null
+  // How the taxi company incasses online prepayment -- lets the staff UI
+  // tell apart "normal, waiting on an external link to be confirmed" from
+  // "should have arrived automatically via Stripe Connect".
+  taxi_company_payment_mode: 'cash_only' | 'stripe_connect' | 'external_link' | null
   // The transfer's own route commission override, if it had one and still
   // has a route_id -- null when there's no route (a request accepted
   // before a catalog existed) or the route carries no override, in which
@@ -255,7 +259,7 @@ export interface TransferRow extends Transfer {
 export async function listTransfers(client: SupabaseClient, hotelId: string): Promise<TransferRow[]> {
   const { data, error } = await client
     .from('transfers')
-    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info), taxi_company:service_partners(name), route_commission:transfer_routes(commission_type, commission_basis, commission_rate)')
+    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info), taxi_company:service_partners(name, payment_mode), route_commission:transfer_routes(commission_type, commission_basis, commission_rate)')
     .eq('hotel_id', hotelId)
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })
@@ -263,6 +267,7 @@ export async function listTransfers(client: SupabaseClient, hotelId: string): Pr
   return (data ?? []).map((row: Record<string, unknown>) => ({
     ...row,
     taxi_company_name: (row.taxi_company as { name: string } | null)?.name ?? null,
+    taxi_company_payment_mode: (row.taxi_company as { payment_mode: TransferRow['taxi_company_payment_mode'] } | null)?.payment_mode ?? null,
   })) as unknown as TransferRow[]
 }
 

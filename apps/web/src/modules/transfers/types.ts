@@ -183,6 +183,9 @@ export interface Transfer {
   notes: string | null
   locale: string
   price: number | null
+  payment_status: 'unpaid' | 'paid'
+  payment_method: 'cash' | 'card_pos' | 'online' | null
+  payment_link_url: string | null
   taxi_response_note: string | null
   trip_started_at: string | null
   trip_completed_at: string | null
