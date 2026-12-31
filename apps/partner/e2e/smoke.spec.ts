@@ -39,7 +39,7 @@ test('partner logs in, confirms a pending reservation, and logs out', async ({ p
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Accedi' }).click()
 
-  await expect(page.getByRole('main').getByText('E2E Partner Restaurant')).toBeVisible()
+  await expect(page.getByRole('main').getByText('E2E Partner Restaurant', { exact: true })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Sezioni area partner' }).getByRole('button', { name: /Prenotazioni \(1\)/ })).toBeVisible()
 
   await page.getByRole('navigation', { name: 'Sezioni area partner' }).getByRole('button', { name: /Prenotazioni/ }).click()
