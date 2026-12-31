@@ -98,4 +98,7 @@ export interface ExperienceReservationRequest {
   unit_price: number | null
   discount_amount: number
   surcharge_amount: number
+  payment_status: 'unpaid' | 'paid'
+  payment_method: 'cash' | 'card_pos' | 'online' | null
+  payment_link_url: string | null
 }

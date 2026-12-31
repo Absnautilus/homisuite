@@ -101,4 +101,7 @@ export interface SpecialOrder {
   created_by: string | null
   created_at: string
   updated_at: string
+  payment_status: 'unpaid' | 'paid'
+  payment_method: 'cash' | 'card_pos' | 'online' | null
+  payment_link_url: string | null
 }

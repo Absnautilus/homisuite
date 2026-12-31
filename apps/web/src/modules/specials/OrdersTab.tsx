@@ -164,7 +164,7 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
             <table className="dining-dense">
               <thead>
                 <tr>
-                  <th>Creato</th><th>Richiesto per</th><th>Camera</th><th>Prenotazione</th><th>Ospite</th><th>Prodotto</th><th>Quantità</th><th>Stato</th><th>Prezzo</th><th>Completato</th><th>Note</th><th></th>
+                  <th>Creato</th><th>Richiesto per</th><th>Camera</th><th>Prenotazione</th><th>Ospite</th><th>Prodotto</th><th>Quantità</th><th>Stato</th><th>Prezzo</th><th>Pagamento</th><th>Completato</th><th>Note</th><th></th>
                 </tr>
               </thead>
               <tbody>
@@ -192,6 +192,13 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
                         </button>
                       ) : total != null ? formatEuro(total) : '—'}
                     </td>
+                    <td>
+                      {total == null ? '—' : (
+                        <span className={`dining-pill status-${order.payment_status}`}>
+                          {order.payment_status === 'paid' ? 'Pagato' : 'Da pagare'}
+                        </span>
+                      )}
+                    </td>
                     <td onClick={(event) => event.stopPropagation()}>
                       <button
                         type="button"
@@ -215,7 +222,7 @@ export function OrdersTab({ hotelId, canManage, profileId }: OrdersTabProps) {
                   </tr>
                   {priceEditorOpen ? (
                     <PriceEditorRow
-                      colSpan={12}
+                      colSpan={13}
                       unitPrice={order.unit_price}
                       discount={order.discount_amount}
                       surcharge={order.surcharge_amount}

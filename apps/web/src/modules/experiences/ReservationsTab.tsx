@@ -181,7 +181,7 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
             <table className="dining-dense">
               <thead>
                 <tr>
-                  <th>Data</th><th>Ora</th><th>Camera</th><th>Ospite</th><th>Esperienza</th><th>Pax</th><th>Stato</th><th>Prezzo</th><th>Completato</th><th>Richieste</th><th></th>
+                  <th>Data</th><th>Ora</th><th>Camera</th><th>Ospite</th><th>Esperienza</th><th>Pax</th><th>Stato</th><th>Prezzo</th><th>Pagamento</th><th>Completato</th><th>Richieste</th><th></th>
                 </tr>
               </thead>
               <tbody>
@@ -208,6 +208,13 @@ export function ReservationsTab({ hotelId, canManage }: ReservationsTabProps) {
                           {total != null ? formatEuro(total) : '€ Aggiungi prezzo'}
                         </button>
                       ) : total != null ? formatEuro(total) : '—'}
+                    </td>
+                    <td>
+                      {total == null ? '—' : (
+                        <span className={`dining-pill status-${reservation.payment_status}`}>
+                          {reservation.payment_status === 'paid' ? 'Pagato' : 'Da pagare'}
+                        </span>
+                      )}
                     </td>
                     <td onClick={(event) => event.stopPropagation()}>
                       <button
