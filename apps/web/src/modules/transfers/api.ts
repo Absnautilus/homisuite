@@ -259,7 +259,7 @@ export interface TransferRow extends Transfer {
 export async function listTransfers(client: SupabaseClient, hotelId: string): Promise<TransferRow[]> {
   const { data, error } = await client
     .from('transfers')
-    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info), taxi_company:service_partners(name, payment_mode), route_commission:transfer_routes(commission_type, commission_basis, commission_rate)')
+    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info, last_lat, last_lng, last_location_at), taxi_company:service_partners(name, payment_mode), route_commission:transfer_routes(commission_type, commission_basis, commission_rate)')
     .eq('hotel_id', hotelId)
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })

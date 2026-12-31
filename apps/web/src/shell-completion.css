@@ -733,6 +733,7 @@ table.dining-dense th.sortable.is-sorted .arrow { opacity: 1; color: var(--accen
 .dining-rest-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .dining-tag-pill { font-size: 10.5px; font-weight: 700; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); padding: 1px 7px; border-radius: 999px; }
 .dining-rest-map { height: 520px; width: 100%; border-radius: var(--r-md); overflow: hidden; }
+.transfer-driver-map { height: 200px; width: 100%; border-radius: var(--r-md); overflow: hidden; }
 .dining-map-marker { background: transparent; border: 0; }
 .dining-switch-cell { display: flex; align-items: center; justify-content: center; }
 .dining-rest-row .dining-priority-input { justify-self: center; }

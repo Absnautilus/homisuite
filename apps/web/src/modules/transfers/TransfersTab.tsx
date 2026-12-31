@@ -14,6 +14,7 @@ import { DIAL_CODES, joinPhone, splitPhone } from './dialCodes'
 import { CountryFlag } from './CountryFlag'
 import { TRANSFER_STATUS_LABELS } from './types'
 import { readableTransfersError } from './readableTransfersError'
+import { TransferDetailSlideOver } from './TransferDetailSlideOver'
 
 interface TransfersTabProps {
   hotelId: string
@@ -29,6 +30,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [editing, setEditing] = useState<TransferRow | null>(null)
+  const [viewing, setViewing] = useState<TransferRow | null>(null)
   const [assigning, setAssigning] = useState<string | null>(null)
   const [completingId, setCompletingId] = useState<string | null>(null)
 
@@ -53,16 +55,17 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   useEffect(() => { void load() }, [load])
 
   // Honors Home's "apri nel modulo" deep link (?open=<id>) -- opens once
-  // the matching transfer has actually loaded (editing needs the full row,
-  // not just its id). Runs once per id so it doesn't reopen the modal if
-  // the person closes it and `transfers` happens to refresh afterwards.
+  // the matching transfer has actually loaded (the slide-over needs the
+  // full row, not just its id). Runs once per id so it doesn't reopen on
+  // its own if the person closes it and `transfers` happens to refresh
+  // afterwards.
   const [openedFromLink, setOpenedFromLink] = useState<string | null>(null)
   useEffect(() => {
     const openId = new URLSearchParams(window.location.search).get('open')
     if (!openId || openId === openedFromLink) return
     const match = transfers.find((t) => t.id === openId)
     if (match) {
-      setEditing(match)
+      setViewing(match)
       setOpenedFromLink(openId)
     }
   }, [transfers, openedFromLink])
@@ -140,13 +143,18 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
             </thead>
             <tbody>
               {visible.map((transfer) => (
-                <tr key={transfer.id} className={transfer.status === 'cancelled' ? 'dining-row-cancelled' : undefined}>
+                <tr
+                  key={transfer.id}
+                  className={transfer.status === 'cancelled' ? 'dining-row-cancelled' : undefined}
+                  onClick={() => setViewing(transfer)}
+                  style={{ cursor: 'pointer' }}
+                >
                   <td>{new Date(`${transfer.transfer_date}T00:00:00`).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })}</td>
                   <td>{transfer.transfer_time.slice(0, 5)}</td>
                   <td>{transfer.guest_first_name} {transfer.guest_last_name}</td>
                   <td>{transfer.room_number ?? '—'}</td>
                   <td>{transfer.route_from} → {transfer.route_to}</td>
-                  <td>
+                  <td onClick={(event) => event.stopPropagation()}>
                     {canManage && transfer.status !== 'completed' && transfer.status !== 'cancelled' ? (
                       <Select
                         id={`transfer-taxi-company-${transfer.id}`}
@@ -177,7 +185,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                       <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>Atteso via Stripe</div>
                     ) : null}
                   </td>
-                  <td>
+                  <td onClick={(event) => event.stopPropagation()}>
                     <button
                       type="button"
                       className={`flag-checkbox${transfer.status === 'completed' ? ' is-checked' : ''}`}
@@ -195,7 +203,7 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
                       return estimate != null ? <span className="muted">~ €{estimate.toFixed(2)}</span> : '—'
                     })()}
                   </td>
-                  <td>
+                  <td onClick={(event) => event.stopPropagation()}>
                     {canManage ? (
                       <button type="button" className="dining-activity-btn" title="Modifica transfer" aria-label="Modifica transfer" onClick={() => setEditing(transfer)}><Pencil size={15} /></button>
                     ) : null}
@@ -207,6 +215,14 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
           {!loading && visible.length === 0 ? <p className="muted" style={{ padding: 24, textAlign: 'center' }}>Nessun transfer trovato.</p> : null}
         </div>
       </FullscreenableCard>
+      <TransferDetailSlideOver
+        transfer={viewing}
+        canManage={canManage}
+        completingId={completingId}
+        onToggleCompleted={(transfer) => void onToggleCompleted(transfer)}
+        onEdit={(transfer) => { setViewing(null); setEditing(transfer) }}
+        onClose={() => setViewing(null)}
+      />
       <EditModal transfer={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load() }} />
     </>
   )

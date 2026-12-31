@@ -150,6 +150,12 @@ export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
   cancelled: 'Annullato',
 }
 
+export const TRANSFER_PAYMENT_METHOD_LABELS: Record<NonNullable<Transfer['payment_method']>, string> = {
+  cash: 'Contanti',
+  card_pos: 'POS',
+  online: 'Online',
+}
+
 export interface Transfer {
   id: string
   hotel_id: string
@@ -205,4 +211,10 @@ export interface TransferDriverSummary {
   name: string
   phone: string
   vehicle_info: string | null
+  // Self-reported by the driver's own browser while on an active trip
+  // (see partner_report_driver_location) -- null if they have no login,
+  // haven't shared a position yet, or denied the permission.
+  last_lat: number | null
+  last_lng: number | null
+  last_location_at: string | null
 }
