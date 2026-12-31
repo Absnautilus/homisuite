@@ -102,6 +102,13 @@ export interface PartnerDriver {
   phone: string
   vehicleInfo: string | null
   active: boolean
+  // Self-reported by the driver's own browser (see
+  // partner_report_driver_location) while they have an active trip --
+  // null for a driver with no login, or one who hasn't shared a position
+  // yet (or ever denied the permission).
+  lastLat: number | null
+  lastLng: number | null
+  lastLocationAt: string | null
 }
 
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {

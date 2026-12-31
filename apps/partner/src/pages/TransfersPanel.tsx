@@ -1,19 +1,21 @@
 import type { FormEvent } from 'react'
 import type { Vehicle } from './FleetPanel'
 import { supabase } from '../lib/supabase'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ChevronDown, LayoutGrid, Link2, List, Plus } from 'lucide-react'
 import { useUndo } from '@homisuite/ui'
 import {
   assignDriver,
   createDriver,
   createTransferPaymentLink,
+  reportDriverLocation,
   respondToTransfer,
   setTransferPayment,
   updateTripStatus,
 } from '../api'
 import { PAYMENT_METHOD_LABELS, TRANSFER_STATUS_LABELS } from '../types'
 import type { PartnerDriver, PartnerPaymentSettings, PartnerTransfer } from '../types'
+import { DriversMap } from './DriversMap'
 
 type SubTab = 'active' | 'history'
 type ViewMode = 'cards' | 'table'
@@ -187,6 +189,38 @@ export function TransfersPanel({
       setLinkBusyId(null)
     }
   }
+
+  // Reports this driver's own position while they have a trip actually
+  // assigned or under way -- never when idle, so a driver who's logged in
+  // but off duty isn't tracked for no reason. watchPosition fires far more
+  // often than the server needs, so a ref throttles real sends to about
+  // once every 20s; the browser's own permission prompt (and a denial)
+  // are handled by just not sending anything, no UI of their own.
+  const hasActiveTrip = isDriver && !!myDriverId && transfers.some(
+    (t) => t.driver_id === myDriverId && (t.status === 'assigned' || t.status === 'in_progress'),
+  )
+  const lastLocationSentAt = useRef(0)
+  useEffect(() => {
+    if (!hasActiveTrip || typeof navigator === 'undefined' || !navigator.geolocation) return
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const now = Date.now()
+        if (now - lastLocationSentAt.current < 20_000) return
+        lastLocationSentAt.current = now
+        void reportDriverLocation(position.coords.latitude, position.coords.longitude).catch(() => {
+          // Best-effort -- a missed update just means a stale dot on the
+          // dispatcher's map until the next successful one.
+        })
+      },
+      () => {
+        // Permission denied or unavailable -- nothing to report, and
+        // nothing to surface here either; the driver still sees and
+        // drives their own trip exactly as before this existed.
+      },
+      { enableHighAccuracy: false, maximumAge: 15_000 },
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [hasActiveTrip])
 
   // Admin/dispatcher always gets the dense table (same idea as the hotel's
   // own transfers table); only a driver login gets a choice, remembered
@@ -644,6 +678,8 @@ export function TransfersPanel({
               })}
             </div>
           )}
+
+          <DriversMap drivers={drivers} statusOf={driverStatus} />
         </div>
       ) : null}
 

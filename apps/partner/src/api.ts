@@ -437,13 +437,28 @@ export async function getCanViewAllTransfers(servicePartnerId: string): Promise<
 export async function listMyDrivers(): Promise<PartnerDriver[]> {
   const { data, error } = await supabase
     .from('transfer_drivers')
-    .select('id, name, phone, vehicle_info, active')
+    .select('id, name, phone, vehicle_info, active, last_lat, last_lng, last_location_at')
     .order('active', { ascending: false })
     .order('name')
   if (error) throw error
-  return (data as { id: string; name: string; phone: string; vehicle_info: string | null; active: boolean }[]).map((row) => ({
+  return (
+    data as {
+      id: string; name: string; phone: string; vehicle_info: string | null; active: boolean
+      last_lat: number | null; last_lng: number | null; last_location_at: string | null
+    }[]
+  ).map((row) => ({
     id: row.id, name: row.name, phone: row.phone, vehicleInfo: row.vehicle_info, active: row.active,
+    lastLat: row.last_lat, lastLng: row.last_lng, lastLocationAt: row.last_location_at,
   }))
+}
+
+// Called from the driver's own device while they have an active trip (see
+// TransfersPanel's geolocation effect) -- partner_report_driver_location
+// resolves which transfer_drivers row this is from auth.uid() itself, so
+// no driver id is passed here.
+export async function reportDriverLocation(lat: number, lng: number): Promise<void> {
+  const { error } = await supabase.rpc('partner_report_driver_location', { p_lat: lat, p_lng: lng })
+  if (error) throw error
 }
 
 export async function createDriver(servicePartnerId: string, name: string, phone: string, vehicleInfo: string | null): Promise<string> {
