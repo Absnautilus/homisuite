@@ -39,6 +39,7 @@ interface SelectOptionProps extends OptionHTMLAttributes<HTMLOptionElement> {
 // change, and renders a hidden input under `name` so it still participates
 // in FormData-based form submission the same way a native select would.
 export function Select({
+  ariaLabel,
   id,
   name,
   value,
@@ -49,6 +50,7 @@ export function Select({
   triggerClassName,
 }: {
   id?: string
+  ariaLabel?: string
   name: string
   value: string
   onChange: (value: string) => void
@@ -150,6 +152,7 @@ export function Select({
         type="button"
         id={id}
         disabled={disabled}
+        aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => {

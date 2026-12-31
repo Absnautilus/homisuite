@@ -1,3 +1,4 @@
+import { Select } from '../components/Select'
 import {useState} from 'react'
 import {Button,Checkbox,IconButton} from '@homisuite/ui'
 import {Puzzle,Plus,Trash2,Pencil} from 'lucide-react'
@@ -58,7 +59,7 @@ export function Offer<T extends Plan>({page,plans,catalog,edit,go}:{page:number;
  const [query,Q]=useState(''),[filter,F]=useState(''),[rooms,R]=useState(''),[cycle,C]=useState('')
  const match=(s:string)=>s.toLowerCase().includes(query.trim().toLowerCase())
  if(page===12)return <>
- <div className="mk-tools"><input type="search" placeholder="Cerca modulo" value={query} onChange={e=>Q(e.target.value)}/><select aria-label="Stato" value={filter} onChange={e=>F(e.target.value)}><option value="">Tutti gli stati</option>{Object.entries(statuses).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></div>
+ <div className="mk-tools"><input type="search" placeholder="Cerca modulo" value={query} onChange={e=>Q(e.target.value)}/><Select name="filtro-offerta" ariaLabel="Stato" value={filter} onChange={F}><option value="">Tutti gli stati</option>{Object.entries(statuses).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></div>
  <section><h2>Catalogo di piattaforma · {catalog.length}</h2><p className="price-note">Stati impostati in app.homisuite. Le abilitazioni dei singoli hotel possono variare.</p>
  {catalog.filter(m=>(!filter||m.status===filter)&&match(title(m)+' '+m.display_name)).map(m=>{
  const Icon=MODULE_CATALOG[m.slug]?.icon||Puzzle
@@ -70,9 +71,9 @@ export function Offer<T extends Plan>({page,plans,catalog,edit,go}:{page:number;
  const all=visible.map(({r})=>({...r,clients:cycle==='year'?'':r.clients,prepaid:cycle==='month'?'':r.prepaid}))
  return <>
  <div className="mk-tools"><input type="search" placeholder="Cerca piano" value={query} onChange={e=>Q(e.target.value)}/>
- <select aria-label="Modulo incluso" value={filter} onChange={e=>F(e.target.value)}><option value="">Tutti i moduli</option>{catalog.map(m=><option key={m.id} value={m.id}>{title(m)}</option>)}</select>
+ <Select name="filtro-offerta" ariaLabel="Modulo incluso" value={filter} onChange={F}><option value="">Tutti i moduli</option>{catalog.map(m=><option key={m.id} value={m.id}>{title(m)}</option>)}</Select>
  <input aria-label="Camere hotel" className="price-rooms" type="number" min="1" placeholder="N. camere" value={rooms} onChange={e=>R(e.target.value)}/>
- <select aria-label="Periodicità" value={cycle} onChange={e=>C(e.target.value)}><option value="">Tutte le tariffe</option><option value="month">Mensile</option><option value="year">Annuale</option></select>
+ <Select name="filtro-offerta" ariaLabel="Periodicità" value={cycle} onChange={C}><option value="">Tutte le tariffe</option><option value="month">Mensile</option><option value="year">Annuale</option></Select>
  <Button variant="ghost" onClick={()=>{Q('');F('');R('');C('')}}>Azzera filtri</Button></div>
  {projection&&<><Summary rows={all}/><p className="price-note">Scenario delle fasce visibili, inclusi i piani in prova. Ogni hotel resta 12 mesi. Gli annuali pagano al primo mese. Importi lordi prima di imposte e costi. Modifica un piano per impostare quanti hotel prevedi per fascia.</p></>}
  <section><h2>{projection?'Ricavi per fascia':'Confronto tra piani'}<Button size="sm" onClick={()=>go(projection?1:13)}>{projection?'Piani':'Proiezioni'}</Button></h2>
