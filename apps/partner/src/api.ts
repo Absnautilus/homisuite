@@ -2,7 +2,8 @@ import { supabase } from './lib/supabase'
 import type {
   CommercialAgreement, CommissionBasis, CommissionType, HotelDirectoryResult, HotelRequestInitiator, HotelRequestStatus,
   NegotiationStatus, PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerHours, PartnerKind,
-  PartnerPaymentMode, PartnerPaymentSettings, PartnerReservation, PartnerTerms, PartnerTransfer, SelfRegisterableKind,
+  PartnerNavVisibility, PartnerPaymentMode, PartnerPaymentSettings, PartnerReservation, PartnerTerms, PartnerTransfer,
+  SelfRegisterableKind,
 } from './types'
 
 // Untyped SupabaseClient (see lib/supabase.ts) -- same escape hatch the
@@ -38,6 +39,7 @@ export async function getMyPartner(): Promise<{
   businessName: string
   kind: PartnerKind
   capacity: PartnerCapacity
+  navVisibility: PartnerNavVisibility
   directoryAccess: boolean
   paymentSettings: PartnerPaymentSettings
 }> {
@@ -48,7 +50,9 @@ export async function getMyPartner(): Promise<{
   if (!auth.session) throw new SignedOutError('signed_out')
   const { data, error } = await supabase
     .from('service_partner_users')
-    .select('service_partner_id, service_partners(name, kind, seats_indoor, seats_outdoor, availability_notes, directory_access)')
+    .select(
+      'service_partner_id, service_partners(name, kind, seats_indoor, seats_outdoor, availability_notes, directory_access, nav_show_transfer, nav_show_dining, nav_show_experiences, nav_show_specials)',
+    )
     .eq('active', true)
     .eq('auth_user_id', auth.session.user.id)
     .maybeSingle()
@@ -60,6 +64,10 @@ export async function getMyPartner(): Promise<{
     seats_outdoor: number | null
     availability_notes: string | null
     directory_access: boolean
+    nav_show_transfer: boolean
+    nav_show_dining: boolean
+    nav_show_experiences: boolean
+    nav_show_specials: boolean
   } | null
   if (!data || !partner) throw new NoPartnerAccountError('no_active_partner_account')
   const servicePartnerId = data.service_partner_id as string
@@ -76,6 +84,12 @@ export async function getMyPartner(): Promise<{
     businessName: partner.name,
     kind: partner.kind,
     capacity: { seatsIndoor: partner.seats_indoor, seatsOutdoor: partner.seats_outdoor, availabilityNotes: partner.availability_notes },
+    navVisibility: {
+      transfer: partner.nav_show_transfer,
+      dining: partner.nav_show_dining,
+      experiences: partner.nav_show_experiences,
+      specials: partner.nav_show_specials,
+    },
     directoryAccess: partner.directory_access,
     paymentSettings,
   }
@@ -148,6 +162,16 @@ export async function updateCapacity(capacity: PartnerCapacity): Promise<void> {
     p_seats_indoor: capacity.seatsIndoor,
     p_seats_outdoor: capacity.seatsOutdoor,
     p_availability_notes: capacity.availabilityNotes,
+  })
+  if (error) throw error
+}
+
+export async function updateNavVisibility(visibility: PartnerNavVisibility): Promise<void> {
+  const { error } = await supabase.rpc('partner_update_nav_visibility', {
+    p_show_transfer: visibility.transfer,
+    p_show_dining: visibility.dining,
+    p_show_experiences: visibility.experiences,
+    p_show_specials: visibility.specials,
   })
   if (error) throw error
 }

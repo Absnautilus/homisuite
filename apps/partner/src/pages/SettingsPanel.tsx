@@ -4,9 +4,13 @@ import { Car, Compass, ExternalLink, Gift, Moon, Plus, Settings, Sun, Trash2, Ut
 import {
   addBlackoutDate, createDriver, createStripeConnectOnboardingLink, deleteBlackoutDate, listMyBlackoutDates,
   listMyHours, setDriverActive, setMyHours, setPaymentMode, StripeConnectOnboardingError, updateCapacity,
+  updateNavVisibility,
 } from '../api'
 import { DAY_LABELS } from '../types'
-import type { PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind, PartnerPaymentMode, PartnerPaymentSettings } from '../types'
+import type {
+  PartnerBlackoutDate, PartnerCapacity, PartnerDriver, PartnerHours, PartnerKind, PartnerNavVisibility,
+  PartnerPaymentMode, PartnerPaymentSettings,
+} from '../types'
 
 type SettingsTab = 'general' | 'transfer' | 'dining' | 'experiences' | 'specials'
 
@@ -14,9 +18,12 @@ interface SettingsPanelProps {
   dining: boolean
   experiences: boolean
   specials: boolean
+  isTaxiCompany: boolean
   servicePartnerId: string
   initialCapacity: PartnerCapacity
   onCapacitySaved: (capacity: PartnerCapacity) => void
+  navVisibility: PartnerNavVisibility
+  onNavVisibilityChanged: (visibility: PartnerNavVisibility) => void
   businessName: string | null
   email: string | null
   kind: PartnerKind | null
@@ -28,8 +35,9 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
-  dining, experiences, specials, servicePartnerId, initialCapacity, onCapacitySaved, businessName, email, kind, drivers,
-  onDriversChanged, role, paymentSettings, onPaymentSettingsChanged,
+  dining, experiences, specials, isTaxiCompany, servicePartnerId, initialCapacity, onCapacitySaved, navVisibility,
+  onNavVisibilityChanged, businessName, email, kind, drivers, onDriversChanged, role, paymentSettings,
+  onPaymentSettingsChanged,
 }: SettingsPanelProps) {
   // Which sections apply depends on which lines of business this account
   // actually runs -- shown via the same ModuleNav chrome every app.homisuite
@@ -51,6 +59,21 @@ export function SettingsPanel({
 
   const [theme, setTheme] = useState(() => resolveTheme(readStoredThemePreference()))
   useEffect(() => subscribeThemeChange(() => setTheme(resolveTheme(readStoredThemePreference()))), [])
+
+  const [savingNavVisibility, setSavingNavVisibility] = useState(false)
+  async function toggleNavVisibility(key: keyof PartnerNavVisibility, value: boolean) {
+    const next = { ...navVisibility, [key]: value }
+    setSavingNavVisibility(true)
+    setError(null)
+    try {
+      await updateNavVisibility(next)
+      onNavVisibilityChanged(next)
+    } catch {
+      setError('Non è stato possibile aggiornare la visibilità. Riprova.')
+    } finally {
+      setSavingNavVisibility(false)
+    }
+  }
 
   const [seatsIndoor, setSeatsIndoor] = useState(initialCapacity.seatsIndoor?.toString() ?? '')
   const [seatsOutdoor, setSeatsOutdoor] = useState(initialCapacity.seatsOutdoor?.toString() ?? '')
@@ -300,6 +323,32 @@ export function SettingsPanel({
             <Button variant="chip" size="sm" pressed={theme === 'dark'} aria-label="Tema scuro" onClick={() => setThemePreference('dark')}><Moon size={15} /></Button>
           </span>
         </div>
+      </section>
+
+      <section className="partner-settings-section">
+        <h2>Visibilità sidebar</h2>
+        <p className="muted" style={{ marginTop: -4, marginBottom: 4 }}>
+          Nascondi dalla sidebar le categorie che non vuoi mostrare al team, senza toccare i servizi attivi.
+        </p>
+        {(
+          [
+            ...(isTaxiCompany ? [{ key: 'transfer' as const, label: 'Transfer' }] : []),
+            ...(dining ? [{ key: 'dining' as const, label: 'Ristorazione' }] : []),
+            ...(experiences ? [{ key: 'experiences' as const, label: 'Esperienze' }] : []),
+            ...(specials ? [{ key: 'specials' as const, label: 'Specials' }] : []),
+          ]
+        ).map(({ key, label }) => (
+          <div key={key} className="partner-account-row">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Checkbox
+                checked={navVisibility[key]}
+                disabled={savingNavVisibility}
+                onCheckedChange={(checked) => void toggleNavVisibility(key, checked)}
+              />
+              {label}
+            </label>
+          </div>
+        ))}
       </section>
 
       {role === 'manager' && paymentSettings && (

@@ -146,6 +146,17 @@ export interface PartnerCapacity {
   availabilityNotes: string | null
 }
 
+// Whether each sidebar category shows, independent of whether the catalog
+// actually has anything in it -- a manager can hide a category they still
+// run (see partner_update_nav_visibility). apps/partner's own tabItems
+// requires both this AND the existing catalog/kind presence check.
+export interface PartnerNavVisibility {
+  transfer: boolean
+  dining: boolean
+  experiences: boolean
+  specials: boolean
+}
+
 export interface PartnerHours {
   id: string
   dayOfWeek: number

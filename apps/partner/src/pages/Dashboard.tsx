@@ -25,7 +25,10 @@ import {
 import { clearPendingSignup, readPendingSignup } from './SignupScreen'
 import { supabase } from '../lib/supabase'
 import { TERMINAL_RESERVATION_STATUSES } from '../types'
-import type { PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerKind, PartnerPaymentSettings, PartnerReservation, PartnerTerms, PartnerTransfer } from '../types'
+import type {
+  PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerKind, PartnerNavVisibility, PartnerPaymentSettings,
+  PartnerReservation, PartnerTerms, PartnerTransfer,
+} from '../types'
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
 import { TransfersPanel } from './TransfersPanel'
@@ -56,6 +59,7 @@ export function Dashboard() {
   const [requests, setRequests] = useState<RequestRow[]>([])
   const [kind, setKind] = useState<PartnerKind | null>(null)
   const [capacity, setCapacity] = useState<PartnerCapacity | null>(null)
+  const [navVisibility, setNavVisibility] = useState<PartnerNavVisibility | null>(null)
   const [paymentSettings, setPaymentSettings] = useState<PartnerPaymentSettings | null>(null)
   const [reservations, setReservations] = useState<PartnerReservation[] | null>(null)
   const [transfers, setTransfers] = useState<PartnerTransfer[] | null>(null)
@@ -104,6 +108,7 @@ export function Dashboard() {
       setBusinessName(partner.businessName)
       setKind(partner.kind)
       setCapacity(partner.capacity)
+      setNavVisibility(partner.navVisibility)
       setDirectoryAccess(partner.directoryAccess)
       setPaymentSettings(partner.paymentSettings)
       const [hotelRequestList, termsList] = await Promise.all([listMyHotelRequests(), listMyTerms()])
@@ -308,22 +313,26 @@ export function Dashboard() {
   const pendingCount = (reservations ?? []).filter(
     (r) => !TERMINAL_RESERVATION_STATUSES.includes(r.confirmation_status),
   ).length
+  // Each togglable category needs both: the account actually runs it
+  // (kind/catalog, unchanged) AND the manager hasn't hidden it from the
+  // sidebar (navVisibility, defaults true -- see partner_update_nav_visibility).
+  // navVisibility is briefly null only during the very first load.
   const tabItems = [
     { value: 'hub', label: 'Panoramica' },
-    ...(isTaxiCompany
+    ...(isTaxiCompany && navVisibility?.transfer !== false
       ? [
           { value: 'transfer', label: 'Centrale Transfer' },
           ...(fleetReady ? [{ value: 'fleet', label: 'Flotta e listini' }] : []),
         ]
       : []),
-    ...(catalog.some((c) => c.module === 'dining')
+    ...(catalog.some((c) => c.module === 'dining') && navVisibility?.dining !== false
       ? [
           { value: 'prenotazioni', label: `Prenotazioni${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
           { value: 'calendario', label: 'Calendario' },
         ]
       : []),
     ...(['experiences', 'specials'] as const)
-      .filter((m) => catalog.some((c) => c.module === m))
+      .filter((m) => catalog.some((c) => c.module === m) && navVisibility?.[m] !== false)
       .map((value) => ({ value, label: value === 'experiences' ? 'Esperienze' : 'Specials' })),
     { value: 'agreements', label: 'Hotel e commissioni' },
     ...(role === 'manager' ? [{ value: 'team', label: 'Collaboratori' }] : []),
@@ -468,14 +477,17 @@ export function Dashboard() {
           </>
         ) : current === 'calendario' ? (
           <CalendarPanel reservations={reservations ?? []} />
-        ) : servicePartnerId && capacity ? (
+        ) : servicePartnerId && capacity && navVisibility ? (
           <SettingsPanel
             dining={catalog.some((c) => c.module === 'dining')}
             experiences={catalog.some((c) => c.module === 'experiences')}
             specials={catalog.some((c) => c.module === 'specials')}
+            isTaxiCompany={isTaxiCompany}
             servicePartnerId={servicePartnerId}
             initialCapacity={capacity}
             onCapacitySaved={setCapacity}
+            navVisibility={navVisibility}
+            onNavVisibilityChanged={setNavVisibility}
             businessName={businessName}
             email={email}
             kind={kind}
