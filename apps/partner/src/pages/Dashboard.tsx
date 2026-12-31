@@ -29,6 +29,7 @@ import type { PartnerCapacity, PartnerDriver, PartnerHotelRequest, PartnerKind, 
 import { ReservationsPanel } from './ReservationsPanel'
 import { CalendarPanel } from './CalendarPanel'
 import { TransfersPanel } from './TransfersPanel'
+import { DriverHome } from './DriverHome'
 import { SettingsPanel } from './SettingsPanel'
 
 import { ServicesPanel, type Service, type RequestRow } from './ServicesPanel'
@@ -70,6 +71,7 @@ export function Dashboard() {
   const [terms, setTerms] = useState<PartnerTerms[]>([])
   const [myDriverId, setMyDriverId] = useState<string | null>(null)
   const [canViewAllTransfers, setCanViewAllTransfers] = useState(false)
+  const [driverTab, setDriverTab] = useState<'dashboard' | 'transfer'>('dashboard')
 
   // AuthGate only ever renders this once a session exists, so this is just
   // reading what's already there -- not re-checking whether one does.
@@ -263,8 +265,26 @@ export function Dashboard() {
               {error}
             </p>
           ) : null}
+          <div className="partner-subtabs">
+            <button
+              type="button"
+              className={`partner-subtab${driverTab === 'dashboard' ? ' is-active' : ''}`}
+              onClick={() => setDriverTab('dashboard')}
+            >
+              Panoramica
+            </button>
+            <button
+              type="button"
+              className={`partner-subtab${driverTab === 'transfer' ? ' is-active' : ''}`}
+              onClick={() => setDriverTab('transfer')}
+            >
+              Le mie corse
+            </button>
+          </div>
           {!loaded ? (
             <p className="muted">Caricamento…</p>
+          ) : driverTab === 'dashboard' ? (
+            <DriverHome transfers={transfers ?? []} myDriverId={myDriverId} drivers={drivers} />
           ) : (
             <TransfersPanel
               transfers={transfers ?? []}
