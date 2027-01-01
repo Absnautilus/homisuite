@@ -16,6 +16,16 @@
 .account-popover-head div { min-width: 0; display: grid; gap: 1px; }
 .account-popover-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .account-popover-head small { color: var(--muted); font-size: 10px; }
+.notifications-trigger { position: relative; flex: 0 0 auto; }
+.notifications-dot { position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 9.5px; font-weight: 800; display: grid; place-items: center; padding: 0 3px; line-height: 1; }
+.notifications-list { max-height: 320px; overflow-y: auto; }
+.notifications-list-head { padding: 10px 13px 4px; font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.notifications-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 13px; color: var(--ink-2); text-decoration: none; }
+.notifications-item:hover { background: var(--surface-2); }
+.notifications-item-icon { width: 26px; height: 26px; border-radius: 7px; background: var(--amber-bg, var(--surface-2)); color: var(--amber-ink, var(--muted)); display: grid; place-items: center; flex-shrink: 0; }
+.notifications-item-text { min-width: 0; display: grid; gap: 1px; }
+.notifications-item-name { font-size: 12.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notifications-item-detail { font-size: 11px; color: var(--muted); }
 .account-menu-row, .account-language-row { width: 100%; min-height: 44px; padding: 9px 12px; display: flex; align-items: center; gap: 9px; border: 0; background: transparent; color: var(--ink-2); text-align: left; }
 .account-menu-row { cursor: pointer; }
 .account-menu-row:hover { background: var(--surface-2); }

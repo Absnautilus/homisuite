@@ -49,9 +49,15 @@ export function HousekeepingOpsPage() {
   const [canManage, setCanManage] = useState(false)
   const isMobile = useIsMobile()
 
-  const [tab, setTab] = useRememberedTab('housekeeping-ops.tab', 'pulizia', null)
-  const [puliziaSubtab, setPuliziaSubtab] = useRememberedTab('housekeeping-ops.pulizia.subtab', 'oggi', null)
-  const [fornitoriSubtab, setFornitoriSubtab] = useRememberedTab('housekeeping-ops.fornitori.subtab', 'scorte', null)
+  // ?tab=/?sub= deep link (NotificationsBell's low-stock alerts land on
+  // fornitori/scorte this way), same pattern as TransfersPage's own ?tab=.
+  const queryParams = new URLSearchParams(window.location.search)
+  const queryTab = queryParams.get('tab')
+  const querySub = queryParams.get('sub')
+
+  const [tab, setTab] = useRememberedTab('housekeeping-ops.tab', 'pulizia', PRIMARY_TABS.some((t) => t.value === queryTab) ? queryTab : null)
+  const [puliziaSubtab, setPuliziaSubtab] = useRememberedTab('housekeeping-ops.pulizia.subtab', 'oggi', queryTab === 'pulizia' && PULIZIA_SUBTABS.some((t) => t.value === querySub) ? querySub : null)
+  const [fornitoriSubtab, setFornitoriSubtab] = useRememberedTab('housekeeping-ops.fornitori.subtab', 'scorte', queryTab === 'fornitori' && FORNITORI_SUBTABS.some((t) => t.value === querySub) ? querySub : null)
 
   useEffect(() => {
     if (!propertyId) return
