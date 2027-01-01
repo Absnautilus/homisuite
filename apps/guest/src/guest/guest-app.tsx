@@ -185,7 +185,19 @@ export function GuestApp() {
     fetchAvailableModules()
       .then((modules) => {
         if (cancelled) return
-        setAvailableModules(modules)
+        // guest_available_modules reads modules.guest_facing, a general
+        // admin toggle (Platform > Moduli) that says nothing about whether
+        // THIS directory actually knows how to render that module's own
+        // discover/mine flow -- Transfer and Smart Inbox are both flagged
+        // guest_facing for reasons of their own (Transfer's is its
+        // no-login pre-arrival request intake; see
+        // 20261207140000_transfers_module_step1.sql's own header) with no
+        // directory tile built here at all. Selecting one left the guest
+        // on a dead end: an empty "I nostri servizi" card and no way back,
+        // since the big if/else below has no branch for an unrecognized
+        // slug. Only ever show/select the ones this file's own
+        // MODULE_LABELS actually covers.
+        setAvailableModules(modules.filter((m) => m.slug in MODULE_LABELS))
       })
       .catch(() => {
         // A genuinely transient failure here shouldn't strand the guest on
