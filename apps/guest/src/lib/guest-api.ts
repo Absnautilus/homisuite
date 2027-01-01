@@ -391,6 +391,10 @@ export async function fetchAvailableModules(): Promise<AvailableModule[]> {
 }
 
 export interface StayInfo {
+  // The token's own hotel -- compare against getHotelId() (the one
+  // currently resolved from the URL slug) before trusting this stay at
+  // all; see guest-app.tsx's own cross-hotel session guard.
+  hotel_id: string
   room_number: string
   guest_last_name: string
   check_out_at: string

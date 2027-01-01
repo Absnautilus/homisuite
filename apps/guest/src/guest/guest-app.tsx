@@ -5,6 +5,7 @@ import { SectionCard } from '@/components/section-card'
 import { brandColorStyle } from '@/lib/brand-color'
 import { cn } from '@/lib/cn'
 import { clearGuestToken, getGuestToken, setGuestToken } from '@/lib/guest-token'
+import { getHotelId } from '@/lib/env'
 import {
   fetchAvailableModules,
   getHotelLogoUrl,
@@ -121,18 +122,36 @@ export function GuestApp() {
     setSelectedModuleSlug(null)
   }
 
+  // Gated on hotelResolved, not just token -- same race this guards
+  // against as the fetchAvailableModules effect below, plus the actual
+  // reason it's needed here: comparing the stay's own hotel_id against
+  // the currently resolved one requires that resolution to have already
+  // happened.
   useEffect(() => {
     if (!token) {
       setChecked(true)
       return
     }
+    if (hotelResolved !== true) return
     let cancelled = false
     listMyRequests(token)
       .then(() => {
         if (cancelled) return
-        setChecked(true)
         getStayInfo(token).then((info) => {
-          if (!cancelled) setStay(info)
+          if (cancelled) return
+          // A token that's still valid, but for a DIFFERENT hotel than the
+          // one currently resolved (a stale login from an earlier stay
+          // elsewhere, or a bare-origin visit falling back to a stored
+          // hotel id) -- treat it the same as an expired/invalid session
+          // rather than showing this hotel's directory under someone
+          // else's stay. See this migration's own header:
+          // 20270101140000_guest_stay_info_hotel_id.sql.
+          if (info && info.hotel_id !== getHotelId()) {
+            onSessionExpired()
+            return
+          }
+          setChecked(true)
+          setStay(info)
         })
       })
       .catch((err) => {
@@ -148,7 +167,7 @@ export function GuestApp() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, hotelResolved])
 
   // Hotel-scoped, not stay-scoped -- fetched as soon as there's a session,
   // independently of the stay info request above.
