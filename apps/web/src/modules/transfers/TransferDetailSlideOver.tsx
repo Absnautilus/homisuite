@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Boxes, Car, Check, Hash, Phone } from 'lucide-react'
+import { ArrowRight, Boxes, Car, Check, Hash, Luggage, Phone, Users } from 'lucide-react'
 import { TRANSFER_PAYMENT_METHOD_LABELS, TRANSFER_STATUS_LABELS, type TransferStatus } from './types'
 import type { TransferRow } from './api'
 import { estimateEtaMinutes } from './eta'
@@ -47,7 +47,9 @@ interface TransferDetailSlideOverProps {
   transfer: TransferRow | null
   canManage: boolean
   completingId: string | null
+  payingId: string | null
   onToggleCompleted: (transfer: TransferRow) => void
+  onSetPayment: (transfer: TransferRow, paid: boolean, method?: 'cash' | 'card_pos') => void
   onEdit: (transfer: TransferRow) => void
   onClose: () => void
 }
@@ -94,7 +96,7 @@ function DriverLocationMap({ lat, lng }: { lat: number; lng: number }) {
   return <div ref={containerRef} className="transfer-driver-map" />
 }
 
-export function TransferDetailSlideOver({ transfer, canManage, completingId, onToggleCompleted, onEdit, onClose }: TransferDetailSlideOverProps) {
+export function TransferDetailSlideOver({ transfer, canManage, completingId, payingId, onToggleCompleted, onSetPayment, onEdit, onClose }: TransferDetailSlideOverProps) {
   // Keeps the ETA countdown below roughly live while a trip is in progress
   // and this panel stays open -- estimateEtaMinutes itself is a pure
   // function of the clock, so ticking a counter is the only way to make it
@@ -128,11 +130,20 @@ export function TransferDetailSlideOver({ transfer, canManage, completingId, onT
     >
       <div>
         <p className="detail-hero-name">{transfer.guest_first_name} {transfer.guest_last_name}</p>
-        <p className="detail-hero-item">
-          {transfer.route_from} → {transfer.route_to} · {transfer.pax} {transfer.pax === 1 ? 'persona' : 'persone'}
-          {totalBags > 0 ? `, ${totalBags} ${totalBags === 1 ? 'bagaglio' : 'bagagli'}` : ''}
-        </p>
+        <div className="transfer-route">
+          <div className="transfer-route-point">
+            <span className="transfer-route-label">Da</span>
+            <span className="transfer-route-value">{transfer.route_from}</span>
+          </div>
+          <span className="transfer-route-arrow"><ArrowRight size={14} /></span>
+          <div className="transfer-route-point">
+            <span className="transfer-route-label">A</span>
+            <span className="transfer-route-value">{transfer.route_to}</span>
+          </div>
+        </div>
         <div className="detail-hero-meta">
+          <div className="m"><span className="m-icon"><Users size={14} /></span><span className="m-text"><span className="k">Persone</span><span className="v">{transfer.pax}</span></span></div>
+          <div className="m"><span className="m-icon"><Luggage size={14} /></span><span className="m-text"><span className="k">Bagagli</span><span className="v">{totalBags}</span></span></div>
           <div className="m"><span className="m-icon"><Boxes size={14} /></span><span className="m-text"><span className="k">Camera</span><span className="v">{transfer.room_number ?? '—'}</span></span></div>
           <div className="m"><span className="m-icon"><Hash size={14} /></span><span className="m-text"><span className="k">Prenotazione</span><span className="v">{transfer.booking_number ?? '—'}</span></span></div>
         </div>
@@ -176,7 +187,25 @@ export function TransferDetailSlideOver({ transfer, canManage, completingId, onT
             </span>
           </div>
           {transfer.payment_status === 'unpaid' && transfer.taxi_company_payment_mode === 'stripe_connect' ? (
-            <p className="dining-visibility-note" style={{ marginTop: 10 }}>Atteso via Stripe: la compagnia incassa online, nessuna azione richiesta.</p>
+            <p className="dining-visibility-note" style={{ marginTop: 10 }}>Atteso via Stripe: la compagnia incassa online, nessuna azione richiesta. Se l'ospite ha comunque pagato in hotel, puoi comunque segnarlo qui sotto.</p>
+          ) : null}
+          {canManage && transfer.status !== 'cancelled' ? (
+            <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {transfer.payment_status === 'paid' ? (
+                <button type="button" className="secondary-action" disabled={payingId === transfer.id} onClick={() => onSetPayment(transfer, false)}>
+                  Annulla pagamento
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="secondary-action" disabled={payingId === transfer.id} onClick={() => onSetPayment(transfer, true, 'cash')}>
+                    Incassato · Contanti
+                  </button>
+                  <button type="button" className="secondary-action" disabled={payingId === transfer.id} onClick={() => onSetPayment(transfer, true, 'card_pos')}>
+                    Incassato · POS
+                  </button>
+                </>
+              )}
+            </div>
           ) : null}
         </div>
       ) : null}

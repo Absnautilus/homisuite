@@ -7,12 +7,12 @@ import { StayLinkField } from '../../components/StayLinkField'
 import { supabase } from '../../core/client'
 import {
   assignTaxiCompany, estimateCommission, listActiveTaxiCompaniesForHotel, listGenericTermsByTaxiCompany,
-  listTransfers, setTransferCompleted, subscribeToTransfers, updateTransferFields,
+  listTransfers, setTransferCompleted, setTransferPaymentStaff, subscribeToTransfers, updateTransferFields,
   type ActiveTaxiCompany, type GenericCommissionTerms, type TransferFieldsInput, type TransferRow,
 } from './api'
 import { DIAL_CODES, joinPhone, splitPhone } from './dialCodes'
 import { CountryFlag } from './CountryFlag'
-import { TRANSFER_STATUS_LABELS } from './types'
+import { TRANSFER_PAYMENT_METHOD_LABELS, TRANSFER_STATUS_LABELS } from './types'
 import { readableTransfersError } from './readableTransfersError'
 import { TransferDetailSlideOver } from './TransferDetailSlideOver'
 
@@ -33,6 +33,8 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
   const [viewing, setViewing] = useState<TransferRow | null>(null)
   const [assigning, setAssigning] = useState<string | null>(null)
   const [completingId, setCompletingId] = useState<string | null>(null)
+  const [payingId, setPayingId] = useState<string | null>(null)
+  const pushUndo = useUndo()
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +72,19 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
     }
   }, [transfers, openedFromLink])
 
+  // Keeps the open slide-over showing live data after any reload() --
+  // without this, a mutation made from inside the panel itself (toggling
+  // completato, marking a payment) would only be visible once you closed
+  // and reopened it, since `viewing` is a snapshot taken at the moment of
+  // the row click rather than a derived view of `transfers`.
+  useEffect(() => {
+    setViewing((current) => {
+      if (!current) return current
+      const fresh = transfers.find((t) => t.id === current.id)
+      return fresh ?? current
+    })
+  }, [transfers])
+
   // Reassignment allowed from any non-terminal status, not just when
   // unassigned -- assign_transfer_taxi_company itself rejects a
   // completed/cancelled transfer, this just avoids showing a picker that
@@ -101,6 +116,34 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
       setError(readableTransfersError(cause))
     } finally {
       setCompletingId(null)
+    }
+  }
+
+  // Mirrors apps/partner's own markPaid/unmarkPaid: same undo affordance,
+  // so a staff mis-tap is as reversible here as it is on the taxi
+  // company's side.
+  async function onSetPayment(transfer: TransferRow, paid: boolean, method?: 'cash' | 'card_pos') {
+    setPayingId(transfer.id)
+    setError(null)
+    const previousMethod = transfer.payment_method
+    try {
+      await setTransferPaymentStaff(supabase, transfer.id, paid, method)
+      await load()
+      if (paid && method) {
+        pushUndo({
+          message: `Segnato come pagato (${TRANSFER_PAYMENT_METHOD_LABELS[method]}).`,
+          undo: async () => { await setTransferPaymentStaff(supabase, transfer.id, false); await load() },
+        })
+      } else if (!paid && (previousMethod === 'cash' || previousMethod === 'card_pos')) {
+        pushUndo({
+          message: 'Pagamento annullato.',
+          undo: async () => { await setTransferPaymentStaff(supabase, transfer.id, true, previousMethod); await load() },
+        })
+      }
+    } catch (cause) {
+      setError(readableTransfersError(cause))
+    } finally {
+      setPayingId(null)
     }
   }
 
@@ -219,7 +262,9 @@ export function TransfersTab({ hotelId, canManage }: TransfersTabProps) {
         transfer={viewing}
         canManage={canManage}
         completingId={completingId}
+        payingId={payingId}
         onToggleCompleted={(transfer) => void onToggleCompleted(transfer)}
+        onSetPayment={(transfer, paid, method) => void onSetPayment(transfer, paid, method)}
         onEdit={(transfer) => { setViewing(null); setEditing(transfer) }}
         onClose={() => setViewing(null)}
       />

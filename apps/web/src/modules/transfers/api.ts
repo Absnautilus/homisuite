@@ -373,6 +373,26 @@ export async function setTransferCompleted(client: SupabaseClient, id: string, c
   }
 }
 
+// Hotel-staff side of the same flag the taxi company sets via
+// partner_set_transfer_payment: a plain table update rather than a new RPC,
+// since the transfers_staff RLS policy already lets anyone with
+// transfers.view update any column of a transfer at their own hotel --
+// only the UI gates this behind canManage. Mirrors that RPC's bookkeeping
+// (payment_method/paid_at/marked_paid_by) so a staff-marked payment looks
+// the same to any later reader as a partner-marked one. Only 'cash' and
+// 'card_pos' make sense here: 'online' is only ever set by the Stripe
+// webhook path.
+export async function setTransferPaymentStaff(client: SupabaseClient, id: string, paid: boolean, method?: 'cash' | 'card_pos'): Promise<void> {
+  if (paid && !method) throw new Error('invalid_payment_method')
+  const { data: { user } } = await client.auth.getUser()
+  await mutateOneOrThrow(client, 'transfers', 'id', id, 'update', {
+    payment_status: paid ? 'paid' : 'unpaid',
+    payment_method: paid ? method : null,
+    paid_at: paid ? new Date().toISOString() : null,
+    marked_paid_by: paid ? (user?.id ?? null) : null,
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Settings tab: the hotel's one primary taxi company + its commercial terms.
 // ---------------------------------------------------------------------------
