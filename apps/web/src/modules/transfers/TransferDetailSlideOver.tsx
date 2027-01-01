@@ -1,10 +1,47 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Boxes, Car, Check, Hash, Phone } from 'lucide-react'
-import { TRANSFER_PAYMENT_METHOD_LABELS, TRANSFER_STATUS_LABELS } from './types'
+import { TRANSFER_PAYMENT_METHOD_LABELS, TRANSFER_STATUS_LABELS, type TransferStatus } from './types'
 import type { TransferRow } from './api'
+import { estimateEtaMinutes } from './eta'
 import { SlideOver } from '../dining/SlideOver'
+
+// The only part of the lifecycle the mockup's stepper covers -- everything
+// before a driver is assigned (awaiting_taxi/confirmed) or off that path
+// (rejected_by_taxi/cancelled) keeps the plain status pill instead, since
+// "Assegnata / In corso / Conclusa" has no honest place for those.
+const TRIP_STEPS: { status: TransferStatus; label: string }[] = [
+  { status: 'assigned', label: 'Assegnata' },
+  { status: 'in_progress', label: 'In corso' },
+  { status: 'completed', label: 'Conclusa' },
+]
+const TRIP_STEP_ORDER: Partial<Record<TransferStatus, number>> = { assigned: 0, in_progress: 1, completed: 2 }
+
+function TripStepper({ status }: { status: TransferStatus }) {
+  const currentIndex = TRIP_STEP_ORDER[status] ?? 0
+  const lastIndex = TRIP_STEPS.length - 1
+  return (
+    <div className="transfer-trip-stepper">
+      {TRIP_STEPS.map((step, index) => {
+        // The final step ("Conclusa") has nothing left to progress toward
+        // once its own status is reached -- unlike every earlier step, that
+        // makes it done, not merely "current".
+        const isDone = index < currentIndex || (index === lastIndex && index === currentIndex)
+        const isCurrent = !isDone && index === currentIndex
+        return (
+          <div key={step.status} style={{ display: 'contents' }}>
+            <div className={`transfer-trip-step${isDone ? ' is-done' : isCurrent ? ' is-current' : ''}`}>
+              <span className="dot">{isDone ? <Check size={12} /> : index + 1}</span>
+              <span className="label">{step.label}</span>
+            </div>
+            {index < lastIndex ? <div className={`transfer-trip-connector${index < currentIndex ? ' is-done' : ''}`} /> : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 interface TransferDetailSlideOverProps {
   transfer: TransferRow | null
@@ -58,10 +95,28 @@ function DriverLocationMap({ lat, lng }: { lat: number; lng: number }) {
 }
 
 export function TransferDetailSlideOver({ transfer, canManage, completingId, onToggleCompleted, onEdit, onClose }: TransferDetailSlideOverProps) {
+  // Keeps the ETA countdown below roughly live while a trip is in progress
+  // and this panel stays open -- estimateEtaMinutes itself is a pure
+  // function of the clock, so ticking a counter is the only way to make it
+  // recompute without waiting for an unrelated realtime change to re-render
+  // this component. Hooks run unconditionally (the early return below stays
+  // after them) since this component is always mounted by its parent, only
+  // ever toggling `transfer` between null and a row.
+  const [, forceTick] = useState(0)
+  useEffect(() => {
+    if (transfer?.status !== 'in_progress') return
+    const id = setInterval(() => forceTick((n) => n + 1), 30000)
+    return () => clearInterval(id)
+  }, [transfer?.status, transfer?.id])
+
   if (!transfer) return null
 
   const driver = transfer.driver
   const hasLocation = driver?.last_lat != null && driver?.last_lng != null
+  const totalBags = transfer.bags_personal + transfer.bags_cabin + transfer.bags_standard + transfer.bags_large
+  const etaMinutes = transfer.status === 'in_progress'
+    ? estimateEtaMinutes({ durationMinutes: transfer.route_duration_minutes, tripStartedAt: transfer.trip_started_at })
+    : null
 
   return (
     <SlideOver
@@ -73,7 +128,10 @@ export function TransferDetailSlideOver({ transfer, canManage, completingId, onT
     >
       <div>
         <p className="detail-hero-name">{transfer.guest_first_name} {transfer.guest_last_name}</p>
-        <p className="detail-hero-item">{transfer.route_from} → {transfer.route_to}</p>
+        <p className="detail-hero-item">
+          {transfer.route_from} → {transfer.route_to} · {transfer.pax} {transfer.pax === 1 ? 'persona' : 'persone'}
+          {totalBags > 0 ? `, ${totalBags} ${totalBags === 1 ? 'bagaglio' : 'bagagli'}` : ''}
+        </p>
         <div className="detail-hero-meta">
           <div className="m"><span className="m-icon"><Boxes size={14} /></span><span className="m-text"><span className="k">Camera</span><span className="v">{transfer.room_number ?? '—'}</span></span></div>
           <div className="m"><span className="m-icon"><Hash size={14} /></span><span className="m-text"><span className="k">Prenotazione</span><span className="v">{transfer.booking_number ?? '—'}</span></span></div>
@@ -81,9 +139,13 @@ export function TransferDetailSlideOver({ transfer, canManage, completingId, onT
       </div>
 
       <div className="detail-card is-status">
-        <div className="detail-card-head"><span className="txt">Stato</span></div>
-        <div className="dining-field-grid">
+        <div className="detail-card-head"><span className="txt">Stato corsa</span></div>
+        {transfer.status in TRIP_STEP_ORDER ? (
+          <TripStepper status={transfer.status} />
+        ) : (
           <div className="form-field"><span>Stato</span><span className={`dining-pill status-${transfer.status}`}>{TRANSFER_STATUS_LABELS[transfer.status]}</span></div>
+        )}
+        <div className="dining-field-grid" style={{ marginTop: 10 }}>
           <div className="form-field"><span>Taxi</span><span>{transfer.taxi_company_name ?? '—'}</span></div>
         </div>
         {canManage && transfer.status !== 'cancelled' ? (
@@ -105,16 +167,13 @@ export function TransferDetailSlideOver({ transfer, canManage, completingId, onT
       {transfer.price != null ? (
         <div className="detail-card">
           <div className="detail-card-head"><span className="txt">Pagamento</span></div>
-          <div className="dining-field-grid">
-            <div className="form-field"><span>Importo</span><span>€{transfer.price.toFixed(2)}</span></div>
-            <div className="form-field">
-              <span>Stato</span>
-              <span className={`dining-pill status-${transfer.payment_status}`}>
-                {transfer.payment_status === 'paid'
-                  ? `Pagato${transfer.payment_method ? ` · ${TRANSFER_PAYMENT_METHOD_LABELS[transfer.payment_method]}` : ''}`
-                  : 'Da pagare'}
-              </span>
-            </div>
+          <div className={`transfer-payment-banner status-${transfer.payment_status}`}>
+            <span>€{transfer.price.toFixed(2)}</span>
+            <span>
+              {transfer.payment_status === 'paid'
+                ? `Pagato${transfer.payment_method ? ` · ${TRANSFER_PAYMENT_METHOD_LABELS[transfer.payment_method]}` : ''}`
+                : 'Da pagare'}
+            </span>
           </div>
           {transfer.payment_status === 'unpaid' && transfer.taxi_company_payment_mode === 'stripe_connect' ? (
             <p className="dining-visibility-note" style={{ marginTop: 10 }}>Atteso via Stripe: la compagnia incassa online, nessuna azione richiesta.</p>
@@ -149,7 +208,12 @@ export function TransferDetailSlideOver({ transfer, canManage, completingId, onT
           </div>
           {hasLocation ? (
             <>
-              <DriverLocationMap lat={driver.last_lat as number} lng={driver.last_lng as number} />
+              <div className="transfer-driver-map-wrap">
+                <DriverLocationMap lat={driver.last_lat as number} lng={driver.last_lng as number} />
+                {etaMinutes != null ? (
+                  <div className="transfer-eta-badge"><span className="n">{etaMinutes} min</span> stima arrivo</div>
+                ) : null}
+              </div>
               {driver.last_location_at ? <p className="muted" style={{ fontSize: 11, marginTop: 4 }}>Posizione aggiornata {minutesAgo(driver.last_location_at)}</p> : null}
             </>
           ) : (

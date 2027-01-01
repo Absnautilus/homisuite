@@ -254,12 +254,16 @@ export interface TransferRow extends Transfer {
   // case the hotel-wide accordo commerciale (service_partner_terms) is
   // the only source estimateCommission has to fall back on.
   route_commission: RouteCommission | null
+  // The route's own typical trip duration, if it still has one -- the only
+  // input estimateEtaMinutes (./eta.ts) has to work with; null for the same
+  // reasons route_commission above can be null.
+  route_duration_minutes: number | null
 }
 
 export async function listTransfers(client: SupabaseClient, hotelId: string): Promise<TransferRow[]> {
   const { data, error } = await client
     .from('transfers')
-    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info, last_lat, last_lng, last_location_at), taxi_company:service_partners(name, payment_mode), route_commission:transfer_routes(commission_type, commission_basis, commission_rate)')
+    .select('*, driver:transfer_drivers(id, name, phone, vehicle_info, last_lat, last_lng, last_location_at), taxi_company:service_partners(name, payment_mode), route_commission:transfer_routes(commission_type, commission_basis, commission_rate), route_duration:transfer_routes(duration_minutes)')
     .eq('hotel_id', hotelId)
     .order('transfer_date', { ascending: false })
     .order('transfer_time', { ascending: false })
@@ -268,6 +272,7 @@ export async function listTransfers(client: SupabaseClient, hotelId: string): Pr
     ...row,
     taxi_company_name: (row.taxi_company as { name: string } | null)?.name ?? null,
     taxi_company_payment_mode: (row.taxi_company as { payment_mode: TransferRow['taxi_company_payment_mode'] } | null)?.payment_mode ?? null,
+    route_duration_minutes: (row.route_duration as { duration_minutes: number | null } | null)?.duration_minutes ?? null,
   })) as unknown as TransferRow[]
 }
 
