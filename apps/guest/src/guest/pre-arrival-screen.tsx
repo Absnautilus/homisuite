@@ -189,7 +189,13 @@ function ContactFields({ contact }: { contact: ContactState }) {
   )
 }
 
-function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => void; onSubmitted: (id: string) => void }) {
+// Exported for guest-app.tsx's own post-login "Trasferimenti" tile -- an
+// in-house guest (e.g. booking their departure transfer) uses the exact
+// same no-stay request form and confirmation screen as a not-yet-arrived
+// one, since create_transfer_request itself has no stay/token concept at
+// all (see this file's own PrestayTransferInput/createTransferRequestPrestay
+// comment) -- there is no separate "in-stay" version of this to build.
+export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => void; onSubmitted: (id: string) => void }) {
   const { t } = useLocale()
   const contact = useContactState()
   const [direction, setDirection] = useState<'arrival' | 'departure'>('arrival')
@@ -525,7 +531,7 @@ function PreArrivalSpecialForm({ onBack, onSubmitted }: { onBack: () => void; on
 // /trasferimento/<id> one: that page's get_transfer_tracking only knows
 // about accepted, promoted `transfers` jobs, not a request that was just
 // submitted (see guest-api.ts's own getTransferRequestTracking).
-function PreArrivalConfirmation({ module, id, onDone }: { module: PreArrivalSlug; id: string; onDone: () => void }) {
+export function PreArrivalConfirmation({ module, id, onDone }: { module: PreArrivalSlug; id: string; onDone: () => void }) {
   const { t } = useLocale()
   const path = `/pre-arrivo/${module}/${id}`
   const url = `${window.location.origin}${path}`

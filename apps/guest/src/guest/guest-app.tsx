@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, Boxes, Compass, Gift, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Boxes, Car, Compass, Gift, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { PublicHeader } from '@/components/public-header'
 import { SectionCard } from '@/components/section-card'
 import { brandColorStyle } from '@/lib/brand-color'
@@ -29,6 +29,7 @@ import { ExperiencesMyReservations } from '@/guest/experiences-my-reservations'
 import { SpecialsFlow } from '@/guest/specials-flow'
 import { SpecialsMyOrders } from '@/guest/specials-my-orders'
 import { ServicesRecap } from '@/guest/services-recap'
+import { PreArrivalConfirmation, PreArrivalTransferForm } from '@/guest/pre-arrival-screen'
 
 type Tab = 'new' | 'status'
 type DiningTab = 'discover' | 'mine'
@@ -53,18 +54,21 @@ const MODULE_LABELS: Partial<Record<string, TranslationKey>> = {
   dining: 'directory.dining',
   experiences: 'directory.experiences',
   specials: 'directory.specials',
+  transfers: 'directory.transfers',
 }
 const MODULE_DESCRIPTIONS: Partial<Record<string, TranslationKey>> = {
   guest_requests: 'directory.housekeepingDescription',
   dining: 'directory.diningDescription',
   experiences: 'directory.experiencesDescription',
   specials: 'directory.specialsDescription',
+  transfers: 'directory.transfersDescription',
 }
 const MODULE_ICONS: Partial<Record<string, LucideIcon>> = {
   guest_requests: Sparkles,
   dining: UtensilsCrossed,
   experiences: Compass,
   specials: Gift,
+  transfers: Car,
 }
 
 export function GuestApp() {
@@ -95,6 +99,12 @@ export function GuestApp() {
   // somewhere to return to.
   const [availableModules, setAvailableModules] = useState<AvailableModule[] | null>(null)
   const [selectedModuleSlug, setSelectedModuleSlug] = useState<string | null>(null)
+  // Transfer has no "discover"/"mine" flow of its own (see
+  // MODULE_DESCRIPTIONS' own comment) -- just the same no-stay request
+  // form/confirmation pre-arrival already uses. null while the form is
+  // showing; set once a request is submitted, to switch to its
+  // confirmation screen instead.
+  const [transferRequestId, setTransferRequestId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -341,6 +351,23 @@ export function GuestApp() {
                 <SpecialsMyOrders token={token} onSessionExpired={onSessionExpired} />
               )}
             </ModuleHeading>
+          ) : selectedModuleSlug === 'transfers' ? (
+            // No ModuleHeading here -- PreArrivalTransferForm/
+            // PreArrivalConfirmation already render their own back
+            // button + title (FormHeading), same as pre-arrival-screen.tsx
+            // uses them directly with no extra wrapper.
+            transferRequestId ? (
+              <PreArrivalConfirmation
+                module="transfers"
+                id={transferRequestId}
+                onDone={() => {
+                  setSelectedModuleSlug(null)
+                  setTransferRequestId(null)
+                }}
+              />
+            ) : (
+              <PreArrivalTransferForm onBack={() => setSelectedModuleSlug(null)} onSubmitted={setTransferRequestId} />
+            )
           ) : availableModules === null ? (
             <div className="flex justify-center py-4">
               <div className="h-6 w-6 animate-spin rounded-full border-3 border-line-strong border-t-accent" />
