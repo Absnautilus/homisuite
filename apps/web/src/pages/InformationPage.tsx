@@ -22,14 +22,18 @@ export function InformationPage() {
   useEffect(() => {
     if (!propertyId) return
     let cancelled = false
-    void runtime.hasPermission('platform.knowledge.view').then((allowed) => {
+    // Both checks in parallel, not chained -- this tab was the one that
+    // visibly flashed the generic loading skeleton on first visit (while
+    // every other Struttura e Team tab resolves its own single permission
+    // check fast enough not to), because it paid two sequential
+    // hasPermission round trips before rendering anything.
+    void Promise.all([
+      runtime.hasPermission('platform.knowledge.view'),
+      runtime.hasPermission('platform.knowledge.manage'),
+    ]).then(([viewAllowed, manageAllowed]) => {
       if (cancelled) return
-      if (!allowed) { setAccess('denied'); return }
-      void runtime.hasPermission('platform.knowledge.manage').then((manage) => {
-        if (cancelled) return
-        setCanManage(manage)
-        setAccess('allowed')
-      })
+      setCanManage(manageAllowed)
+      setAccess(viewAllowed ? 'allowed' : 'denied')
     })
     return () => { cancelled = true }
   }, [propertyId, runtime])
@@ -37,12 +41,24 @@ export function InformationPage() {
   return (
     <div className="page-stack">
       <ModuleNav propertyName={runtime.property?.name ?? 'Struttura'} moduleName="Struttura e Team" items={nav.items} value={nav.value} onValueChange={nav.onValueChange} ariaLabel="Struttura e Team" />
-      {!propertyId || access === 'loading' ? (
-        <PageState kind="loading" title="Caricamento Informazioni…" />
-      ) : access === 'denied' ? (
+      {access === 'denied' ? (
         <PageState kind="unavailable" title="Non hai accesso a questa sezione." />
       ) : (
-        <KnowledgeBaseTab client={supabase} propertyId={propertyId} canManage={canManage} />
+        <>
+          {!propertyId || access === 'loading' ? <PageState kind="loading" title="Caricamento Informazioni…" /> : null}
+          {/* Mounted as soon as propertyId is known, not gated on access
+              resolving first -- its own entries fetch then runs in
+              parallel with the permission check above instead of only
+              starting once that's already done, cutting what would
+              otherwise be two sequential network round trips down to
+              one. Access is still enforced server-side by RLS and by
+              only ever making this visible once 'allowed'. */}
+          {propertyId ? (
+            <div hidden={access !== 'allowed'}>
+              <KnowledgeBaseTab client={supabase} propertyId={propertyId} canManage={canManage} />
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   )
