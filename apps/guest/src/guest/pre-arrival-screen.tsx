@@ -1,9 +1,11 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { ArrowLeft, Boxes, Car, CheckCircle2, Compass, Gift, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Boxes, Car, CheckCircle2, Compass, Gift, Minus, Plus, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { DatePicker, TimePicker } from '@homisuite/ui'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { FieldError, FieldGroup, Input, Label, Select, Textarea } from '@/components/ui/field'
 import {
+  computeTransferQuote,
   createDiningReservationRequestPrestay,
   createExperienceReservationRequestPrestay,
   createSpecialOrderRequestPrestay,
@@ -12,12 +14,15 @@ import {
   fetchDiningCatalog,
   fetchExperiencesCatalog,
   fetchSpecialsCatalog,
+  fetchTransferRoutes,
   type AvailableModule,
   type PrestayContact,
 } from '@/lib/guest-api'
+import { getHotelName } from '@/lib/env'
+import { DIAL_CODES, joinPhone } from '@/lib/dialCodes'
 import { useLocale } from '@/lib/i18n/locale-context'
 import type { TranslationKey } from '@/lib/i18n/dictionaries'
-import type { DiningRestaurant, Experience, Special } from '@/lib/types'
+import type { DiningRestaurant, Experience, Special, TransferRoute } from '@/lib/types'
 
 // The four modules a guest can reach before arriving -- a mirror of
 // guest-app.tsx's own MODULE_LABELS/MODULE_ICONS/ModuleDirectory, but
@@ -195,38 +200,127 @@ function ContactFields({ contact }: { contact: ContactState }) {
 // one, since create_transfer_request itself has no stay/token concept at
 // all (see this file's own PrestayTransferInput/createTransferRequestPrestay
 // comment) -- there is no separate "in-stay" version of this to build.
+// Cheapest tier across day and night -- the "da €X" figure shown on each
+// route option, before the guest has picked a pax count or time (both of
+// which refine the actual quote, fetched live via computeTransferQuote
+// once a real route is selected).
+function cheapestTierPrice(route: TransferRoute): number {
+  return Math.min(...Object.values(route.price_tiers.day ?? {}), ...Object.values(route.price_tiers.night ?? {}))
+}
+
+const BAG_FIELDS = [
+  { key: 'bagsPersonal', label: 'prearrival.bagsPersonal' },
+  { key: 'bagsCabin', label: 'prearrival.bagsCabin' },
+  { key: 'bagsStandard', label: 'prearrival.bagsStandard' },
+  { key: 'bagsLarge', label: 'prearrival.bagsLarge' },
+] as const satisfies readonly { key: string; label: TranslationKey }[]
+
+// +/- stepper, not a bare number input -- airline-style baggage counts are
+// always small (0-6ish), a stepper reads faster on a touch screen than
+// focusing a field and typing a digit for every one of the four types.
+function BagStepper({ label, value, onChange }: { label: string; value: number; onChange: (next: number) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-sm border-[1.5px] border-line-strong px-3 py-2">
+      <span className="text-xs font-medium text-foreground">{label}</span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`${label} -1`}
+          disabled={value <= 0}
+          onClick={() => onChange(Math.max(0, value - 1))}
+          className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong text-muted hover:bg-surface-2 disabled:opacity-30"
+        >
+          <Minus size={13} />
+        </button>
+        <span className="w-4 text-center text-sm font-semibold tabular-nums">{value}</span>
+        <button
+          type="button"
+          aria-label={`${label} +1`}
+          onClick={() => onChange(value + 1)}
+          className="flex h-7 w-7 items-center justify-center rounded-full border border-line-strong text-muted hover:bg-surface-2"
+        >
+          <Plus size={13} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => void; onSubmitted: (id: string) => void }) {
   const { t } = useLocale()
-  const contact = useContactState()
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phoneDial, setPhoneDial] = useState('+39')
+  const [phoneRest, setPhoneRest] = useState('')
+  const [room, setRoom] = useState('')
+  const [bookingRef, setBookingRef] = useState('')
   const [direction, setDirection] = useState<'arrival' | 'departure'>('arrival')
-  const [routeFrom, setRouteFrom] = useState('')
-  const [routeTo, setRouteTo] = useState('')
+  const [routes, setRoutes] = useState<TransferRoute[] | null>(null)
+  // '' = nothing chosen yet, 'other' = free-text Da/A, else a real route id.
+  const [routeChoice, setRouteChoice] = useState('')
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [pax, setPax] = useState(1)
+  const [bags, setBags] = useState({ bagsPersonal: 0, bagsCabin: 0, bagsStandard: 0, bagsLarge: 0 })
   const [flightNumber, setFlightNumber] = useState('')
   const [notes, setNotes] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [price, setPrice] = useState<number | null>(null)
+
+  useEffect(() => {
+    let live = true
+    fetchTransferRoutes()
+      .then((list) => { if (live) setRoutes(list) })
+      .catch(() => { if (live) setRoutes([]) })
+    return () => { live = false }
+  }, [])
+
+  const selectedRoute = routes?.find((r) => r.id === routeChoice) ?? null
+  const totalBags = bags.bagsPersonal + bags.bagsCabin + bags.bagsStandard + bags.bagsLarge
+  const hotelName = getHotelName()
+
+  // Live price preview: re-quoted from the server (never duplicated
+  // client-side) whenever anything the price depends on changes.
+  useEffect(() => {
+    if (!selectedRoute || !time) {
+      setPrice(null)
+      return
+    }
+    let live = true
+    computeTransferQuote(selectedRoute.id, pax, totalBags, time)
+      .then((value) => { if (live) setPrice(value) })
+      .catch(() => { if (live) setPrice(null) })
+    return () => { live = false }
+  }, [selectedRoute, pax, totalBags, time])
+
+  const routeFrom = routeChoice === 'other' ? customFrom.trim() : direction === 'arrival' ? (selectedRoute?.point_label ?? '') : (hotelName ?? '')
+  const routeTo = routeChoice === 'other' ? customTo.trim() : direction === 'arrival' ? (hotelName ?? '') : (selectedRoute?.point_label ?? '')
 
   async function onSubmit() {
     setPending(true)
     setError(null)
     try {
-      const c = contactInput(contact)
       const id = await createTransferRequestPrestay({
-        guestFirstName: c.guestName.split(' ')[0] ?? c.guestName,
-        guestLastName: c.guestName.split(' ').slice(1).join(' ') || c.guestName,
-        guestEmail: c.guestEmail,
-        guestPhone: c.guestPhone,
-        roomNumber: c.roomNumber,
-        bookingNumber: c.bookingReference,
+        guestFirstName: name.trim().split(' ')[0] ?? name.trim(),
+        guestLastName: name.trim().split(' ').slice(1).join(' ') || name.trim(),
+        guestEmail: email.trim(),
+        guestPhone: joinPhone(phoneDial, phoneRest) ?? '',
+        roomNumber: room.trim() || null,
+        bookingNumber: bookingRef.trim() || null,
         pax,
+        bagsPersonal: bags.bagsPersonal,
+        bagsCabin: bags.bagsCabin,
+        bagsStandard: bags.bagsStandard,
+        bagsLarge: bags.bagsLarge,
         transferDate: date,
         transferTime: time,
         direction,
-        routeFrom: routeFrom.trim(),
-        routeTo: routeTo.trim(),
+        routeId: routeChoice === 'other' ? null : routeChoice || null,
+        routeFrom,
+        routeTo,
         arrivalMode: null,
         flightOrTrainNumber: flightNumber.trim() || null,
         notes: notes.trim() || null,
@@ -239,53 +333,132 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
     }
   }
 
+  const canSubmit =
+    !pending && routeFrom && routeTo && date && time && name.trim() && email.trim() && phoneRest.trim() && (routeChoice !== 'other' || (customFrom.trim() && customTo.trim()))
+
   return (
     <Card>
       <FormHeading title={t('directory.transfers')} onBack={onBack} />
       <CardBody>
+        <div className="grid grid-cols-2 gap-3">
+          <FieldGroup>
+            <Label htmlFor="pa-transfer-direction">{t('prearrival.transferDirection')}</Label>
+            <Select id="pa-transfer-direction" value={direction} onChange={(e) => setDirection(e.target.value as 'arrival' | 'departure')}>
+              <option value="arrival">{t('prearrival.transferArrival')}</option>
+              <option value="departure">{t('prearrival.transferDeparture')}</option>
+            </Select>
+          </FieldGroup>
+          <FieldGroup>
+            <Label htmlFor="pa-transfer-route" required>{t('prearrival.transferRoute')}</Label>
+            <Select id="pa-transfer-route" required value={routeChoice} onChange={(e) => setRouteChoice(e.target.value)} disabled={!routes}>
+              <option value="" disabled>{' '}</option>
+              {(routes ?? []).map((route) => (
+                <option key={route.id} value={route.id}>
+                  {t('prearrival.transferRouteFromPrice', { label: route.point_label, price: cheapestTierPrice(route) })}
+                </option>
+              ))}
+              <option value="other">{t('prearrival.transferRouteOther')}</option>
+            </Select>
+          </FieldGroup>
+        </div>
+
+        {routeChoice === 'other' ? (
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup>
+              <Label htmlFor="pa-transfer-from" required>{t('prearrival.transferFrom')}</Label>
+              <Input id="pa-transfer-from" required value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
+            </FieldGroup>
+            <FieldGroup>
+              <Label htmlFor="pa-transfer-to" required>{t('prearrival.transferTo')}</Label>
+              <Input id="pa-transfer-to" required value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
+            </FieldGroup>
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-3">
+          <FieldGroup>
+            <Label htmlFor="pa-transfer-date" required>{t('prearrival.date')}</Label>
+            <DatePicker id="pa-transfer-date" value={date} onChange={setDate} ariaLabel={t('prearrival.date')} />
+          </FieldGroup>
+          <FieldGroup>
+            <Label htmlFor="pa-transfer-time" required>{t('prearrival.time')}</Label>
+            <TimePicker id="pa-transfer-time" value={time} onChange={setTime} ariaLabel={t('prearrival.time')} />
+          </FieldGroup>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <FieldGroup>
+            <Label htmlFor="pa-transfer-pax" required>{t('prearrival.pax')}</Label>
+            <Input id="pa-transfer-pax" type="number" min={1} required value={pax} onChange={(e) => setPax(Math.max(1, Number(e.target.value) || 1))} />
+          </FieldGroup>
+          <FieldGroup>
+            <Label htmlFor="pa-transfer-flight">{t('prearrival.flightNumberOptional')}</Label>
+            <Input id="pa-transfer-flight" value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} />
+          </FieldGroup>
+        </div>
+
         <FieldGroup>
-          <Label htmlFor="pa-transfer-direction">{t('prearrival.transferDirection')}</Label>
-          <Select id="pa-transfer-direction" value={direction} onChange={(e) => setDirection(e.target.value as 'arrival' | 'departure')}>
-            <option value="arrival">{t('prearrival.transferArrival')}</option>
-            <option value="departure">{t('prearrival.transferDeparture')}</option>
-          </Select>
+          <Label>{t('prearrival.bags')}</Label>
+          <div className="grid grid-cols-2 gap-2">
+            {BAG_FIELDS.map(({ key, label }) => (
+              <BagStepper key={key} label={t(label)} value={bags[key]} onChange={(next) => setBags((prev) => ({ ...prev, [key]: next }))} />
+            ))}
+          </div>
+        </FieldGroup>
+
+        {selectedRoute ? (
+          <div className="mb-4 rounded-sm bg-surface-2 px-3 py-2.5 text-xs text-muted">
+            <p className="text-sm font-semibold text-foreground">
+              {t('prearrival.transferEstimatedPrice')}: {price != null ? `€${price.toFixed(2)}` : '—'}
+            </p>
+            <p>{t('prearrival.transferPriceNote')}</p>
+            <p>{t('prearrival.transferIncludedBags', { count: selectedRoute.included_bags })}</p>
+            {selectedRoute.extra_bag_price != null ? (
+              <p>{t('prearrival.transferExtraBagPrice', { price: selectedRoute.extra_bag_price.toFixed(2) })}</p>
+            ) : null}
+          </div>
+        ) : routeChoice === 'other' ? (
+          <p className="mb-4 rounded-sm bg-surface-2 px-3 py-2.5 text-xs text-muted">{t('prearrival.transferPriceUnavailable')}</p>
+        ) : null}
+
+        <FieldGroup>
+          <Label htmlFor="pa-name" required>{t('prearrival.name')}</Label>
+          <Input id="pa-name" required value={name} onChange={(e) => setName(e.target.value)} />
         </FieldGroup>
         <FieldGroup>
-          <Label htmlFor="pa-transfer-from" required>{t('prearrival.transferFrom')}</Label>
-          <Input id="pa-transfer-from" required value={routeFrom} onChange={(e) => setRouteFrom(e.target.value)} />
+          <Label htmlFor="pa-email" required>{t('prearrival.email')}</Label>
+          <Input id="pa-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </FieldGroup>
         <FieldGroup>
-          <Label htmlFor="pa-transfer-to" required>{t('prearrival.transferTo')}</Label>
-          <Input id="pa-transfer-to" required value={routeTo} onChange={(e) => setRouteTo(e.target.value)} />
+          <Label htmlFor="pa-phone" required>{t('prearrival.phone')}</Label>
+          <div className="grid grid-cols-[7.5rem_1fr] gap-2">
+            <Select id="pa-phone-dial" aria-label={t('prearrival.transferDialCodeAria')} value={phoneDial} onChange={(e) => setPhoneDial(e.target.value)}>
+              {DIAL_CODES.map((option) => (
+                <option key={option.dial} value={option.dial}>{option.dial} {option.name}</option>
+              ))}
+            </Select>
+            <Input id="pa-phone" type="tel" required value={phoneRest} onChange={(e) => setPhoneRest(e.target.value)} />
+          </div>
         </FieldGroup>
-        <FieldGroup>
-          <Label htmlFor="pa-transfer-date" required>{t('prearrival.date')}</Label>
-          <Input id="pa-transfer-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </FieldGroup>
-        <FieldGroup>
-          <Label htmlFor="pa-transfer-time" required>{t('prearrival.time')}</Label>
-          <Input id="pa-transfer-time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-        </FieldGroup>
-        <FieldGroup>
-          <Label htmlFor="pa-transfer-pax" required>{t('prearrival.pax')}</Label>
-          <Input id="pa-transfer-pax" type="number" min={1} required value={pax} onChange={(e) => setPax(Math.max(1, Number(e.target.value) || 1))} />
-        </FieldGroup>
-        <FieldGroup>
-          <Label htmlFor="pa-transfer-flight">{t('prearrival.flightNumberOptional')}</Label>
-          <Input id="pa-transfer-flight" value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} />
-        </FieldGroup>
-        <ContactFields contact={contact} />
+        <div className="grid grid-cols-2 gap-3">
+          <FieldGroup>
+            <Label htmlFor="pa-room">{t('prearrival.roomOptional')}</Label>
+            <Input id="pa-room" value={room} onChange={(e) => setRoom(e.target.value)} />
+          </FieldGroup>
+          <FieldGroup>
+            <Label htmlFor="pa-booking">{t('prearrival.bookingOptional')}</Label>
+            <Input id="pa-booking" value={bookingRef} onChange={(e) => setBookingRef(e.target.value)} />
+          </FieldGroup>
+        </div>
         <FieldGroup>
           <Label htmlFor="pa-transfer-notes">{t('prearrival.notesOptional')}</Label>
           <Textarea id="pa-transfer-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </FieldGroup>
+
+        <p className="mb-3 text-xs text-muted">{t('prearrival.transferRequestNote')}</p>
+
         <FieldError>{error ?? undefined}</FieldError>
-        <Button
-          type="button"
-          disabled={pending || !routeFrom.trim() || !routeTo.trim() || !date || !time || !contact.name.trim() || !contact.email.trim() || !contact.phone.trim()}
-          className="mt-2 w-full"
-          onClick={onSubmit}
-        >
+        <Button type="button" disabled={!canSubmit} className="mt-2 w-full" onClick={onSubmit}>
           {pending ? t('flow.sendPending') : t('prearrival.send')}
         </Button>
       </CardBody>

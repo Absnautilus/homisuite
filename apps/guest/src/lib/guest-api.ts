@@ -29,6 +29,7 @@ import type {
   SpecialOrder,
   SpecialOrderTracking,
   TransferRequestTracking,
+  TransferRoute,
   TransferTracking,
 } from '@/lib/types'
 
@@ -563,9 +564,14 @@ export interface PrestayTransferInput {
   roomNumber: string | null
   bookingNumber: string | null
   pax: number
+  bagsPersonal: number
+  bagsCabin: number
+  bagsStandard: number
+  bagsLarge: number
   transferDate: string
   transferTime: string
   direction: 'arrival' | 'departure'
+  routeId: string | null
   routeFrom: string
   routeTo: string
   arrivalMode: 'car' | 'bus' | 'train' | 'plane' | 'ship' | null
@@ -581,9 +587,14 @@ export async function createTransferRequestPrestay(input: PrestayTransferInput):
     p_guest_email: input.guestEmail,
     p_guest_phone: input.guestPhone,
     p_pax: input.pax,
+    p_bags_personal: input.bagsPersonal,
+    p_bags_cabin: input.bagsCabin,
+    p_bags_standard: input.bagsStandard,
+    p_bags_large: input.bagsLarge,
     p_transfer_date: input.transferDate,
     p_transfer_time: input.transferTime,
     p_direction: input.direction,
+    p_route_id: input.routeId,
     p_route_from: input.routeFrom,
     p_route_to: input.routeTo,
     p_room_number: input.roomNumber,
@@ -595,6 +606,36 @@ export async function createTransferRequestPrestay(input: PrestayTransferInput):
   })
   if (error) throw error
   return (data as { id: string }).id
+}
+
+// transfer_routes_public_read already lets anon read a hotel's active
+// routes directly (same RLS-backed pattern as fetchDiningCatalog etc.
+// below) -- no RPC needed. This is the "catalog" the guest form's own
+// route picker and price preview are built from.
+export async function fetchTransferRoutes(): Promise<TransferRoute[]> {
+  const { data, error } = await supabase
+    .from('transfer_routes')
+    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags, extra_bag_price')
+    .eq('hotel_id', getHotelId())
+    .eq('active', true)
+    .order('sort_order')
+  if (error) throw error
+  return (data ?? []) as TransferRoute[]
+}
+
+// Same tier/night-time resolution create_transfer_request itself calls
+// server-side (compute_transfer_quote, granted to PUBLIC) -- the client
+// never reimplements that logic, just previews it live as the guest picks
+// a route/pax/bag count/time, before they submit.
+export async function computeTransferQuote(routeId: string, pax: number, totalBags: number, transferTime: string): Promise<number | null> {
+  const { data, error } = await supabase.rpc('compute_transfer_quote', {
+    p_route_id: routeId,
+    p_pax: pax,
+    p_total_bags: totalBags,
+    p_transfer_time: transferTime,
+  })
+  if (error) throw error
+  return data as number | null
 }
 
 export interface PrestayContact {

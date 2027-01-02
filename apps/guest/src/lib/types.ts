@@ -224,6 +224,23 @@ export interface SpecialOrder {
   payment_link_url: string | null
 }
 
+// transfer_routes' own public-read shape (RLS already lets anon read
+// active rows -- see transfer_routes_public_read -- no RPC needed). Each
+// row is one endpoint (an airport, a station...), the hotel itself is
+// always the other end; price_tiers is keyed by day/night then by a pax
+// bracket ("1-4", "5", "6", "7", "8"), resolved server-side by
+// compute_transfer_quote so the client never duplicates that logic.
+export interface TransferRoute {
+  id: string
+  point_label: string
+  point_category: string
+  transfer_mode: string | null
+  duration_minutes: number | null
+  price_tiers: { day: Record<string, number>; night: Record<string, number> }
+  included_bags: number
+  extra_bag_price: number | null
+}
+
 export type TransferTrackingStatus =
   | 'awaiting_taxi' | 'confirmed' | 'rejected_by_taxi' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
 
