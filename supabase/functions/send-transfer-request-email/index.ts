@@ -58,6 +58,8 @@ interface Strings {
   booking: string
   notes: string
   footer: string
+  urgentContact: string
+  noReply: string
 }
 
 const STRINGS: Record<Locale, Strings> = {
@@ -69,6 +71,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Prezzo stimato', priceNote: "L'importo esatto sarà confermato dalla struttura.",
     room: 'Camera', booking: 'Prenotazione', notes: 'Note',
     footer: 'A breve riceverai la conferma della prenotazione con tutti i dettagli su modalità di pagamento, politica di cancellazione e istruzioni.',
+    urgentContact: 'Hai bisogno di contattare la struttura con urgenza?',
+    noReply: 'Questo è un messaggio automatico: non rispondere a questa email.',
   },
   en: {
     subject: 'Your transfer request has been received',
@@ -78,6 +82,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Estimated price', priceNote: 'The exact amount will be confirmed by the property.',
     room: 'Room', booking: 'Booking reference', notes: 'Notes',
     footer: "You'll shortly receive a confirmation of your booking with full details on payment, cancellation policy and instructions.",
+    urgentContact: 'Need to reach the property urgently?',
+    noReply: "This is an automated message — please don't reply to this email.",
   },
   fr: {
     subject: 'Nous avons bien reçu votre demande de transfert',
@@ -87,6 +93,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Prix estimé', priceNote: "Le montant exact sera confirmé par l'établissement.",
     room: 'Chambre', booking: 'Numéro de réservation', notes: 'Remarques',
     footer: 'Vous recevrez prochainement la confirmation de votre réservation avec tous les détails sur le mode de paiement, la politique d\'annulation et les instructions.',
+    urgentContact: "Besoin de contacter l'établissement en urgence ?",
+    noReply: "Ceci est un message automatique : merci de ne pas y répondre.",
   },
   de: {
     subject: 'Ihre Transferanfrage wurde erhalten',
@@ -96,6 +104,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Geschätzter Preis', priceNote: 'Der genaue Betrag wird von der Unterkunft bestätigt.',
     room: 'Zimmer', booking: 'Buchungsnummer', notes: 'Anmerkungen',
     footer: 'Sie erhalten in Kürze die Bestätigung Ihrer Buchung mit allen Details zu Zahlungsart, Stornobedingungen und Anweisungen.',
+    urgentContact: 'Müssen Sie die Unterkunft dringend erreichen?',
+    noReply: 'Dies ist eine automatische Nachricht – bitte antworten Sie nicht auf diese E-Mail.',
   },
   es: {
     subject: 'Hemos recibido tu solicitud de traslado',
@@ -105,6 +115,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Precio estimado', priceNote: 'El importe exacto será confirmado por el alojamiento.',
     room: 'Habitación', booking: 'Número de reserva', notes: 'Notas',
     footer: 'En breve recibirás la confirmación de tu reserva con todos los detalles sobre la forma de pago, la política de cancelación y las instrucciones.',
+    urgentContact: '¿Necesitas contactar con el alojamiento con urgencia?',
+    noReply: 'Este es un mensaje automático: por favor, no respondas a este correo.',
   },
   pt: {
     subject: 'Recebemos o seu pedido de transfer',
@@ -114,6 +126,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Preço estimado', priceNote: 'O valor exato será confirmado pelo alojamento.',
     room: 'Quarto', booking: 'Número de reserva', notes: 'Notas',
     footer: 'Em breve receberá a confirmação da sua reserva com todos os detalhes sobre a forma de pagamento, a política de cancelamento e as instruções.',
+    urgentContact: 'Precisa de contactar o alojamento com urgência?',
+    noReply: 'Esta é uma mensagem automática: por favor, não responda a este e-mail.',
   },
   ja: {
     subject: '送迎リクエストを受け付けました',
@@ -123,6 +137,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: '概算料金', priceNote: '正確な金額は施設が確認します。',
     room: '部屋番号', booking: '予約番号', notes: '備考',
     footer: 'まもなく、お支払い方法、キャンセルポリシー、ご案内の詳細を含むご予約確定のご連絡をお送りいたします。',
+    urgentContact: '至急施設に連絡する必要がありますか?',
+    noReply: 'これは自動送信メールです。返信はご遠慮ください。',
   },
   bn: {
     subject: 'আপনার ট্রান্সফার অনুরোধ গ্রহণ করা হয়েছে',
@@ -132,6 +148,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'আনুমানিক মূল্য', priceNote: 'সঠিক পরিমাণ প্রতিষ্ঠান কর্তৃক নিশ্চিত করা হবে।',
     room: 'রুম নম্বর', booking: 'বুকিং নম্বর', notes: 'নোট',
     footer: 'শীঘ্রই আপনি পেমেন্ট পদ্ধতি, বাতিলকরণ নীতি এবং নির্দেশাবলী সম্পর্কিত সম্পূর্ণ বিবরণসহ আপনার বুকিং নিশ্চিতকরণ পাবেন।',
+    urgentContact: 'জরুরিভাবে প্রতিষ্ঠানের সাথে যোগাযোগ করতে হবে?',
+    noReply: 'এটি একটি স্বয়ংক্রিয় বার্তা — অনুগ্রহ করে এই ইমেইলের উত্তর দেবেন না।',
   },
   hi: {
     subject: 'आपका ट्रांसफ़र अनुरोध प्राप्त हो गया है',
@@ -141,6 +159,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'अनुमानित कीमत', priceNote: 'सटीक राशि की पुष्टि संपत्ति द्वारा की जाएगी।',
     room: 'कमरा नंबर', booking: 'बुकिंग नंबर', notes: 'नोट्स',
     footer: 'आपको जल्द ही भुगतान के तरीके, रद्दीकरण नीति और निर्देशों से जुड़े पूरे विवरण के साथ आपकी बुकिंग की पुष्टि प्राप्त होगी।',
+    urgentContact: 'क्या आपको तुरंत संपत्ति से संपर्क करने की आवश्यकता है?',
+    noReply: 'यह एक स्वचालित संदेश है — कृपया इस ईमेल का उत्तर न दें।',
   },
   ar: {
     subject: 'تم استلام طلب النقل الخاص بك',
@@ -150,6 +170,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'السعر التقديري', priceNote: 'سيتم تأكيد المبلغ الدقيق من قبل المنشأة.',
     room: 'رقم الغرفة', booking: 'رقم الحجز', notes: 'ملاحظات',
     footer: 'ستصلك قريبًا رسالة تأكيد الحجز تتضمن كافة التفاصيل المتعلقة بطريقة الدفع وسياسة الإلغاء والتعليمات.',
+    urgentContact: 'هل تحتاج إلى التواصل مع المنشأة بشكل عاجل؟',
+    noReply: 'هذه رسالة آلية — يُرجى عدم الرد على هذا البريد الإلكتروني.',
   },
   zh: {
     subject: '已收到您的接送请求',
@@ -159,6 +181,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: '预估价格', priceNote: '确切金额将由酒店确认。',
     room: '房间号', booking: '预订号', notes: '备注',
     footer: '您很快将收到包含付款方式、取消政策及相关说明的完整预订确认信息。',
+    urgentContact: '需要紧急联系酒店吗？',
+    noReply: '这是一封自动发送的邮件，请勿回复。',
   },
   ru: {
     subject: 'Ваш запрос на трансфер получен',
@@ -168,6 +192,8 @@ const STRINGS: Record<Locale, Strings> = {
     price: 'Ориентировочная цена', priceNote: 'Точная сумма будет подтверждена отелем.',
     room: 'Номер комнаты', booking: 'Номер бронирования', notes: 'Примечания',
     footer: 'Вскоре вы получите подтверждение бронирования с полной информацией о способе оплаты, политике отмены и инструкциями.',
+    urgentContact: 'Нужно срочно связаться с отелем?',
+    noReply: 'Это автоматическое сообщение — пожалуйста, не отвечайте на это письмо.',
   },
 }
 
@@ -212,6 +238,8 @@ Deno.serve(async (request: Request) => {
       ? `${admin.storage.from('property-logos').getPublicUrl(`${property.id}/logo.png`).data.publicUrl}?v=${encodeURIComponent(logoUpdatedAt)}`
       : null
     const timezone = (property as { timezone?: string } | null)?.timezone || 'UTC'
+    const hotelPhone = typeof settings.phone === 'string' && settings.phone.trim() ? settings.phone.trim() : null
+    const hotelEmail = typeof settings.publicEmail === 'string' && settings.publicEmail.trim() ? settings.publicEmail.trim() : null
 
     // Defaults to English, not Italian -- most of this product's guests are
     // not Italian, and a locale a caller never set (or set to something this
@@ -254,6 +282,10 @@ Deno.serve(async (request: Request) => {
     if (bookingNumber) rows.push([s.booking, bookingNumber])
     if (notes) rows.push([s.notes, notes])
 
+    const contactLine = hotelPhone || hotelEmail
+      ? `${s.urgentContact} ${[hotelPhone, hotelEmail].filter(Boolean).join(' · ')}`
+      : null
+
     const text = [
       s.greeting(guestName),
       '',
@@ -263,15 +295,23 @@ Deno.serve(async (request: Request) => {
       price != null ? `\n${s.priceNote}` : '',
       '',
       s.footer,
+      contactLine ? `\n${contactLine}` : '',
+      '',
+      s.noReply,
     ].filter((line) => line !== '').join('\n')
 
     const html = buildBrandedEmailHtml({
       hotelName, brandColor, logoUrl,
       greeting: s.greeting(guestName), intro: s.intro(hotelName), rows,
       priceNote: price != null ? s.priceNote : null, footer: s.footer,
+      contactLine, noReply: s.noReply,
     })
 
-    await sendTransactionalEmail({ from: emailFrom, to: guestEmail, subject: s.subject, text, html })
+    // The underlying address stays the one verified with the email
+    // provider (EMAIL_FROM, shared across every transactional email this
+    // project sends) -- only the display name changes, so the guest sees
+    // their own hotel's name in the inbox instead of a generic "Homisuite".
+    await sendTransactionalEmail({ from: buildFromHeader(emailFrom, hotelName), to: guestEmail, subject: s.subject, text, html })
 
     return json({ ok: true }, 200)
   } catch (error) {
@@ -286,6 +326,19 @@ function isLocale(value: unknown): value is Locale {
 
 function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+}
+
+// EMAIL_FROM is one shared secret for every transactional email this
+// project sends (invite-team-member included) -- its address is what's
+// actually verified with the provider, but its display name doesn't have
+// to be fixed: Resend (like any sender) reads "Display Name <address>" and
+// only the angle-bracket part needs to match a verified identity, so the
+// name in front of it can be rebuilt per email. Falls back to using
+// emailFrom verbatim if it isn't in that shape.
+function buildFromHeader(emailFrom: string, hotelName: string): string {
+  const match = /<([^>]+)>/.exec(emailFrom)
+  if (!match) return emailFrom
+  return `"${hotelName} via Homisuite" <${match[1]}>`
 }
 
 // transfer_date comes out of Postgres as 'YYYY-MM-DD'; requested format is
@@ -326,7 +379,11 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * linear(channel(1)) + 0.7152 * linear(channel(3)) + 0.0722 * linear(channel(5))
 }
 
-const FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif"
+// Same two faces and fallback stacks as apps/guest's own CSS variables
+// (--font-sans / --font-head, housekeeping-theme.css) -- Public Sans for
+// body copy, Manrope for the hotel-name heading in the coloured band.
+const FONT_STACK = "'Public Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
+const FONT_HEAD = "'Manrope',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"
 
 // Table-based layout with every style inline, the way HTML email has to be
 // written to render consistently (Outlook's Word-based renderer in
@@ -345,6 +402,8 @@ function buildBrandedEmailHtml(input: {
   rows: Array<[string, string]>
   priceNote: string | null
   footer: string
+  contactLine: string | null
+  noReply: string
 }): string {
   const headerTextColor = relativeLuminance(input.brandColor) > 0.45 ? '#201d12' : '#ffffff'
   const rowDivider = mixWithWhite(input.brandColor, 0.08)
@@ -355,7 +414,7 @@ function buildBrandedEmailHtml(input: {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           <tr>
             <td align="left" style="vertical-align:middle;">${input.logoUrl ? `<img src="${input.logoUrl}" alt="${escapeHtml(input.hotelName)}" height="36" style="display:block;max-height:36px;border:0;">` : ''}</td>
-            <td align="right" style="vertical-align:middle;font-family:Georgia,'Times New Roman',serif;font-size:18px;font-weight:700;color:${headerTextColor};letter-spacing:.02em;">${escapeHtml(input.hotelName)}</td>
+            <td align="right" style="vertical-align:middle;font-family:${FONT_HEAD};font-size:18px;font-weight:800;color:${headerTextColor};letter-spacing:.01em;">${escapeHtml(input.hotelName)}</td>
           </tr>
         </table>`
   const rowsHtml = input.rows.map(([label, value]) => `
@@ -365,6 +424,13 @@ function buildBrandedEmailHtml(input: {
       </tr>`).join('')
 
   return `
+<style>
+  /* Progressive enhancement only -- Homisuite's own display/body faces
+     (see apps/guest's index.css). Clients that ignore @import (Outlook's
+     Word renderer chief among them) fall back to each font-family's own
+     system-font stack below, so nothing depends on this loading. */
+  @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Public+Sans:wght@400;500;600;700&display=swap');
+</style>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f1ec;padding:32px 16px;">
   <tr>
     <td align="center">
@@ -383,13 +449,22 @@ function buildBrandedEmailHtml(input: {
         </tr>
         <tr>
           <td style="padding:18px 28px 26px;">
-            <p style="margin:0;font-size:13.5px;line-height:1.5;color:#4a4636;border-top:1px solid #f0eee6;padding-top:16px;font-family:${FONT_STACK};">${escapeHtml(input.footer)}</p>
+            <p style="margin:0 0 14px;font-size:13.5px;line-height:1.5;color:#4a4636;border-top:1px solid #f0eee6;padding-top:16px;font-family:${FONT_STACK};">${escapeHtml(input.footer)}</p>
+            ${input.contactLine ? `<p style="margin:0;font-size:13px;line-height:1.5;color:#4a4636;font-family:${FONT_STACK};">${escapeHtml(input.contactLine)}</p>` : ''}
           </td>
         </tr>
       </table>
       <table role="presentation" width="100%" style="max-width:560px;" cellpadding="0" cellspacing="0">
         <tr>
-          <td align="center" style="padding:18px 8px 0;font-size:11.5px;color:#a6a18d;font-family:${FONT_STACK};">Homisuite</td>
+          <td align="center" style="padding:16px 8px 4px;font-size:11.5px;color:#a6a18d;font-family:${FONT_STACK};">${escapeHtml(input.noReply)}</td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:10px 8px 0;">
+            <a href="https://www.homisuite.com" style="text-decoration:none;color:#a6a18d;font-size:11.5px;font-family:${FONT_STACK};">
+              <img src="https://guest.homisuite.com/icon-192.png" alt="" width="14" height="14" style="display:inline-block;vertical-align:middle;border-radius:3px;border:0;margin-right:5px;">
+              <span style="vertical-align:middle;">Powered by Homisuite &copy;</span>
+            </a>
+          </td>
         </tr>
       </table>
     </td>
