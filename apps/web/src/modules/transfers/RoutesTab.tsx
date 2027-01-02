@@ -7,8 +7,8 @@ import { Switch } from '../../components/Switch'
 import { Select } from '../../components/Select'
 import { supabase } from '../../core/client'
 import { createRoute, deleteRoute, EMPTY_PRICE_TIERS, listActiveTaxiCompaniesForHotel, listRoutes, restoreRoute, subscribeToRoutes, updateRoute, type ActiveTaxiCompany, type RouteInput } from './api'
-import { TRANSFER_PAX_BANDS, TRANSFER_POINT_CATEGORY_LABELS } from './types'
-import type { TransferCommissionBasis, TransferCommissionType, TransferPriceTiers, TransferRoute } from './types'
+import { TRANSFER_PAX_BANDS, TRANSFER_POINT_CATEGORY_LABELS, TRANSFER_VEHICLE_TYPE_LABELS } from './types'
+import type { TransferCommissionBasis, TransferCommissionType, TransferPriceTiers, TransferRoute, TransferVehicleType } from './types'
 import { COMMISSION_BASIS_LABELS, COMMISSION_TYPE_LABELS } from '../dining/types'
 import { readableTransfersError } from './readableTransfersError'
 
@@ -102,7 +102,7 @@ export function RoutesTab({ hotelId, canManage }: RoutesTabProps) {
             <div className="dining-rest-thumb"><MapPin size={16} /></div>
             <div className="dining-rest-main">
               <strong>{route.point_label}{canManage ? <Pencil size={12} aria-hidden="true" /> : null}</strong>
-              <span className="muted" style={{ fontSize: 12 }}>{TRANSFER_POINT_CATEGORY_LABELS[route.point_category]}{route.transfer_mode ? ` · ${route.transfer_mode}` : ''}</span>
+              <span className="muted" style={{ fontSize: 12 }}>{TRANSFER_POINT_CATEGORY_LABELS[route.point_category]}{route.transfer_mode ? ` · ${route.transfer_mode}` : ''}{route.vehicle_type ? ` · ${TRANSFER_VEHICLE_TYPE_LABELS[route.vehicle_type]}` : ''}</span>
             </div>
             <div className="dining-switch-cell" onClick={canManage ? (event) => event.stopPropagation() : undefined}>
               <Switch checked={route.active} onChange={() => void toggleActive(route)} aria-label={`Visibile — ${route.point_label}`} disabled={!canManage} />
@@ -188,6 +188,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
   const [includedBags, setIncludedBags] = useState(0)
   const [extraBagPrice, setExtraBagPrice] = useState('')
   const [cancellationPolicy, setCancellationPolicy] = useState('')
+  const [vehicleType, setVehicleType] = useState<TransferVehicleType | ''>('')
   const [commissionType, setCommissionType] = useState<TransferCommissionType | ''>('')
   const [commissionBasis, setCommissionBasis] = useState<TransferCommissionBasis>('total')
   const [commissionRate, setCommissionRate] = useState('')
@@ -203,6 +204,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
     setIncludedBags(existing?.included_bags ?? 0)
     setExtraBagPrice(existing?.extra_bag_price != null ? String(existing.extra_bag_price) : '')
     setCancellationPolicy(existing?.cancellation_policy ?? '')
+    setVehicleType(existing?.vehicle_type ?? '')
     setCommissionType(existing?.commission_type ?? '')
     setCommissionBasis(existing?.commission_basis ?? 'total')
     setCommissionRate(existing?.commission_rate != null ? String(existing.commission_rate) : '')
@@ -227,6 +229,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
         included_bags: includedBags,
         extra_bag_price: extraBagPrice === '' ? null : Number(extraBagPrice),
         cancellation_policy: cancellationPolicy.trim() === '' ? null : cancellationPolicy.trim(),
+        vehicle_type: vehicleType || null,
         commission_type: commissionType || null,
         commission_basis: commissionType ? commissionBasis : null,
         commission_rate: commissionType && commissionRate !== '' ? Number(commissionRate) : null,
@@ -248,6 +251,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
               included_bags: existing.included_bags,
               extra_bag_price: existing.extra_bag_price,
               cancellation_policy: existing.cancellation_policy,
+              vehicle_type: existing.vehicle_type,
               commission_type: existing.commission_type,
               commission_basis: existing.commission_basis,
               commission_rate: existing.commission_rate,
@@ -288,6 +292,12 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
           </Select>
         </label>
         <label className="form-field"><span>Modalità</span><input name="transfer_mode" maxLength={60} defaultValue={existing?.transfer_mode ?? ''} placeholder="Es. Auto privata, Auto + motoscafo" /></label>
+        <label className="form-field"><span>Veicolo</span>
+          <Select id="route-vehicle-type" name="vehicle_type" value={vehicleType} onChange={(v) => setVehicleType(v as TransferVehicleType | '')}>
+            <option value="">— Non specificato —</option>
+            {Object.entries(TRANSFER_VEHICLE_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+        </label>
         <label className="form-field"><span>Durata (minuti)</span><input name="duration_minutes" type="number" min={1} defaultValue={existing?.duration_minutes ?? ''} /></label>
         <PriceGrid tiers={tiers} onChange={setTiers} />
 

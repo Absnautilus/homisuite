@@ -19,6 +19,18 @@ export const TRANSFER_POINT_CATEGORY_LABELS: Record<TransferPointCategory, strin
   other: 'Altro',
 }
 
+// Settable both by the hotel (per route, here) and by the partner (per
+// fleet vehicle, partner_vehicles.vehicle_type in apps/partner) -- a route
+// that needs a boat leg (e.g. a Venice water-taxi transfer) can be flagged
+// as such independently of which specific vehicle a partner later assigns.
+export type TransferVehicleType = 'car' | 'boat' | 'car_and_boat'
+
+export const TRANSFER_VEHICLE_TYPE_LABELS: Record<TransferVehicleType, string> = {
+  car: 'Auto',
+  boat: 'Barca',
+  car_and_boat: 'Auto + barca',
+}
+
 // Same three-field shape as dining/types.ts' CommissionType/CommissionBasis
 // on service_partner_terms -- null means "use the hotel-wide accordo
 // commerciale instead", the escape hatch this route-level override adds.
@@ -44,6 +56,10 @@ export interface TransferRoute {
   // picker (pre-arrival-screen.tsx / apps/guest). Null = no specific policy
   // set; the guest form then falls back to a generic disclaimer.
   cancellation_policy: string | null
+  // Null = not specified (matches every route created before this field
+  // existed). Independent of partner_vehicles.vehicle_type -- the partner's
+  // own fleet vehicle assigned to a transfer isn't validated against this.
+  vehicle_type: TransferVehicleType | null
   commission_type: TransferCommissionType | null
   commission_basis: TransferCommissionBasis | null
   commission_rate: number | null

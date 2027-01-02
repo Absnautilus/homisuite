@@ -1,8 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Button, PageHeader } from '@homisuite/ui'
+import { Car, Ship } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-export type Vehicle = { id: string; label: string; seats: number; active: boolean }
+export type VehicleType = 'car' | 'boat' | 'car_and_boat'
+export type Vehicle = { id: string; label: string; seats: number; active: boolean; vehicle_type: VehicleType }
+
+const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = { car: 'Auto', boat: 'Barca', car_and_boat: 'Auto + barca' }
+function VehicleTypeIcon({ type }: { type: VehicleType }) {
+  if (type === 'boat') return <Ship size={14} aria-hidden="true" />
+  if (type === 'car_and_boat') return (
+    <span style={{ display: 'inline-flex', gap: 2 }}>
+      <Car size={14} aria-hidden="true" />
+      <Ship size={14} aria-hidden="true" />
+    </span>
+  )
+  return <Car size={14} aria-hidden="true" />
+}
 type Route = {
   id: string
   hotel: string
@@ -47,6 +61,7 @@ export function FleetPanel({
             partner_id: partner,
             label: String(f.get('label')).trim(),
             seats: Number(f.get('seats')),
+            vehicle_type: String(f.get('vehicle_type') || 'car'),
           })
       if (error) {
         E(
@@ -74,9 +89,11 @@ export function FleetPanel({
         <h2>Mezzi · {vehicles.length}</h2>
         {vehicles.map((v) => (
           <div key={v.id} className="hub-agreement">
-            <strong>{v.label}</strong>
+            <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <VehicleTypeIcon type={v.vehicle_type} /> {v.label}
+            </strong>
             <span>
-              {v.seats} posti · {v.active ? 'Attivo' : 'Sospeso'}
+              {v.seats} posti · {VEHICLE_TYPE_LABELS[v.vehicle_type]} · {v.active ? 'Attivo' : 'Sospeso'}
             </span>
             <Button variant="secondary" size="sm" disabled={busy} onClick={() => void save(v)}>
               {v.active ? 'Sospendi' : 'Riattiva'}
@@ -107,6 +124,11 @@ export function FleetPanel({
             max={500}
             name="seats"
           />
+          <select aria-label="Tipo di veicolo" name="vehicle_type" defaultValue="car">
+            {Object.entries(VEHICLE_TYPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
           <Button type="submit" disabled={busy}>
             Aggiungi mezzo
           </Button>

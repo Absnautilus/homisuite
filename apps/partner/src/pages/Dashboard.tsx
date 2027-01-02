@@ -133,7 +133,7 @@ export function Dashboard() {
         if (!mounted.current) return
         setTransfers(transferList)
         setDrivers(driverList)
-        const fleet = await supabase.from('partner_vehicles').select('id,label,seats,active').order('label')
+        const fleet = await supabase.from('partner_vehicles').select('id,label,seats,active,vehicle_type').order('label')
         setFleetReady(!fleet.error)
         if (fleet.error && !['PGRST205', '42P01'].includes(fleet.error.code))
           setError('Flotta non disponibile. Riprova più tardi.')

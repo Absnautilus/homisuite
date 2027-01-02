@@ -1,0 +1,270 @@
+import { createClient } from 'npm:@supabase/supabase-js@2.116.0'
+import { escapeHtml, sendTransactionalEmail } from '../_shared/resendEmail.ts'
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
+type TransferRequestRecord = {
+  hotel_id?: unknown
+  guest_first_name?: unknown
+  guest_last_name?: unknown
+  guest_email?: unknown
+  room_number?: unknown
+  booking_number?: unknown
+  pax?: unknown
+  bags_personal?: unknown
+  bags_cabin?: unknown
+  bags_standard?: unknown
+  bags_large?: unknown
+  transfer_date?: unknown
+  transfer_time?: unknown
+  direction?: unknown
+  route_from?: unknown
+  route_to?: unknown
+  quoted_price?: unknown
+  notes?: unknown
+  locale?: unknown
+}
+
+type Body = {
+  type?: unknown
+  table?: unknown
+  record?: unknown
+}
+
+// Kept self-contained (no import of apps/guest's own dictionaries.ts --
+// that file uses Vite path aliases and is bundled for a browser, neither of
+// which this Deno function can rely on) but covers the same 12 locales as
+// the rest of the guest app, for the same reason: a guest who switched the
+// app to their own language shouldn't suddenly get an Italian email.
+type Locale = 'it' | 'en' | 'fr' | 'de' | 'es' | 'pt' | 'ja' | 'bn' | 'hi' | 'ar' | 'zh' | 'ru'
+
+interface Strings {
+  subject: string
+  greeting: (name: string) => string
+  intro: (hotel: string) => string
+  arrival: string
+  departure: string
+  route: string
+  date: string
+  time: string
+  pax: string
+  bags: string
+  price: string
+  priceNote: string
+  room: string
+  booking: string
+  notes: string
+  footer: string
+}
+
+const STRINGS: Record<Locale, Strings> = {
+  it: {
+    subject: 'Richiesta di trasferimento ricevuta',
+    greeting: (name) => `Ciao ${name},`,
+    intro: (hotel) => `abbiamo ricevuto la tua richiesta di trasferimento per ${hotel}. Ecco il riepilogo:`,
+    arrival: 'Arrivo', departure: 'Partenza', route: 'Tratta', date: 'Data', time: 'Ora', pax: 'Persone', bags: 'Bagagli',
+    price: 'Prezzo stimato', priceNote: "L'importo esatto sarà confermato dalla struttura.",
+    room: 'Camera', booking: 'Prenotazione', notes: 'Note',
+    footer: 'La struttura esaminerà la richiesta e ti contatterà per la conferma.',
+  },
+  en: {
+    subject: 'Transfer request received',
+    greeting: (name) => `Hi ${name},`,
+    intro: (hotel) => `we've received your transfer request for ${hotel}. Here's a summary:`,
+    arrival: 'Arrival', departure: 'Departure', route: 'Route', date: 'Date', time: 'Time', pax: 'Passengers', bags: 'Baggage',
+    price: 'Estimated price', priceNote: 'The exact amount will be confirmed by the property.',
+    room: 'Room', booking: 'Booking reference', notes: 'Notes',
+    footer: 'The property will review your request and contact you to confirm it.',
+  },
+  fr: {
+    subject: 'Demande de transfert reçue',
+    greeting: (name) => `Bonjour ${name},`,
+    intro: (hotel) => `nous avons bien reçu votre demande de transfert pour ${hotel}. Voici le récapitulatif :`,
+    arrival: 'Arrivée', departure: 'Départ', route: 'Trajet', date: 'Date', time: 'Heure', pax: 'Personnes', bags: 'Bagages',
+    price: 'Prix estimé', priceNote: "Le montant exact sera confirmé par l'établissement.",
+    room: 'Chambre', booking: 'Numéro de réservation', notes: 'Remarques',
+    footer: "L'établissement examinera votre demande et vous contactera pour la confirmer.",
+  },
+  de: {
+    subject: 'Transferanfrage erhalten',
+    greeting: (name) => `Hallo ${name},`,
+    intro: (hotel) => `wir haben Ihre Transferanfrage für ${hotel} erhalten. Hier die Zusammenfassung:`,
+    arrival: 'Ankunft', departure: 'Abreise', route: 'Strecke', date: 'Datum', time: 'Uhrzeit', pax: 'Personen', bags: 'Gepäck',
+    price: 'Geschätzter Preis', priceNote: 'Der genaue Betrag wird von der Unterkunft bestätigt.',
+    room: 'Zimmer', booking: 'Buchungsnummer', notes: 'Anmerkungen',
+    footer: 'Die Unterkunft wird Ihre Anfrage prüfen und sich zur Bestätigung bei Ihnen melden.',
+  },
+  es: {
+    subject: 'Solicitud de traslado recibida',
+    greeting: (name) => `Hola ${name},`,
+    intro: (hotel) => `hemos recibido tu solicitud de traslado para ${hotel}. Aquí tienes el resumen:`,
+    arrival: 'Llegada', departure: 'Salida', route: 'Trayecto', date: 'Fecha', time: 'Hora', pax: 'Personas', bags: 'Equipaje',
+    price: 'Precio estimado', priceNote: 'El importe exacto será confirmado por el alojamiento.',
+    room: 'Habitación', booking: 'Número de reserva', notes: 'Notas',
+    footer: 'El alojamiento revisará tu solicitud y se pondrá en contacto contigo para confirmarla.',
+  },
+  pt: {
+    subject: 'Pedido de transfer recebido',
+    greeting: (name) => `Olá ${name},`,
+    intro: (hotel) => `recebemos o seu pedido de transfer para ${hotel}. Aqui está o resumo:`,
+    arrival: 'Chegada', departure: 'Partida', route: 'Trajeto', date: 'Data', time: 'Hora', pax: 'Pessoas', bags: 'Bagagem',
+    price: 'Preço estimado', priceNote: 'O valor exato será confirmado pelo alojamento.',
+    room: 'Quarto', booking: 'Número de reserva', notes: 'Notas',
+    footer: 'O alojamento irá analisar o seu pedido e entrará em contacto para o confirmar.',
+  },
+  ja: {
+    subject: '送迎リクエストを受け付けました',
+    greeting: (name) => `${name} 様`,
+    intro: (hotel) => `${hotel} への送迎リクエストを受け付けました。内容は以下の通りです。`,
+    arrival: '到着', departure: '出発', route: '区間', date: '日付', time: '時刻', pax: '人数', bags: '荷物',
+    price: '概算料金', priceNote: '正確な金額は施設が確認します。',
+    room: '部屋番号', booking: '予約番号', notes: '備考',
+    footer: '施設がリクエストを確認し、確定のためご連絡します。',
+  },
+  bn: {
+    subject: 'ট্রান্সফার অনুরোধ পাওয়া গেছে',
+    greeting: (name) => `প্রিয় ${name},`,
+    intro: (hotel) => `আমরা ${hotel}-এর জন্য আপনার ট্রান্সফার অনুরোধ পেয়েছি। সারাংশ নিচে দেওয়া হলো:`,
+    arrival: 'আগমন', departure: 'প্রস্থান', route: 'রুট', date: 'তারিখ', time: 'সময়', pax: 'ব্যক্তি', bags: 'ব্যাগেজ',
+    price: 'আনুমানিক মূল্য', priceNote: 'সঠিক পরিমাণ প্রতিষ্ঠান কর্তৃক নিশ্চিত করা হবে।',
+    room: 'রুম নম্বর', booking: 'বুকিং নম্বর', notes: 'নোট',
+    footer: 'প্রতিষ্ঠান আপনার অনুরোধ পর্যালোচনা করবে এবং নিশ্চিত করতে যোগাযোগ করবে।',
+  },
+  hi: {
+    subject: 'ट्रांसफ़र अनुरोध प्राप्त हुआ',
+    greeting: (name) => `नमस्ते ${name},`,
+    intro: (hotel) => `हमें ${hotel} के लिए आपका ट्रांसफ़र अनुरोध प्राप्त हो गया है। सारांश यहाँ है:`,
+    arrival: 'आगमन', departure: 'प्रस्थान', route: 'मार्ग', date: 'तारीख़', time: 'समय', pax: 'व्यक्ति', bags: 'सामान',
+    price: 'अनुमानित कीमत', priceNote: 'सटीक राशि की पुष्टि संपत्ति द्वारा की जाएगी।',
+    room: 'कमरा नंबर', booking: 'बुकिंग नंबर', notes: 'नोट्स',
+    footer: 'संपत्ति आपके अनुरोध की समीक्षा करेगी और पुष्टि के लिए संपर्क करेगी।',
+  },
+  ar: {
+    subject: 'تم استلام طلب النقل',
+    greeting: (name) => `مرحبًا ${name}،`,
+    intro: (hotel) => `لقد استلمنا طلب النقل الخاص بك إلى ${hotel}. إليك الملخص:`,
+    arrival: 'الوصول', departure: 'المغادرة', route: 'المسار', date: 'التاريخ', time: 'الوقت', pax: 'عدد الأشخاص', bags: 'الأمتعة',
+    price: 'السعر التقديري', priceNote: 'سيتم تأكيد المبلغ الدقيق من قبل المنشأة.',
+    room: 'رقم الغرفة', booking: 'رقم الحجز', notes: 'ملاحظات',
+    footer: 'ستراجع المنشأة طلبك وتتواصل معك لتأكيده.',
+  },
+  zh: {
+    subject: '已收到接送请求',
+    greeting: (name) => `您好 ${name}，`,
+    intro: (hotel) => `我们已收到您前往 ${hotel} 的接送请求。摘要如下：`,
+    arrival: '抵达', departure: '离开', route: '路线', date: '日期', time: '时间', pax: '人数', bags: '行李',
+    price: '预估价格', priceNote: '确切金额将由酒店确认。',
+    room: '房间号', booking: '预订号', notes: '备注',
+    footer: '酒店将审核您的请求并与您联系以确认。',
+  },
+  ru: {
+    subject: 'Запрос на трансфер получен',
+    greeting: (name) => `Здравствуйте, ${name},`,
+    intro: (hotel) => `мы получили ваш запрос на трансфер для ${hotel}. Вот сводка:`,
+    arrival: 'Прибытие', departure: 'Отъезд', route: 'Маршрут', date: 'Дата', time: 'Время', pax: 'Пассажиры', bags: 'Багаж',
+    price: 'Ориентировочная цена', priceNote: 'Точная сумма будет подтверждена отелем.',
+    room: 'Номер комнаты', booking: 'Номер бронирования', notes: 'Примечания',
+    footer: 'Отель рассмотрит ваш запрос и свяжется с вами для подтверждения.',
+  },
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
+
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const emailFrom = Deno.env.get('EMAIL_FROM')
+    if (!supabaseUrl || !serviceRoleKey || !emailFrom) return json({ error: 'server_not_configured' }, 500)
+
+    const body = (await request.json()) as Body
+    if (body.type !== 'INSERT' || body.table !== 'transfer_requests') return json({ skipped: 'not_an_insert' }, 200)
+
+    const record = body.record as TransferRequestRecord | undefined
+    const hotelId = readUuid(record?.hotel_id)
+    const guestEmail = typeof record?.guest_email === 'string' ? record.guest_email.trim() : ''
+    if (!hotelId || !guestEmail) return json({ skipped: 'no_recipient' }, 200)
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    const { data: hotel } = await admin.from('hotels').select('name').eq('id', hotelId).maybeSingle()
+    const hotelName = hotel?.name ?? 'la struttura'
+
+    const locale = isLocale(record?.locale) ? record.locale : 'it'
+    const s = STRINGS[locale]
+
+    const guestName = [record?.guest_first_name, record?.guest_last_name].filter((part) => typeof part === 'string' && part.trim()).join(' ').trim() || guestEmail
+    const direction = record?.direction === 'departure' ? s.departure : s.arrival
+    const routeFrom = typeof record?.route_from === 'string' ? record.route_from : ''
+    const routeTo = typeof record?.route_to === 'string' ? record.route_to : ''
+    const date = typeof record?.transfer_date === 'string' ? record.transfer_date : ''
+    const time = typeof record?.transfer_time === 'string' ? record.transfer_time.slice(0, 5) : ''
+    const pax = typeof record?.pax === 'number' ? record.pax : null
+    const totalBags = [record?.bags_personal, record?.bags_cabin, record?.bags_standard, record?.bags_large]
+      .map((value) => (typeof value === 'number' ? value : 0))
+      .reduce((sum, value) => sum + value, 0)
+    const price = typeof record?.quoted_price === 'number' ? record.quoted_price : null
+    const roomNumber = typeof record?.room_number === 'string' && record.room_number.trim() ? record.room_number.trim() : null
+    const bookingNumber = typeof record?.booking_number === 'string' && record.booking_number.trim() ? record.booking_number.trim() : null
+    const notes = typeof record?.notes === 'string' && record.notes.trim() ? record.notes.trim() : null
+
+    const rows: Array<[string, string]> = [
+      [s.route, `${direction} · ${routeFrom} → ${routeTo}`],
+      [s.date, date],
+      [s.time, time],
+      [s.pax, String(pax ?? '')],
+      [s.bags, String(totalBags)],
+    ]
+    if (price != null) rows.push([s.price, `€${price.toFixed(2)}`])
+    if (roomNumber) rows.push([s.room, roomNumber])
+    if (bookingNumber) rows.push([s.booking, bookingNumber])
+    if (notes) rows.push([s.notes, notes])
+
+    const text = [
+      s.greeting(guestName),
+      '',
+      s.intro(hotelName),
+      '',
+      ...rows.map(([label, value]) => `${label}: ${value}`),
+      price != null ? `\n${s.priceNote}` : '',
+      '',
+      s.footer,
+    ].filter((line) => line !== '').join('\n')
+
+    const html = [
+      `<p>${escapeHtml(s.greeting(guestName))}</p>`,
+      `<p>${escapeHtml(s.intro(hotelName))}</p>`,
+      '<table cellpadding="4" cellspacing="0">',
+      ...rows.map(([label, value]) => `<tr><td><strong>${escapeHtml(label)}</strong></td><td>${escapeHtml(value)}</td></tr>`),
+      '</table>',
+      price != null ? `<p>${escapeHtml(s.priceNote)}</p>` : '',
+      `<p>${escapeHtml(s.footer)}</p>`,
+    ].filter((line) => line !== '').join('\n')
+
+    await sendTransactionalEmail({ from: emailFrom, to: guestEmail, subject: s.subject, text, html })
+
+    return json({ ok: true }, 200)
+  } catch (error) {
+    console.error('send-transfer-request-email failed', error)
+    return json({ error: 'unexpected_error' }, 500)
+  }
+})
+
+function isLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && value in STRINGS
+}
+
+function readUuid(value: unknown): string | null {
+  const candidate = String(value ?? '').trim()
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate) ? candidate : null
+}
+
+function json(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
+}

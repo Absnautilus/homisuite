@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { ArrowLeft, Boxes, Car, CheckCircle2, Compass, Gift, Minus, Plus, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Boxes, Car, CheckCircle2, Compass, Gift, Minus, Plus, Ship, UtensilsCrossed, type LucideIcon } from 'lucide-react'
 import { DatePicker, TimePicker } from '@homisuite/ui'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,7 @@ import {
 } from '@/lib/guest-api'
 import { getHotelName } from '@/lib/env'
 import { DIAL_CODES, joinPhone } from '@/lib/dialCodes'
+import { CountryFlag } from '@/components/CountryFlag'
 import { useLocale } from '@/lib/i18n/locale-context'
 import type { TranslationKey } from '@/lib/i18n/dictionaries'
 import type { DiningRestaurant, Experience, Special, TransferRoute } from '@/lib/types'
@@ -208,6 +209,20 @@ function cheapestTierPrice(route: TransferRoute): number {
   return Math.min(...Object.values(route.price_tiers.day ?? {}), ...Object.values(route.price_tiers.night ?? {}))
 }
 
+// car/boat/car_and_boat, settable by the hotel per route (transfer_routes)
+// and, independently, by the partner per fleet vehicle (partner_vehicles in
+// apps/partner) -- this only renders the hotel's own route-level choice.
+function VehicleTypeIcon({ type }: { type: 'car' | 'boat' | 'car_and_boat' }) {
+  if (type === 'boat') return <Ship size={13} aria-hidden="true" className="shrink-0" />
+  if (type === 'car_and_boat') return (
+    <span className="inline-flex shrink-0 gap-0.5">
+      <Car size={13} aria-hidden="true" />
+      <Ship size={13} aria-hidden="true" />
+    </span>
+  )
+  return <Car size={13} aria-hidden="true" className="shrink-0" />
+}
+
 const BAG_FIELDS = [
   { key: 'bagsPersonal', label: 'prearrival.bagsPersonal' },
   { key: 'bagsCabin', label: 'prearrival.bagsCabin' },
@@ -247,7 +262,7 @@ function BagStepper({ label, value, onChange }: { label: string; value: number; 
 }
 
 export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => void; onSubmitted: (id: string) => void }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phoneDial, setPhoneDial] = useState('+39')
@@ -324,6 +339,7 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
         arrivalMode: null,
         flightOrTrainNumber: flightNumber.trim() || null,
         notes: notes.trim() || null,
+        locale,
       })
       onSubmitted(id)
     } catch {
@@ -355,7 +371,10 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
               <option value="" disabled>{' '}</option>
               {(routes ?? []).map((route) => (
                 <option key={route.id} value={route.id}>
-                  {t('prearrival.transferRouteFromPrice', { label: route.point_label, price: cheapestTierPrice(route) })}
+                  <span className="flex items-center gap-1.5">
+                    {route.vehicle_type ? <VehicleTypeIcon type={route.vehicle_type} /> : null}
+                    {t('prearrival.transferRouteFromPrice', { label: route.point_label, price: cheapestTierPrice(route) })}
+                  </span>
                 </option>
               ))}
               <option value="other">{t('prearrival.transferRouteOther')}</option>
@@ -412,6 +431,12 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
             <p className="text-sm font-semibold text-foreground">
               {t('prearrival.transferEstimatedPrice')}: {price != null ? `€${price.toFixed(2)}` : '—'}
             </p>
+            {selectedRoute.vehicle_type ? (
+              <p className="flex items-center gap-1.5">
+                <VehicleTypeIcon type={selectedRoute.vehicle_type} />
+                {t(`prearrival.vehicle${selectedRoute.vehicle_type === 'car' ? 'Car' : selectedRoute.vehicle_type === 'boat' ? 'Boat' : 'CarAndBoat'}` as TranslationKey)}
+              </p>
+            ) : null}
             <p>{t('prearrival.transferPriceNote')}</p>
             <p>{t('prearrival.transferIncludedBags', { count: selectedRoute.included_bags })}</p>
             {selectedRoute.extra_bag_price != null ? (
@@ -441,7 +466,12 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
           <div className="grid grid-cols-[7.5rem_1fr] gap-2">
             <Select id="pa-phone-dial" aria-label={t('prearrival.transferDialCodeAria')} value={phoneDial} onChange={(e) => setPhoneDial(e.target.value)}>
               {DIAL_CODES.map((option) => (
-                <option key={option.dial} value={option.dial}>{option.dial} {option.name}</option>
+                <option key={option.dial} value={option.dial}>
+                  <span className="flex items-center gap-1.5">
+                    <CountryFlag iso2={option.iso2} title={option.name} />
+                    {option.dial} {option.name}
+                  </span>
+                </option>
               ))}
             </Select>
             <Input id="pa-phone" type="tel" required value={phoneRest} onChange={(e) => setPhoneRest(e.target.value)} />

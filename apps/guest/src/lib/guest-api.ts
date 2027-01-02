@@ -577,6 +577,7 @@ export interface PrestayTransferInput {
   arrivalMode: 'car' | 'bus' | 'train' | 'plane' | 'ship' | null
   flightOrTrainNumber: string | null
   notes: string | null
+  locale: string
 }
 
 export async function createTransferRequestPrestay(input: PrestayTransferInput): Promise<string> {
@@ -602,7 +603,7 @@ export async function createTransferRequestPrestay(input: PrestayTransferInput):
     p_arrival_mode: input.arrivalMode,
     p_flight_or_train_number: input.flightOrTrainNumber,
     p_notes: input.notes,
-    p_locale: 'it',
+    p_locale: input.locale,
   })
   if (error) throw error
   return (data as { id: string }).id
@@ -615,7 +616,7 @@ export async function createTransferRequestPrestay(input: PrestayTransferInput):
 export async function fetchTransferRoutes(): Promise<TransferRoute[]> {
   const { data, error } = await supabase
     .from('transfer_routes')
-    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags, extra_bag_price, cancellation_policy')
+    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags, extra_bag_price, cancellation_policy, vehicle_type')
     .eq('hotel_id', getHotelId())
     .eq('active', true)
     .order('sort_order')

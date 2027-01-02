@@ -240,6 +240,7 @@ export interface TransferRoute {
   included_bags: number
   extra_bag_price: number | null
   cancellation_policy: string | null
+  vehicle_type: 'car' | 'boat' | 'car_and_boat' | null
 }
 
 export type TransferTrackingStatus =
