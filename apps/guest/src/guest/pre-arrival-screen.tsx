@@ -1,6 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { ArrowLeft, Boxes, Car, CheckCircle2, Compass, Gift, Minus, Plus, Ship, UtensilsCrossed, type LucideIcon } from 'lucide-react'
-import { DatePicker, TimePicker } from '@homisuite/ui'
+import { Checkbox, DatePicker, TimePicker } from '@homisuite/ui'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { FieldError, FieldGroup, Input, Label, Select, Textarea } from '@/components/ui/field'
@@ -284,6 +284,7 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [price, setPrice] = useState<number | null>(null)
+  const [policyAccepted, setPolicyAccepted] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -350,7 +351,7 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
   }
 
   const canSubmit =
-    !pending && routeFrom && routeTo && date && time && name.trim() && email.trim() && phoneRest.trim() && (routeChoice !== 'other' || (customFrom.trim() && customTo.trim())) &&
+    !pending && policyAccepted && routeFrom && routeTo && date && time && name.trim() && email.trim() && phoneRest.trim() && (routeChoice !== 'other' || (customFrom.trim() && customTo.trim())) &&
     (direction === 'arrival' ? Boolean(bookingRef.trim()) : Boolean(room.trim() || bookingRef.trim()))
 
   return (
@@ -495,7 +496,17 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
           <Textarea id="pa-transfer-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </FieldGroup>
 
+        <div className="mb-3 rounded-sm bg-surface-2 px-3 py-2.5 text-xs text-muted">
+          <p className="font-medium text-foreground">{t('prearrival.transferCancellationPolicy')}</p>
+          <p>{(routeChoice !== 'other' ? selectedRoute?.cancellation_policy?.trim() : '') || t('prearrival.transferCancellationPolicyGeneric')}</p>
+        </div>
+
         <p className="mb-3 text-xs text-muted">{t('prearrival.transferRequestNote')}</p>
+
+        <label htmlFor="pa-accept-cancellation-policy" className="mb-3 flex items-start gap-2 text-xs text-foreground">
+          <Checkbox id="pa-accept-cancellation-policy" checked={policyAccepted} onCheckedChange={setPolicyAccepted} />
+          {t('prearrival.acceptCancellationPolicy')}
+        </label>
 
         <FieldError>{error ?? undefined}</FieldError>
         <Button type="button" disabled={!canSubmit} className="mt-2 w-full" onClick={onSubmit}>
