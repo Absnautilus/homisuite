@@ -334,7 +334,8 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
   }
 
   const canSubmit =
-    !pending && routeFrom && routeTo && date && time && name.trim() && email.trim() && phoneRest.trim() && (routeChoice !== 'other' || (customFrom.trim() && customTo.trim()))
+    !pending && routeFrom && routeTo && date && time && name.trim() && email.trim() && phoneRest.trim() && (routeChoice !== 'other' || (customFrom.trim() && customTo.trim())) &&
+    (direction === 'arrival' ? Boolean(bookingRef.trim()) : Boolean(room.trim() || bookingRef.trim()))
 
   return (
     <Card>
@@ -416,9 +417,15 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
             {selectedRoute.extra_bag_price != null ? (
               <p>{t('prearrival.transferExtraBagPrice', { price: selectedRoute.extra_bag_price.toFixed(2) })}</p>
             ) : null}
+            <p className="mt-1.5 border-t border-line pt-1.5 font-medium text-foreground">{t('prearrival.transferCancellationPolicy')}</p>
+            <p>{selectedRoute.cancellation_policy?.trim() || t('prearrival.transferCancellationPolicyGeneric')}</p>
           </div>
         ) : routeChoice === 'other' ? (
-          <p className="mb-4 rounded-sm bg-surface-2 px-3 py-2.5 text-xs text-muted">{t('prearrival.transferPriceUnavailable')}</p>
+          <div className="mb-4 rounded-sm bg-surface-2 px-3 py-2.5 text-xs text-muted">
+            <p>{t('prearrival.transferPriceUnavailable')}</p>
+            <p className="mt-1.5 border-t border-line pt-1.5 font-medium text-foreground">{t('prearrival.transferCancellationPolicy')}</p>
+            <p>{t('prearrival.transferCancellationPolicyGeneric')}</p>
+          </div>
         ) : null}
 
         <FieldGroup>
@@ -440,13 +447,16 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
             <Input id="pa-phone" type="tel" required value={phoneRest} onChange={(e) => setPhoneRest(e.target.value)} />
           </div>
         </FieldGroup>
+        {direction === 'departure' ? (
+          <p className="-mt-1 mb-2 text-xs text-muted">{t('prearrival.transferRoomOrBookingHint')}</p>
+        ) : null}
         <div className="grid grid-cols-2 gap-3">
           <FieldGroup>
-            <Label htmlFor="pa-room">{t('prearrival.roomOptional')}</Label>
+            <Label htmlFor="pa-room">{direction === 'departure' ? t('prearrival.room') : t('prearrival.roomOptional')}</Label>
             <Input id="pa-room" value={room} onChange={(e) => setRoom(e.target.value)} />
           </FieldGroup>
           <FieldGroup>
-            <Label htmlFor="pa-booking">{t('prearrival.bookingOptional')}</Label>
+            <Label htmlFor="pa-booking" required={direction === 'arrival'}>{t('prearrival.booking')}</Label>
             <Input id="pa-booking" value={bookingRef} onChange={(e) => setBookingRef(e.target.value)} />
           </FieldGroup>
         </div>

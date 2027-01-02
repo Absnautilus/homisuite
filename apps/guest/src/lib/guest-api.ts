@@ -615,7 +615,7 @@ export async function createTransferRequestPrestay(input: PrestayTransferInput):
 export async function fetchTransferRoutes(): Promise<TransferRoute[]> {
   const { data, error } = await supabase
     .from('transfer_routes')
-    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags, extra_bag_price')
+    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags, extra_bag_price, cancellation_policy')
     .eq('hotel_id', getHotelId())
     .eq('active', true)
     .order('sort_order')

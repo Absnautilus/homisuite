@@ -187,6 +187,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
   const [tiers, setTiers] = useState<TransferPriceTiers>(EMPTY_PRICE_TIERS)
   const [includedBags, setIncludedBags] = useState(0)
   const [extraBagPrice, setExtraBagPrice] = useState('')
+  const [cancellationPolicy, setCancellationPolicy] = useState('')
   const [commissionType, setCommissionType] = useState<TransferCommissionType | ''>('')
   const [commissionBasis, setCommissionBasis] = useState<TransferCommissionBasis>('total')
   const [commissionRate, setCommissionRate] = useState('')
@@ -201,6 +202,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
     setTiers(existing?.price_tiers ?? EMPTY_PRICE_TIERS)
     setIncludedBags(existing?.included_bags ?? 0)
     setExtraBagPrice(existing?.extra_bag_price != null ? String(existing.extra_bag_price) : '')
+    setCancellationPolicy(existing?.cancellation_policy ?? '')
     setCommissionType(existing?.commission_type ?? '')
     setCommissionBasis(existing?.commission_basis ?? 'total')
     setCommissionRate(existing?.commission_rate != null ? String(existing.commission_rate) : '')
@@ -224,6 +226,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
         price_tiers: tiers,
         included_bags: includedBags,
         extra_bag_price: extraBagPrice === '' ? null : Number(extraBagPrice),
+        cancellation_policy: cancellationPolicy.trim() === '' ? null : cancellationPolicy.trim(),
         commission_type: commissionType || null,
         commission_basis: commissionType ? commissionBasis : null,
         commission_rate: commissionType && commissionRate !== '' ? Number(commissionRate) : null,
@@ -244,6 +247,7 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
               price_tiers: existing.price_tiers,
               included_bags: existing.included_bags,
               extra_bag_price: existing.extra_bag_price,
+              cancellation_policy: existing.cancellation_policy,
               commission_type: existing.commission_type,
               commission_basis: existing.commission_basis,
               commission_rate: existing.commission_rate,
@@ -292,6 +296,11 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
         </label>
         <label className="form-field"><span>Costo per bagaglio extra (€)</span>
           <input type="number" min={0} step="0.01" value={extraBagPrice} onChange={(e) => setExtraBagPrice(e.target.value)} placeholder="Es. 10" />
+        </label>
+
+        <label className="form-field span2"><span>Termini di cancellazione (facoltativo)</span>
+          <textarea rows={3} maxLength={2000} value={cancellationPolicy} onChange={(e) => setCancellationPolicy(e.target.value)} placeholder="Es. Cancellazione gratuita fino a 24 ore prima. Oltre tale termine verrà addebitato il 50% della tariffa." />
+          <small>Mostrato all'ospite quando sceglie questa tratta. Se vuoto, l'ospite vede solo una dicitura generica (richiesta soggetta a conferma).</small>
         </label>
 
         <label className="form-field span2"><span>Compagnia taxi predefinita (facoltativa)</span>

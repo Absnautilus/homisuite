@@ -239,6 +239,7 @@ export interface TransferRoute {
   price_tiers: { day: Record<string, number>; night: Record<string, number> }
   included_bags: number
   extra_bag_price: number | null
+  cancellation_policy: string | null
 }
 
 export type TransferTrackingStatus =

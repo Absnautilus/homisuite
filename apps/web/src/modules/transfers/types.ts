@@ -40,6 +40,10 @@ export interface TransferRoute {
   // 20261208120000's own header for why).
   included_bags: number
   extra_bag_price: number | null
+  // Free-text terms shown to guests picking this route in the catalog
+  // picker (pre-arrival-screen.tsx / apps/guest). Null = no specific policy
+  // set; the guest form then falls back to a generic disclaimer.
+  cancellation_policy: string | null
   commission_type: TransferCommissionType | null
   commission_basis: TransferCommissionBasis | null
   commission_rate: number | null
