@@ -616,7 +616,7 @@ export async function createTransferRequestPrestay(input: PrestayTransferInput):
 export async function fetchTransferRoutes(): Promise<TransferRoute[]> {
   const { data, error } = await supabase
     .from('transfer_routes')
-    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags, extra_bag_price, cancellation_policy, vehicle_type')
+    .select('id, point_label, point_category, transfer_mode, duration_minutes, price_tiers, included_bags_personal, included_bags_cabin, included_bags_standard, included_bags_large, extra_bag_price, cancellation_policy, vehicle_type')
     .eq('hotel_id', getHotelId())
     .eq('active', true)
     .order('sort_order')
@@ -628,11 +628,18 @@ export async function fetchTransferRoutes(): Promise<TransferRoute[]> {
 // server-side (compute_transfer_quote, granted to PUBLIC) -- the client
 // never reimplements that logic, just previews it live as the guest picks
 // a route/pax/bag count/time, before they submit.
-export async function computeTransferQuote(routeId: string, pax: number, totalBags: number, transferTime: string): Promise<number | null> {
+export async function computeTransferQuote(
+  routeId: string, pax: number,
+  bagsPersonal: number, bagsCabin: number, bagsStandard: number, bagsLarge: number,
+  transferTime: string,
+): Promise<number | null> {
   const { data, error } = await supabase.rpc('compute_transfer_quote', {
     p_route_id: routeId,
     p_pax: pax,
-    p_total_bags: totalBags,
+    p_bags_personal: bagsPersonal,
+    p_bags_cabin: bagsCabin,
+    p_bags_standard: bagsStandard,
+    p_bags_large: bagsLarge,
     p_transfer_time: transferTime,
   })
   if (error) throw error

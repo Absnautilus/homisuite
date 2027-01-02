@@ -185,7 +185,10 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
   const [error, setError] = useState<string | null>(null)
   const [pointCategory, setPointCategory] = useState<TransferRoute['point_category']>('other')
   const [tiers, setTiers] = useState<TransferPriceTiers>(EMPTY_PRICE_TIERS)
-  const [includedBags, setIncludedBags] = useState(0)
+  const [includedBagsPersonal, setIncludedBagsPersonal] = useState(0)
+  const [includedBagsCabin, setIncludedBagsCabin] = useState(0)
+  const [includedBagsStandard, setIncludedBagsStandard] = useState(0)
+  const [includedBagsLarge, setIncludedBagsLarge] = useState(0)
   const [extraBagPrice, setExtraBagPrice] = useState('')
   const [cancellationPolicy, setCancellationPolicy] = useState('')
   const [vehicleType, setVehicleType] = useState<TransferVehicleType | ''>('')
@@ -201,7 +204,10 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
     setError(null)
     setPointCategory(existing?.point_category ?? 'other')
     setTiers(existing?.price_tiers ?? EMPTY_PRICE_TIERS)
-    setIncludedBags(existing?.included_bags ?? 0)
+    setIncludedBagsPersonal(existing?.included_bags_personal ?? 0)
+    setIncludedBagsCabin(existing?.included_bags_cabin ?? 0)
+    setIncludedBagsStandard(existing?.included_bags_standard ?? 0)
+    setIncludedBagsLarge(existing?.included_bags_large ?? 0)
     setExtraBagPrice(existing?.extra_bag_price != null ? String(existing.extra_bag_price) : '')
     setCancellationPolicy(existing?.cancellation_policy ?? '')
     setVehicleType(existing?.vehicle_type ?? '')
@@ -226,7 +232,10 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
         description_departure: null,
         duration_minutes: form.get('duration_minutes') ? Number(form.get('duration_minutes')) : null,
         price_tiers: tiers,
-        included_bags: includedBags,
+        included_bags_personal: includedBagsPersonal,
+        included_bags_cabin: includedBagsCabin,
+        included_bags_standard: includedBagsStandard,
+        included_bags_large: includedBagsLarge,
         extra_bag_price: extraBagPrice === '' ? null : Number(extraBagPrice),
         cancellation_policy: cancellationPolicy.trim() === '' ? null : cancellationPolicy.trim(),
         vehicle_type: vehicleType || null,
@@ -248,7 +257,10 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
               description_departure: existing.description_departure,
               duration_minutes: existing.duration_minutes,
               price_tiers: existing.price_tiers,
-              included_bags: existing.included_bags,
+              included_bags_personal: existing.included_bags_personal,
+              included_bags_cabin: existing.included_bags_cabin,
+              included_bags_standard: existing.included_bags_standard,
+              included_bags_large: existing.included_bags_large,
               extra_bag_price: existing.extra_bag_price,
               cancellation_policy: existing.cancellation_policy,
               vehicle_type: existing.vehicle_type,
@@ -301,8 +313,21 @@ function RouteModal({ route, hotelId, onClose, onSaved, onRefresh, onDelete, act
         <label className="form-field"><span>Durata (minuti)</span><input name="duration_minutes" type="number" min={1} defaultValue={existing?.duration_minutes ?? ''} /></label>
         <PriceGrid tiers={tiers} onChange={setTiers} />
 
-        <label className="form-field"><span>Bagagli inclusi gratis</span>
-          <input type="number" min={0} value={includedBags} onChange={(e) => setIncludedBags(Number(e.target.value) || 0)} />
+        <div className="form-field">
+          <span>Bagagli inclusi gratis (per persona)</span>
+          <small>Quantità gratuita per persona, per ciascuna tipologia -- le stesse 4 che l'ospite seleziona nel modulo transfer.</small>
+        </div>
+        <label className="form-field"><span>Bagaglio personale</span>
+          <input type="number" min={0} value={includedBagsPersonal} onChange={(e) => setIncludedBagsPersonal(Number(e.target.value) || 0)} />
+        </label>
+        <label className="form-field"><span>Bagaglio a mano</span>
+          <input type="number" min={0} value={includedBagsCabin} onChange={(e) => setIncludedBagsCabin(Number(e.target.value) || 0)} />
+        </label>
+        <label className="form-field"><span>Bagaglio da stiva</span>
+          <input type="number" min={0} value={includedBagsStandard} onChange={(e) => setIncludedBagsStandard(Number(e.target.value) || 0)} />
+        </label>
+        <label className="form-field"><span>Bagaglio voluminoso</span>
+          <input type="number" min={0} value={includedBagsLarge} onChange={(e) => setIncludedBagsLarge(Number(e.target.value) || 0)} />
         </label>
         <label className="form-field"><span>Costo per bagaglio extra (€)</span>
           <input type="number" min={0} step="0.01" value={extraBagPrice} onChange={(e) => setExtraBagPrice(e.target.value)} placeholder="Es. 10" />

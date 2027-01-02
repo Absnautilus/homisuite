@@ -237,7 +237,10 @@ export interface TransferRoute {
   transfer_mode: string | null
   duration_minutes: number | null
   price_tiers: { day: Record<string, number>; night: Record<string, number> }
-  included_bags: number
+  included_bags_personal: number
+  included_bags_cabin: number
+  included_bags_standard: number
+  included_bags_large: number
   extra_bag_price: number | null
   cancellation_policy: string | null
   vehicle_type: 'car' | 'boat' | 'car_and_boat' | null

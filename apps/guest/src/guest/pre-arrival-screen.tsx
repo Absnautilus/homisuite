@@ -295,22 +295,40 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
   }, [])
 
   const selectedRoute = routes?.find((r) => r.id === routeChoice) ?? null
-  const totalBags = bags.bagsPersonal + bags.bagsCabin + bags.bagsStandard + bags.bagsLarge
   const hotelName = getHotelName()
 
+  // Per-type free allowance, shown only for the types the hotel actually
+  // set one for -- most routes won't configure all four, and a flat "0
+  // included" line per type would just be noise for the ones they left at
+  // their default (see compute_transfer_quote's own per-type math, which
+  // this mirrors for display only).
+  const includedBagItems = selectedRoute
+    ? ([
+        [selectedRoute.included_bags_personal, t('prearrival.bagsPersonal')],
+        [selectedRoute.included_bags_cabin, t('prearrival.bagsCabin')],
+        [selectedRoute.included_bags_standard, t('prearrival.bagsStandard')],
+        [selectedRoute.included_bags_large, t('prearrival.bagsLarge')],
+      ] as const)
+        .filter(([count]) => count > 0)
+        .map(([count, type]) => t('prearrival.transferIncludedBagsItem', { count, type }))
+    : []
+
   // Live price preview: re-quoted from the server (never duplicated
-  // client-side) whenever anything the price depends on changes.
+  // client-side) whenever anything the price depends on changes. Each bag
+  // type's own count goes through separately -- its own per-person
+  // allowance isn't fungible with the others (see compute_transfer_quote's
+  // own header).
   useEffect(() => {
     if (!selectedRoute || !time) {
       setPrice(null)
       return
     }
     let live = true
-    computeTransferQuote(selectedRoute.id, pax, totalBags, time)
+    computeTransferQuote(selectedRoute.id, pax, bags.bagsPersonal, bags.bagsCabin, bags.bagsStandard, bags.bagsLarge, time)
       .then((value) => { if (live) setPrice(value) })
       .catch(() => { if (live) setPrice(null) })
     return () => { live = false }
-  }, [selectedRoute, pax, totalBags, time])
+  }, [selectedRoute, pax, bags.bagsPersonal, bags.bagsCabin, bags.bagsStandard, bags.bagsLarge, time])
 
   const routeFrom = routeChoice === 'other' ? customFrom.trim() : direction === 'arrival' ? (selectedRoute?.point_label ?? '') : (hotelName ?? '')
   const routeTo = routeChoice === 'other' ? customTo.trim() : direction === 'arrival' ? (hotelName ?? '') : (selectedRoute?.point_label ?? '')
@@ -439,7 +457,9 @@ export function PreArrivalTransferForm({ onBack, onSubmitted }: { onBack: () => 
               </p>
             ) : null}
             <p>{t('prearrival.transferPriceNote')}</p>
-            <p>{t('prearrival.transferIncludedBags', { count: selectedRoute.included_bags })}</p>
+            <p>{includedBagItems.length > 0
+              ? t('prearrival.transferIncludedBags', { list: includedBagItems.join(', ') })
+              : t('prearrival.transferIncludedBagsNone')}</p>
             {selectedRoute.extra_bag_price != null ? (
               <p>{t('prearrival.transferExtraBagPrice', { price: selectedRoute.extra_bag_price.toFixed(2) })}</p>
             ) : null}

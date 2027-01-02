@@ -44,8 +44,10 @@ select '00000112-0000-0000-0000-000000000a02', m.platform_property_id, r.id, 'ac
 from legacy_property_mapping m, roles r
 where m.legacy_hotel_id = '00000112-0000-0000-0000-00000000ff01' and r.slug = 'receptionist';
 
--- 1-4 pax day = 100, night = 110; 1 bag included free, 10/each after that
-insert into transfer_routes (id, hotel_id, point_label, point_category, price_tiers, included_bags, extra_bag_price, commission_type, commission_rate)
+-- 1-4 pax day = 100, night = 110; per person, 1 personal item included free
+-- (the other 3 types get no free allowance), 10/each extra bag after that,
+-- whichever type it is
+insert into transfer_routes (id, hotel_id, point_label, point_category, price_tiers, included_bags_personal, extra_bag_price, commission_type, commission_rate)
 values ('00000112-0000-0000-0000-00000000aa01', '00000112-0000-0000-0000-00000000ff01', 'Aeroporto', 'airport',
   '{"day": {"1-4": 100}, "night": {"1-4": 110}}'::jsonb, 1, 10, 'fixed_amount', 40);
 
@@ -53,17 +55,17 @@ create temp table qa_slug as select guest_slug from hotels where id = '00000112-
 grant select on qa_slug to anon;
 
 select is(
-  compute_transfer_quote('00000112-0000-0000-0000-00000000aa01', 2, 3, '10:00'::time),
+  compute_transfer_quote('00000112-0000-0000-0000-00000000aa01', 2, 1, 1, 0, 1, '10:00'::time),
   120::numeric,
-  'compute_transfer_quote folds the bag surcharge onto the day/night pax-band price'
+  'compute_transfer_quote folds the per-type bag surcharge onto the day/night pax-band price (1 personal within the 1x2 allowance, 1 cabin + 1 large with no allowance of their own = 2 over)'
 );
 select is(
-  compute_transfer_quote('00000112-0000-0000-0000-00000000aa01', 2, 1, '10:00'::time),
+  compute_transfer_quote('00000112-0000-0000-0000-00000000aa01', 2, 1, 0, 0, 0, '10:00'::time),
   100::numeric,
-  'exactly the included bag count adds no surcharge'
+  'within the included personal-item allowance (1 per person) adds no surcharge'
 );
 select is(
-  compute_transfer_quote(null, 2, 1, '10:00'::time),
+  compute_transfer_quote(null, 2, 1, 0, 0, 0, '10:00'::time),
   null::numeric,
   'no route selected returns null, not an error'
 );
@@ -76,7 +78,7 @@ select is(
     'arrival', 'Aeroporto', 'Hotel', null, null, 1, 1, 0, 1, '00000112-0000-0000-0000-00000000aa01'
   )),
   120::numeric,
-  'anon guest intake quotes the new bag-aware price (1+1+0+1=3 bags, 2 over the 1 included)'
+  'anon guest intake quotes the new per-type bag-aware price (1 personal within allowance, 1 cabin + 1 large with no allowance of their own = 2 over)'
 );
 reset role;
 select is(
@@ -112,9 +114,9 @@ select throws_ok(
 reset role;
 
 select is(
-  (select row(included_bags, extra_bag_price, commission_type, commission_rate) from transfer_routes where id = '00000112-0000-0000-0000-00000000aa01'),
-  row(1, 10::numeric, 'fixed_amount'::text, 40::numeric),
-  'the route carries its baggage allowance/price and commission override'
+  (select row(included_bags_personal, included_bags_cabin, included_bags_standard, included_bags_large, extra_bag_price, commission_type, commission_rate) from transfer_routes where id = '00000112-0000-0000-0000-00000000aa01'),
+  row(1, 0, 0, 0, 10::numeric, 'fixed_amount'::text, 40::numeric),
+  'the route carries its per-type baggage allowance/price and commission override'
 );
 
 select is(

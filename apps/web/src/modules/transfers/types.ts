@@ -47,10 +47,16 @@ export interface TransferRoute {
   description_departure: Record<string, string> | null
   duration_minutes: number | null
   price_tiers: TransferPriceTiers
-  // A flat franchigia (bags included free) + a fixed price for every bag
-  // beyond it -- one surcharge dimension, not a per-bag-type matrix (see
-  // 20261208120000's own header for why).
-  included_bags: number
+  // Free allowance per person, per bag type -- each of the 4 types the
+  // guest form itself offers (personal/cabin/standard/large) gets its own
+  // included-per-person count, not fungible across types (see
+  // 20270104100000's own header for why this supersedes the single
+  // included_bags column 20261208120000 originally added). The per-extra-
+  // bag surcharge itself stays one flat rate regardless of which type.
+  included_bags_personal: number
+  included_bags_cabin: number
+  included_bags_standard: number
+  included_bags_large: number
   extra_bag_price: number | null
   // Free-text terms shown to guests picking this route in the catalog
   // picker (pre-arrival-screen.tsx / apps/guest). Null = no specific policy
