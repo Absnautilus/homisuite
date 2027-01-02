@@ -190,8 +190,27 @@ Deno.serve(async (request: Request) => {
     if (!hotelId || !guestEmail) return json({ skipped: 'no_recipient' }, 200)
 
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    // Same branding source as the guest app itself (guest_stay_info RPC /
+    // brand-color.ts / getHotelLogoUrl in guest-api.ts): hotels.name is
+    // legacy-native, but the brand color and logo live on Core's own
+    // properties.settings, reached through legacy_property_mapping. Three
+    // plain queries instead of one nested embed -- legacy_hotel_id isn't
+    // declared unique on legacy_property_mapping, so PostgREST's embed
+    // shape (object vs array) can't be relied on here. Falls back to
+    // Homisuite's own default purple / no logo when a hotel has no Core
+    // mapping yet (most don't) or never set either.
     const { data: hotel } = await admin.from('hotels').select('name').eq('id', hotelId).maybeSingle()
     const hotelName = hotel?.name ?? 'la struttura'
+    const { data: mapping } = await admin.from('legacy_property_mapping').select('platform_property_id').eq('legacy_hotel_id', hotelId).maybeSingle()
+    const { data: property } = mapping?.platform_property_id
+      ? await admin.from('properties').select('id, settings').eq('id', mapping.platform_property_id).maybeSingle()
+      : { data: null }
+    const settings = (property?.settings ?? {}) as Record<string, unknown>
+    const brandColor = isHexColor(settings.brandColor) ? (settings.brandColor as string) : '#9c4fc7'
+    const logoUpdatedAt = typeof settings.logoUpdatedAt === 'string' ? settings.logoUpdatedAt : null
+    const logoUrl = property?.id && logoUpdatedAt
+      ? `${admin.storage.from('property-logos').getPublicUrl(`${property.id}/logo.png`).data.publicUrl}?v=${encodeURIComponent(logoUpdatedAt)}`
+      : null
 
     const locale = isLocale(record?.locale) ? record.locale : 'it'
     const s = STRINGS[locale]
@@ -234,15 +253,11 @@ Deno.serve(async (request: Request) => {
       s.footer,
     ].filter((line) => line !== '').join('\n')
 
-    const html = [
-      `<p>${escapeHtml(s.greeting(guestName))}</p>`,
-      `<p>${escapeHtml(s.intro(hotelName))}</p>`,
-      '<table cellpadding="4" cellspacing="0">',
-      ...rows.map(([label, value]) => `<tr><td><strong>${escapeHtml(label)}</strong></td><td>${escapeHtml(value)}</td></tr>`),
-      '</table>',
-      price != null ? `<p>${escapeHtml(s.priceNote)}</p>` : '',
-      `<p>${escapeHtml(s.footer)}</p>`,
-    ].filter((line) => line !== '').join('\n')
+    const html = buildBrandedEmailHtml({
+      hotelName, brandColor, logoUrl,
+      greeting: s.greeting(guestName), intro: s.intro(hotelName), rows,
+      priceNote: price != null ? s.priceNote : null, footer: s.footer,
+    })
 
     await sendTransactionalEmail({ from: emailFrom, to: guestEmail, subject: s.subject, text, html })
 
@@ -255,6 +270,90 @@ Deno.serve(async (request: Request) => {
 
 function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && value in STRINGS
+}
+
+function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+}
+
+// Plain hex math instead of CSS color-mix()/relative luminance functions --
+// email clients (Outlook's Word renderer above all) support neither, so
+// every shade the template needs is computed here and written out as a
+// literal #rrggbb.
+function mixWithWhite(hex: string, amount: number): string {
+  const channel = (start: number) => parseInt(hex.slice(start, start + 2), 16)
+  const mix = (value: number) => Math.round(value * amount + 255 * (1 - amount)).toString(16).padStart(2, '0')
+  return `#${mix(channel(1))}${mix(channel(3))}${mix(channel(5))}`
+}
+
+function relativeLuminance(hex: string): number {
+  const channel = (start: number) => parseInt(hex.slice(start, start + 2), 16) / 255
+  const linear = (value: number) => (value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4))
+  return 0.2126 * linear(channel(1)) + 0.7152 * linear(channel(3)) + 0.0722 * linear(channel(5))
+}
+
+const FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif"
+
+// Table-based layout with every style inline, the way HTML email has to be
+// written to render consistently (Outlook's Word-based renderer in
+// particular ignores most CSS that isn't inline, and anything beyond
+// tables for structure). Branded with the hotel's own logo/color when set
+// (same properties.settings source the guest app itself reads -- see the
+// brandColor/logoUrl lookup above), falling back to Homisuite's own
+// default purple and a plain text hotel name when a hotel never
+// configured either.
+function buildBrandedEmailHtml(input: {
+  hotelName: string
+  brandColor: string
+  logoUrl: string | null
+  greeting: string
+  intro: string
+  rows: Array<[string, string]>
+  priceNote: string | null
+  footer: string
+}): string {
+  const headerTextColor = relativeLuminance(input.brandColor) > 0.45 ? '#201d12' : '#ffffff'
+  const rowDivider = mixWithWhite(input.brandColor, 0.08)
+  const headerContent = input.logoUrl
+    ? `<img src="${input.logoUrl}" alt="${escapeHtml(input.hotelName)}" height="36" style="display:block;max-height:36px;border:0;">`
+    : `<span style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;color:${headerTextColor};letter-spacing:.02em;">${escapeHtml(input.hotelName)}</span>`
+  const rowsHtml = input.rows.map(([label, value]) => `
+      <tr>
+        <td style="padding:7px 0;border-bottom:1px solid ${rowDivider};font-size:13px;color:#817c6a;width:42%;vertical-align:top;font-family:${FONT_STACK};">${escapeHtml(label)}</td>
+        <td style="padding:7px 0;border-bottom:1px solid ${rowDivider};font-size:14px;color:#2c2a22;font-weight:600;vertical-align:top;font-family:${FONT_STACK};">${escapeHtml(value)}</td>
+      </tr>`).join('')
+
+  return `
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f1ec;padding:32px 16px;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #e7e4da;" cellpadding="0" cellspacing="0">
+        <tr>
+          <td style="background:${input.brandColor};padding:22px 28px;border-radius:12px 12px 0 0;">${headerContent}</td>
+        </tr>
+        <tr>
+          <td style="padding:28px 28px 8px;">
+            <p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#2c2a22;font-family:${FONT_STACK};">${escapeHtml(input.greeting)}</p>
+            <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#2c2a22;font-family:${FONT_STACK};">${escapeHtml(input.intro)}</p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rowsHtml}
+            </table>
+            ${input.priceNote ? `<p style="margin:14px 0 0;font-size:12.5px;line-height:1.5;color:#817c6a;font-family:${FONT_STACK};">${escapeHtml(input.priceNote)}</p>` : ''}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:18px 28px 26px;">
+            <p style="margin:0;font-size:13.5px;line-height:1.5;color:#4a4636;border-top:1px solid #f0eee6;padding-top:16px;font-family:${FONT_STACK};">${escapeHtml(input.footer)}</p>
+          </td>
+        </tr>
+      </table>
+      <table role="presentation" width="100%" style="max-width:560px;" cellpadding="0" cellspacing="0">
+        <tr>
+          <td align="center" style="padding:18px 8px 0;font-size:11.5px;color:#a6a18d;font-family:${FONT_STACK};">Homisuite</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>`
 }
 
 function readUuid(value: unknown): string | null {
